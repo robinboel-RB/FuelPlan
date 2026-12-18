@@ -102,7 +102,7 @@ export async function scheduleSessionEvent({
   event: ServerSessionEvent;
 }) {
   const targetUrl = getQStashTriggerUrl();
-  const delay = Math.max(0, event.delaySeconds);
+  const delay = Math.max(0, Math.ceil((event.triggerAt - Date.now()) / 1000));
   const diagnostics = {
     targetUrl,
     delay,

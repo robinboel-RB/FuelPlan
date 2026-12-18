@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { PushNotificationManager } from "@/components/PushNotificationManager";
 import { getPushAuthHeaders } from "@/lib/push/clientIdentity";
+import { LIVE_KEY, SERVER_PLAN_KEY } from "@/state/history";
 import { useFuelingSession } from "@/state/useFuelingSession";
 import type { FuelingCoreTrigger } from "@/types/fuelingCore";
 
@@ -58,15 +59,23 @@ interface ServerSessionStatusResponse {
   nextEvent?: ServerSessionEvent | null;
 }
 
-interface ServerSessionStartResponse {
-  ok: boolean;
-  error?: string;
-  sessionId?: string;
-  storageMode?: string;
-  scheduledEventCount?: number;
-  failedScheduleCount?: number;
-  scheduleErrors?: string[];
-  events?: ServerSessionEvent[];
+interface ServerBinding {
+  id: string;
+  anchor: number;
+  requestedAt: number;
+  state: "starting" | "active" | "stopping";
+}
+
+function timerAnchor(): number | null {
+  const timer = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null");
+  return Number.isFinite(timer?.anchor) ? timer.anchor : null;
+}
+
+function readBinding(): ServerBinding | null {
+  const saved = JSON.parse(localStorage.getItem(SERVER_PLAN_KEY) ?? "null");
+  return saved && /^mobile_[0-9a-f]{32}$/.test(saved.id) &&
+    Number.isFinite(saved.anchor) && Number.isFinite(saved.requestedAt) &&
+    ["starting", "active", "stopping"].includes(saved.state) ? saved : null;
 }
 
 export function LiveSessionClient() {
@@ -79,16 +88,48 @@ export function LiveSessionClient() {
   const [eventStatuses, setEventStatuses] = useState<
     Record<string, EventDeliveryState>
   >({});
-  const [serverSessionId, setServerSessionId] = useState<string | null>(null);
+  const [binding, setBinding] = useState<ServerBinding | null>(null);
+  const serverSessionId = binding?.id;
   const [serverStatus, setServerStatus] =
     useState<ServerSessionStatusResponse | null>(null);
-  const [serverMessage, setServerMessage] = useState("Level 2 nog niet gestart.");
-  const [isStartingServerSession, setIsStartingServerSession] = useState(false);
+  const [serverMessage, setServerMessage] = useState("De telefoon volgt je plan.");
+  const [stopFailed, setStopFailed] = useState(false);
+  const starting = useRef(false);
+  const stopping = useRef(false);
+  const attemptedStop = useRef<string | null>(null);
+
+  function saveBinding(next: ServerBinding | null) {
+    if (next) localStorage.setItem(SERVER_PLAN_KEY, JSON.stringify(next));
+    else localStorage.removeItem(SERVER_PLAN_KEY);
+    setBinding(next);
+  }
 
   useEffect(() => {
     updateBrowserStatusFromPermission();
+    try {
+      const restored = readBinding();
+      if (restored) {
+        // A missing acknowledgement is never proof of a successful start.
+        const active = restored.state === "active" && restored.anchor === timerAnchor();
+        setBinding(active ? restored : { ...restored, state: "stopping" });
+        if (active) setServerMessage("Serverplanning hersteld.");
+      }
+    } catch { setServerMessage("Controleer de lokale opslag voor je servermeldingen gebruikt."); }
     void refreshServerStatus();
   }, []);
+
+  useEffect(() => {
+    if (!binding) return;
+    if (binding.state === "stopping") {
+      const retry = () => { void stopLevel2ServerSession(binding); };
+      if (attemptedStop.current !== binding.id) retry();
+      window.addEventListener("online", retry);
+      return () => window.removeEventListener("online", retry);
+    }
+    if (!session.isRunning && session.calculationStatus !== "idle" && attemptedStop.current !== binding.id) {
+      void stopLevel2ServerSession(binding);
+    }
+  }, [binding, session.isRunning, session.calculationStatus]);
 
   useEffect(() => {
     if (!session.calculatedFuelingPlan) {
@@ -100,16 +141,14 @@ export function LiveSessionClient() {
   }, [session.calculatedFuelingPlan]);
 
   useEffect(() => {
-    if (!serverSessionId) {
-      return;
-    }
-
+    if (!serverSessionId || binding?.state !== "active") return;
+    void refreshServerStatus(serverSessionId);
     const intervalId = window.setInterval(() => {
       void refreshServerStatus(serverSessionId);
     }, 4000);
 
     return () => window.clearInterval(intervalId);
-  }, [serverSessionId]);
+  }, [serverSessionId, binding?.state]);
 
   const dueTrigger = useMemo(() => {
     if (!session.calculatedFuelingPlan || !session.isRunning) {
@@ -131,16 +170,17 @@ export function LiveSessionClient() {
   ]);
 
   useEffect(() => {
-    if (!dueTrigger || serverSessionId) {
-      return;
-    }
-
+    if (!dueTrigger) return;
     session.markTriggerFired(dueTrigger.minute);
-    void sendLevel1FuelingTrigger(dueTrigger);
-  }, [dueTrigger]);
+    if (!serverSessionId) {
+      void sendLevel1FuelingTrigger(dueTrigger);
+    } else {
+      setEventStatuses(previous => ({ ...previous, [dueTrigger.minute]: { browser: "skipped" } }));
+    }
+  }, [dueTrigger, serverSessionId]);
 
   const nextTrigger = useMemo(() => {
-    if (!session.calculatedFuelingPlan) {
+    if (!session.calculatedFuelingPlan || session.liveSessionStatus === "finished") {
       return null;
     }
 
@@ -149,7 +189,7 @@ export function LiveSessionClient() {
         (trigger) => trigger.minute >= session.elapsedMinute && !session.firedTriggerMinutes.includes(trigger.minute)
       ) ?? null
     );
-  }, [session.calculatedFuelingPlan, session.firedTriggerMinutes, session.elapsedMinute]);
+  }, [session.calculatedFuelingPlan, session.firedTriggerMinutes, session.elapsedMinute, session.liveSessionStatus]);
 
   const secondsToNextAction = nextTrigger
     ? Math.max(0, nextTrigger.minute * 60 - session.elapsedSeconds)
@@ -218,107 +258,95 @@ export function LiveSessionClient() {
   };
 
   async function startLevel2ServerSession() {
-    if (!session.calculatedFuelingPlan) {
-      setServerMessage("Geen fueling timeline beschikbaar.");
-      return;
-    }
-
-    setIsStartingServerSession(true);
-    setServerMessage("Server session wordt gepland via QStash.");
-
+    if (!session.isRunning || !session.calculatedFuelingPlan || binding || starting.current) return;
+    let pending: ServerBinding | null = null;
+    starting.current = true;
     try {
-      const response = await fetch("/api/session/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...getPushAuthHeaders() },
-        body: JSON.stringify({
-          timeline: session.calculatedFuelingPlan.triggers.map((trigger) => ({
-            minute: trigger.minute,
-            eventType: "carb",
-            title: trigger.title,
-            body: trigger.body,
-            tag: trigger.tag,
-            url: "/live-session"
-          }))
-        })
-      });
-      const result = (await response.json()) as ServerSessionStartResponse;
-
-      if (result.sessionId && result.events) {
-        setServerSessionId(result.sessionId);
-        setServerStatus({
-          ok: result.ok,
-          error: result.error,
-          storageMode: result.storageMode as "blob" | "upstash" | "memory" | undefined,
-          session: {
-            sessionId: result.sessionId,
-            status: result.ok ? "active" : "stopped",
-            events: result.events
-          },
-          scheduledCount: result.scheduledEventCount ?? 0,
-          failedCount: result.failedScheduleCount ?? 0,
-          sentCount: 0,
-          nextEvent:
-            result.events.find((event) => event.status === "scheduled") ?? null
-        });
-      }
-
-      if (!result.sessionId) {
-        throw new Error(result.error || "Level 2 server session start failed");
-      }
-
-      if (!response.ok || !result.ok) {
-        const detail =
-          result.scheduleErrors?.length
-            ? `: ${result.scheduleErrors[0]}`
-            : "";
-        setServerMessage(
-          `${result.error || "Level 2 server session start failed"}${detail}`
-        );
+      const existing = readBinding();
+      if (existing) {
+        setBinding(existing);
         return;
       }
-
-      if ((result.scheduledEventCount ?? 0) === 0) {
-        setServerMessage("QStash scheduling failed: 0 events gepland.");
-      } else {
-        setServerMessage(
-          `Level 2 actief: ${result.scheduledEventCount ?? 0} events gepland, ${result.failedScheduleCount ?? 0} gefaald.`
-        );
+      const anchor = timerAnchor();
+      if (anchor === null) throw Error();
+      const elapsed = Math.max(session.elapsedSeconds, Math.floor((Date.now() - anchor) / 1000));
+      const timeline = session.calculatedFuelingPlan.triggers
+        .filter(trigger => trigger.minute * 60 > elapsed && !session.firedTriggerMinutes.includes(trigger.minute))
+        .map(trigger => ({
+          delaySeconds: trigger.minute * 60 - elapsed,
+          eventType: "carb", title: trigger.title, body: trigger.body,
+          tag: trigger.tag, url: "/live-session"
+        }));
+      if (!timeline.length) {
+        setServerMessage("Geen toekomstige meldingen meer.");
+        return;
       }
-
-      void refreshServerStatus(result.sessionId);
-    } catch (error) {
-      setServerMessage(
-        error instanceof Error ? error.message : "Level 2 server session start failed"
-      );
-      void refreshServerStatus();
-    } finally {
-      setIsStartingServerSession(false);
-    }
+      const headers = getPushAuthHeaders();
+      const id = "mobile_" + crypto.randomUUID().replace(/-/g, "");
+      pending = { id, anchor, requestedAt: Date.now(), state: "starting" };
+      saveBinding(pending);
+      setStopFailed(false);
+      setServerMessage("De server plant de resterende meldingen.");
+      const response = await fetch("/api/session/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ mobilePlanId: id, timeline }),
+        signal: AbortSignal.timeout(20_000)
+      });
+      const result = await response.json();
+      const current = readBinding();
+      if (current?.id !== id || current.state !== "starting") return;
+      if (!response.ok || !result.ok) {
+        if (response.status >= 500 && !(response.status === 503 && result.error) &&
+            !(result.sessionId === id && result.scheduledEventCount === 0)) throw Error();
+        saveBinding(null);
+        setServerMessage("Geen serverplanning. Controleer je Web Push-abonnement en de serverstatus. De telefoon volgt je plan.");
+        return;
+      }
+      if (result.sessionId !== id || !result.scheduledEventCount || timerAnchor() !== anchor) throw Error();
+      saveBinding({ ...pending, state: "active" });
+      setServerMessage(result.failedScheduleCount
+        ? "Enkele meldingen konden niet worden gepland. Controleer de tijdlijn."
+        : "De server heeft de resterende meldingen gepland.");
+    } catch {
+      if (pending) {
+        // A dropped response may still have created a server plan.
+        await stopLevel2ServerSession(pending);
+      } else {
+        setServerMessage("Starten mislukt. Controleer de browseropslag en de verbinding.");
+      }
+    } finally { starting.current = false; }
   }
 
-  async function stopLevel2ServerSession() {
-    if (!serverSessionId) {
-      return;
-    }
-
+  async function stopLevel2ServerSession(plan: ServerBinding) {
+    if (stopping.current) return;
+    stopping.current = true;
+    attemptedStop.current = plan.id;
+    const pending = { ...plan, state: "stopping" } as const;
+    setStopFailed(false);
+    setServerMessage("Stop aangevraagd. Een melding die al onderweg is, kan nog aankomen.");
     try {
+      try { saveBinding(pending); } catch { setBinding(pending); }
       const response = await fetch("/api/session/stop", {
-        method: "POST",
+        method: "POST", keepalive: true,
         headers: { "Content-Type": "application/json", ...getPushAuthHeaders() },
-        body: JSON.stringify({ sessionId: serverSessionId })
+        body: JSON.stringify({ sessionId: plan.id }),
+        signal: AbortSignal.timeout(12_000)
       });
-      const result = (await response.json()) as { ok: boolean; error?: string };
-
-      if (!response.ok || !result.ok) {
-        throw new Error(result.error || "Stop server session failed");
-      }
-
-      setServerSessionId(null);
-      setServerMessage("Level 2 server session gestopt.");
-      void refreshServerStatus(serverSessionId);
-    } catch (error) {
-      setServerMessage(error instanceof Error ? error.message : "Stop server session failed");
-    }
+      const result = await response.json();
+      // A stop can race the initial POST. Keep the handle during this window.
+      const absent = response.status === 404 && result.error === "Session not found" &&
+        Date.now() - plan.requestedAt > 60_000;
+      if (!absent && (!response.ok || !result.ok)) throw Error();
+      if (readBinding()?.id === plan.id) saveBinding(null);
+      else setBinding(null);
+      setServerStatus(null);
+      setServerMessage("Servermeldingen gestopt. Tijdens het lopen kan je ze opnieuw aanzetten.");
+      void refreshServerStatus();
+    } catch {
+      setStopFailed(true);
+      setServerMessage("Stop niet bevestigd. Servermeldingen kunnen nog aankomen.");
+    } finally { stopping.current = false; }
   }
 
   async function refreshServerStatus(sessionId?: string) {
@@ -332,13 +360,15 @@ export function LiveSessionClient() {
       });
       const result = (await response.json()) as ServerSessionStatusResponse;
 
+      const current = readBinding();
+      if (sessionId !== current?.id || current?.state === "stopping") return;
       setServerStatus(result);
 
       if (!response.ok || !result.ok) {
         setServerMessage(result.error || "Server status kon niet worden geladen.");
       }
     } catch {
-      setServerMessage("Server status kon niet worden geladen.");
+      if (sessionId) setServerMessage("Serverstatus niet bereikbaar. Controleer je verbinding.");
     }
   }
 
@@ -386,7 +416,7 @@ export function LiveSessionClient() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-6 sm:px-6 sm:py-8">
+    <main className="min-h-screen px-4 py-6 [overflow-wrap:anywhere] sm:px-6 sm:py-8">
       <div className="mx-auto max-w-6xl space-y-5">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -408,6 +438,11 @@ export function LiveSessionClient() {
             Dashboard
           </a>
         </header>
+
+        {binding?.state === "stopping" && <section className="fp-card space-y-3" role="alert">
+          <p>{stopFailed ? "Stop niet bevestigd. Servermeldingen kunnen nog aankomen. Bij verbinding proberen we opnieuw." : "De server stopt de meldingen. Een melding onderweg kan nog aankomen."}</p>
+          {stopFailed && <ActionButton onClick={() => stopLevel2ServerSession(binding)}>Opnieuw stoppen</ActionButton>}
+        </section>}
 
         {hasActiveSession && <section className="fp-card space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -432,6 +467,11 @@ export function LiveSessionClient() {
             {session.liveSessionStatus === "finished" && <a className="py-3 text-cyan-200 underline" href="/#log">Bekijk historiek</a>}
           </div>
           {session.intakeEvents.length > 0 && <p className="text-sm text-slate-300">Laatste innames · {session.intakeEvents.slice(-4).map(e => e.amount + " g na " + e.minute + " min").join(" · ")}</p>}
+          <p className="text-sm text-cyan-100" role="status">
+            {binding?.state === "active" ? "Serverplanning actief. Pauzeren of afronden vraagt de server om te stoppen." :
+              binding ? "Lokale meldingen onderbroken tot de server antwoordt." :
+              "Telefoontimer. Hou de pagina open voor lokale meldingen."}
+          </p>
           <p className="text-sm text-slate-300">{message}</p>
           {session.storageError && <p role="alert">{session.storageError}</p>}
         </section>}
@@ -492,50 +532,50 @@ export function LiveSessionClient() {
                     Level 2 server scheduled Web Push
                   </div>
                   <div className="mt-2 text-lg font-semibold text-slate-100">
-                    {serverSessionId ? `Session ${serverSessionId}` : "Geen server session"}
+                    {binding?.state === "active" ? "Servermeldingen actief" : "Servermeldingen"}
                   </div>
                   <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
                     {serverMessage}
                   </p>
                   <p className="mt-2 text-xs leading-5 text-slate-500">
-                    Een afzonderlijke serverplanning loopt door tijdens een pauze of na afsluiten van de pagina. Stop deze apart via Stop Level 2.
+                    Start eerst de telefoontimer. Web Push neemt de resterende meldingen over en werkt ook met een gesloten pagina. Pauzeren of afronden vraagt de server om te stoppen. Wacht op bevestiging. Na hervatten kies je opnieuw. Pauzeer je zelfstandige horloge apart.
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 lg:min-w-[380px]">
                   <ActionButton
                     onClick={startLevel2ServerSession}
-                    disabled={isStartingServerSession || Boolean(serverSessionId) || session.liveSessionStatus !== "idle" || !session.calculatedFuelingPlan?.triggers.length}
+                    disabled={Boolean(binding) || !session.isRunning || !nextTrigger || secondsToNextAction <= 0}
                   >
-                    Start Level 2 server session
+                    Plan servermeldingen
                   </ActionButton>
                   <ActionButton
-                    onClick={stopLevel2ServerSession}
-                    disabled={!serverSessionId}
+                    onClick={() => { if (binding) void stopLevel2ServerSession(binding); }}
+                    disabled={binding?.state !== "active"}
                   >
-                    Stop Level 2
+                    Stop servermeldingen
                   </ActionButton>
                 </div>
               </div>
               <div className="mt-5 grid gap-3 md:grid-cols-5">
-                <Metric label="Storage" value={serverStatus?.storageMode ?? "unknown"} />
+                <Metric label="Opslag" value={serverStatus?.storageMode ?? "unknown"} />
                 <Metric
-                  label="Scheduled"
+                  label="Gepland"
                   value={String(serverStatus?.scheduledCount ?? serverEventCounts.scheduled)}
                 />
                 <Metric
-                  label="Failed"
+                  label="Mislukt"
                   value={String(serverStatus?.failedCount ?? serverEventCounts.failed)}
                 />
                 <Metric
-                  label="Sent"
+                  label="Verzonden"
                   value={String(serverStatus?.sentCount ?? serverEventCounts.sent)}
                 />
                 <Metric
-                  label="Next server event"
+                  label="Volgende servermelding"
                   value={
                     nextServerEvent
                       ? `${formatTimeDistance(nextServerEvent.triggerAt)} · ${nextServerEvent.tag}`
-                      : "none"
+                      : "Geen"
                   }
                 />
               </div>
@@ -544,19 +584,19 @@ export function LiveSessionClient() {
             <section className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
               <div className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
                 <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                  Session timer
+                  Actieve tijd
                 </div>
                 <div className="mt-3 text-5xl font-semibold text-slate-50">
                   {formatElapsed(session.elapsedSeconds)}
                 </div>
                 <div className="mt-2 text-sm text-slate-500">
-                  {session.isRunning ? "Level 1 running" : "Ready"}
+                  {session.isRunning ? binding ? "Telefoon met serverplanning" : "Telefoon" : session.liveSessionStatus === "paused" ? "Pauze" : session.liveSessionStatus === "finished" ? "Afgerond" : "Klaar om te starten"}
                 </div>
               </div>
 
               <div className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
                 <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                  Next Level 1 action
+                  Volgende plancontrole
                 </div>
                 <div className="mt-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
                   <div className="text-2xl font-semibold text-slate-50">
@@ -565,12 +605,12 @@ export function LiveSessionClient() {
                   <div className="mt-2 text-sm leading-6 text-slate-400">
                     {nextTrigger
                       ? `${nextTrigger.body}. Over ${formatElapsed(secondsToNextAction)}.`
-                      : "Alle carb alerts uit de fueling timeline zijn verwerkt."}
+                      : "Er zijn geen verdere meldingen gepland."}
                   </div>
                   <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2 text-sm text-slate-300">
                     {nextTrigger
-                      ? `Trigger minute ${nextTrigger.minute} · ${nextTrigger.tag}`
-                      : "Geen volgende carb-trigger."}
+                      ? `Minuut ${nextTrigger.minute} · ${nextTrigger.tag}`
+                      : "Geen volgende melding."}
                   </div>
                 </div>
               </div>
@@ -578,7 +618,7 @@ export function LiveSessionClient() {
 
             <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
               <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                Fuel timeline
+                Geplande meldingen
               </div>
               <div className="mt-1 text-sm text-slate-400">
                 Dit schema volgt de geplande actieve tijd. Haal gemiste porties niet in.
@@ -679,18 +719,17 @@ function ServerReadinessPanel({
 
 function WatchReadinessChecklist() {
   const items = [
-    "Android Chrome notifications allowed.",
-    "Site notifications visible on lock screen.",
-    "Galaxy Wearable/Wear OS notification mirroring enabled for Chrome/PWA.",
-    "Battery saver disabled.",
-    "Do Not Disturb disabled.",
-    "First test phone notification, then watch mirroring."
+    "Ik laat meldingen van FuelPlan toe in mijn browser.",
+    "Ik zie een testmelding op mijn vergrendelde telefoon.",
+    "Mijn horloge is gekoppeld en de begeleidende app mag browsermeldingen doorgeven.",
+    "Ik heb gecontroleerd of de batterijbesparing of Niet storen de melding tegenhoudt.",
+    "De testmelding verschijnt ook op mijn horloge. Ik gebruik maar één meldingsbron."
   ];
 
   return (
     <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
       <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-        Watch readiness checklist
+        Telefoonmeldingen op je horloge testen
       </div>
       <div className="mt-4 grid gap-2">
         {items.map((item) => (

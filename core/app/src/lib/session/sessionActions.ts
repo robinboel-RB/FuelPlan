@@ -121,6 +121,17 @@ export async function startServerSession(
     timeline
   });
   const store = getServerSessionStore();
+  // The phone stores this random handle before POST. Even after an interrupted
+  // response it can request cancellation. Never overwrite an existing plan.
+  if (body?.mobilePlanId !== undefined) {
+    if (typeof body.mobilePlanId !== "string" || !/^mobile_[a-f0-9]{32}$/.test(body.mobilePlanId)) {
+      return jsonResult(400, { ok: false, error: "Ongeldige planning." });
+    }
+    if (await store.getSession(body.mobilePlanId)) {
+      return jsonResult(409, { ok: false, error: "Deze planning bestaat al." });
+    }
+    session.sessionId = body.mobilePlanId;
+  }
   await store.saveSession(session);
 
   const scheduledEvents: ServerSessionEvent[] = [];
@@ -159,12 +170,20 @@ export async function startServerSession(
     .map((event) => event.lastError as string)
     .filter((error, index, errors) => errors.indexOf(error) === index);
   const allSchedulesFailed = session.events.length > 0 && scheduledEventCount === 0;
-  const saved = await store.saveSession({
-    ...session,
-    status: allSchedulesFailed ? "stopped" : "active",
-    events: scheduledEvents,
+  // The user may already have paused, or a short-delay callback may have
+  // completed while other events were still being published.
+  const saved = await store.updateSession(session.sessionId, current => ({
+    ...current,
+    status: current.status === "active" && allSchedulesFailed ? "stopped" : current.status,
+    events: current.events.map((event, index) =>
+      current.status === "active" && event.status === "scheduled" ? scheduledEvents[index] : event),
     updatedAt: Date.now()
-  });
+  }));
+  if (!saved || (!allSchedulesFailed && saved.status !== "active")) {
+    await Promise.allSettled(scheduledEvents.flatMap(event =>
+      event.qstashMessageId ? [cancelQStashMessage(event.qstashMessageId)] : []));
+    return jsonResult(409, { ok: false, error: "De planning is gestopt." });
+  }
 
   if (allSchedulesFailed) {
     return jsonResult(502, {
@@ -224,6 +243,21 @@ export async function triggerServerSessionEvent(input: {
     });
   }
 
+  const now = Date.now();
+  if (event.triggerAt > now) {
+    return jsonResult(425, { ok: false, reason: "Event is not due" });
+  }
+  if (now >= event.triggerAt + 120_000) {
+    await store.updateSession(session.sessionId, current => ({
+      ...current, updatedAt: now,
+      events: current.events.map(item =>
+        item.eventId === event.eventId && ["scheduled", "failed"].includes(item.status)
+          ? { ...item, status: "skipped", updatedAt: now } : item)
+    }));
+    await finishSessionIfComplete(session.sessionId);
+    return jsonResult(200, { ok: true, result: "skipped", reason: "Reminder expired" });
+  }
+
   const pushStore = getPushSubscriptionStore();
   const subscription = await pushStore.getByOwner(session.installId, session.deviceId);
 
@@ -240,6 +274,11 @@ export async function triggerServerSessionEvent(input: {
     });
   }
 
+  const latest = await store.getSession(session.sessionId);
+  if (latest?.status !== "active" || !latest.events.some(item =>
+    item.eventId === event.eventId && ["scheduled", "failed"].includes(item.status))) {
+    return jsonResult(200, { ok: true, result: "skipped", reason: "Plan changed" });
+  }
   const payload = createPushPayload(event);
   const summary = await sendPushRecordsWithStore([subscription], payload, pushStore);
 
@@ -292,10 +331,8 @@ export async function stopServerSession(
     .filter((event) => event.qstashMessageId && event.status !== "sent")
     .map((event) => event.qstashMessageId as string);
 
-  await Promise.allSettled(
-    cancellableMessageIds.map((messageId) => cancelQStashMessage(messageId))
-  );
-
+  // Persist the stop first so callbacks and the watchdog skip this plan
+  // immediately, even while the external scheduler is unavailable.
   const updated = await getServerSessionStore().updateSession(sessionId, (session) => ({
     ...session,
     status: "stopped",
@@ -311,10 +348,14 @@ export async function stopServerSession(
     )
   }));
 
+  if (!updated) return jsonResult(404, { ok: false, error: "Session not found" });
+  const cancelled = await Promise.allSettled(
+    cancellableMessageIds.map((messageId) => cancelQStashMessage(messageId))
+  );
   return jsonResult(200, {
     ok: true,
     session: updated,
-    cancelledMessages: cancellableMessageIds.length
+    cancelledMessages: cancelled.filter(result => result.status === "fulfilled").length
   });
 }
 
@@ -575,7 +616,7 @@ async function finishSessionIfComplete(sessionId: string) {
       ["sent", "skipped", "cancelled"].includes(event.status)
     );
 
-    return isComplete
+    return isComplete && session.status === "active"
       ? {
           ...session,
           status: "finished",
@@ -591,7 +632,8 @@ function createPushPayload(event: ServerSessionEvent): FuelPlanPushPayload {
     body: event.body,
     tag: event.tag,
     url: event.url,
-    requireInteraction: true
+    expiresAt: event.triggerAt + 120_000,
+    requireInteraction: false
   };
 }
 

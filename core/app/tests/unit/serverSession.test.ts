@@ -11,7 +11,8 @@ import {
   type ServerFuelingSession,
   type ServerSessionStore
 } from "@/lib/session/sessionStore";
-import { triggerServerSessionEvent } from "@/lib/session/sessionActions";
+import { pushTimeToLive } from "@/lib/push/webpush";
+import { stopServerSession, triggerServerSessionEvent } from "@/lib/session/sessionActions";
 import {
   getQStashDeliveryHeaders,
   setQStashClientForTesting
@@ -266,6 +267,56 @@ describe("server-driven Level 2 sessions", () => {
     expect(sendPushRecordsWithStore).toHaveBeenCalledTimes(1);
   });
 
+  it("stores the stop before external cancellation and ignores a callback during cancellation", async () => {
+    const session = createStoredSession("active");
+    session.events[0].qstashMessageId = "scheduled";
+    sessions.set(session.sessionId, session);
+    let callback;
+    mocks.qstashClient.messages.cancel.mockImplementation(async () => {
+      callback = await triggerServerSessionEvent({sessionId: session.sessionId, eventId: session.events[0].eventId});
+      throw Error("offline");
+    });
+    const result = await stopServerSession(new Request("https://fuelplan.example/api/session/stop", {
+      method: "POST", headers: createAuthHeaders(), body: JSON.stringify({sessionId: session.sessionId})
+    }));
+    expect(result.body).toMatchObject({ok:true,cancelledMessages:0,session:{status:"stopped"}});
+    expect(callback).toMatchObject({body:{reason:"Session is stopped"}});
+    expect(sendPushRecordsWithStore).not.toHaveBeenCalled();
+  });
+
+  it("never catches up a stale reminder or sends one early", async () => {
+    const session = createStoredSession("active");
+    session.events[0].triggerAt = Date.now() + 60_000;
+    sessions.set(session.sessionId, session);
+    const input = {sessionId:session.sessionId, eventId:session.events[0].eventId};
+    expect((await triggerServerSessionEvent(input)).status).toBe(425);
+    session.events[0].triggerAt = Date.now() - 120_000;
+    expect((await triggerServerSessionEvent(input)).body).toMatchObject({result:"skipped",reason:"Reminder expired"});
+    expect(sessions.get(session.sessionId)?.status).toBe("finished");
+    expect(sendPushRecordsWithStore).not.toHaveBeenCalled();
+    expect(pushTimeToLive(120_000, 30_001)).toBe(89);
+    expect(pushTimeToLive(120_000, 120_000)).toBe(0);
+  });
+
+  it("does not reactivate an interrupted mobile plan or replace it when retried", async () => {
+    const mobilePlanId = "mobile_" + "1".repeat(32);
+    mocks.pushStore.getByOwner.mockResolvedValue(createStoredPushSubscription());
+    mocks.qstashClient.publishJSON.mockImplementation(async () => {
+      await stopServerSession(new Request("https://fuelplan.example/api/session/stop", {
+        method:"POST", headers:createAuthHeaders(), body:JSON.stringify({sessionId:mobilePlanId})
+      }));
+      return {messageId:"interrupted"};
+    });
+    const start = () => startRoutePost(new Request("https://fuelplan.example/api/session/start", {
+      method:"POST", headers:createAuthHeaders(), body:JSON.stringify({mobilePlanId,timeline:[{delaySeconds:130}]})
+    }));
+    expect((await start()).status).toBe(409);
+    expect((await start()).status).toBe(409);
+    expect(mocks.qstashClient.publishJSON).toHaveBeenCalledOnce();
+    expect(mocks.qstashClient.messages.cancel).toHaveBeenCalledWith("interrupted");
+    expect(sessions.get(mobilePlanId)?.status).toBe("stopped");
+  });
+
   it("adds Vercel protection bypass headers for QStash deliveries", () => {
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "vercel-bypass-secret";
 
@@ -309,7 +360,7 @@ function createStoredSession(status: ServerFuelingSession["status"]) {
     ...createServerSessionRecord({
       installId: "install_test123",
       deviceId: "device_test123",
-      now: 1_000,
+      now: Date.now() - 1_000,
       timeline: [{ delaySeconds: 1, tag: "fuelplan-carb-1" }]
     }),
     status

@@ -82,8 +82,22 @@ bij het eerste gebruik gedownload. De bestanden zelf blijven op je toestel.
 | [Galaxy Watch](watches/galaxy/README.md) | Zelfstandige Wear OS-timer vanaf Watch4, met optionele voorgrond- of achtergrondmeldingen. Die laatste kunnen vertragen en vervallen na twee minuten. | Geen Tizen of Samsung Health-sync. Debug-APK via GitHub Actions. Praktijktest nodig. |
 
 Geen van de drie routes deelt live sensordata met de webapp. Gebruik één
-meldingsbron tegelijk. Het zelfstandig geplande Web Push-schema loopt door
-als je de lokale timer pauzeert. Gebruik de aparte stopknop voor dit schema.
+meldingsbron tegelijk. Een zelfstandige horlogetimer moet je apart pauzeren.
+Met **Plan servermeldingen** neemt Web Push de toekomstige meldingen over
+van een lopende telefoonsessie. Hiervoor heb je een actief abonnement en
+een geconfigureerde server nodig. De server werkt ook bij een gesloten pagina.
+De telefoon bewaart de referentie lokaal, ook als het antwoord verloren gaat.
+
+Bij pauzeren of afronden vraagt de telefoon de server om te stoppen. Wacht
+op bevestiging. Zolang die ontbreekt, kan de oude planning nog meldingen sturen.
+Heropen de livecoach en kies **Opnieuw stoppen** of wacht op een herstelde
+verbinding. Een al verzonden melding kan nog aankomen. Na hervatten staat
+de telefoontimer aan. Kies opnieuw voor Web Push om enkel de resterende
+intervallen te plannen. De server slaat meldingen van minstens twee minuten
+oud over. Die vervaltijd is een productkeuze om inhaalmeldingen te vermijden.
+De tests bootsen QStash en netwerkuitval na. Aflevering op een fysiek toestel
+moet nog worden nagekeken.
+
 Het bewaren van plan en timer vraagt lokale browseropslag. Een nieuw plan
 berekenen vraagt toegang tot de server. Installatie vanuit een appwinkel is
 geen onderdeel van deze versie.

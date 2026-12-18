@@ -10,6 +10,7 @@ export interface FuelPlanPushPayload {
   icon?: string;
   badge?: string;
   requireInteraction?: boolean;
+  expiresAt?: number;
 }
 
 export interface PushSendSummary {
@@ -93,7 +94,7 @@ export async function sendPushToStoredSubscriptions(
         await webpush.sendNotification(
           stored.subscription,
           JSON.stringify(normalizePayload(payload)),
-          { TTL: PUSH_TTL_SECONDS, urgency: "high" }
+          { TTL: pushTimeToLive(payload.expiresAt), urgency: "high" }
         );
         summary.successful += 1;
       } catch (error) {
@@ -130,7 +131,12 @@ function configureWebPush() {
   isConfigured = true;
 }
 
-function normalizePayload(payload: FuelPlanPushPayload): Required<FuelPlanPushPayload> {
+export function pushTimeToLive(expiresAt?: number, now = Date.now()) {
+  if (expiresAt === undefined) return PUSH_TTL_SECONDS;
+  return Math.max(0, Math.min(PUSH_TTL_SECONDS, Math.floor((expiresAt - now) / 1000)));
+}
+
+function normalizePayload(payload: FuelPlanPushPayload): FuelPlanPushPayload {
   return {
     title: sanitizeText(payload.title, 80) || "Fuel now",
     body: sanitizeText(payload.body, 160) || "Volgende actie volgt straks",
@@ -138,6 +144,7 @@ function normalizePayload(payload: FuelPlanPushPayload): Required<FuelPlanPushPa
     tag: sanitizeText(payload.tag, 64) || "fuelplan-live",
     icon: sanitizeUrl(payload.icon) || DEFAULT_PUSH_ICON,
     badge: sanitizeUrl(payload.badge) || DEFAULT_PUSH_BADGE,
+    expiresAt: payload.expiresAt,
     requireInteraction: Boolean(payload.requireInteraction)
   };
 }

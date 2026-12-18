@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { LIVE_KEY } from "@/state/history";
+import { LIVE_KEY, SERVER_PLAN_KEY } from "@/state/history";
 import { useFuelingSession } from "@/state/useFuelingSession";
 import { TrainingLog } from "@/components/TrainingLog";
 import { nutrition } from "@/engine/nutrition";
@@ -13,8 +13,24 @@ export default function HomePage() {
   const session = useFuelingSession({ mode: "dashboard" });
 
   const [active, setActive] = useState(false);
+  const [serverWarning, setServerWarning] = useState("");
   useEffect(() => {
-    try { setActive(!!localStorage.getItem(LIVE_KEY)); } catch { /* The start action reports storage errors. */ }
+    function restoreStatus() {
+      try {
+        setActive(!!localStorage.getItem(LIVE_KEY));
+        const plan = JSON.parse(localStorage.getItem(SERVER_PLAN_KEY) ?? "null");
+        setServerWarning(!plan ? "" : plan.state === "active"
+          ? "Je hebt een serverplanning. Controleer de status of stop de meldingen in de livecoach."
+          : "De server heeft je laatste aanvraag nog niet bevestigd. Open de livecoach om de meldingen te stoppen.");
+      } catch { /* The start action reports storage errors. */ }
+    }
+    restoreStatus();
+    window.addEventListener("pageshow", restoreStatus);
+    window.addEventListener("storage", restoreStatus);
+    return () => {
+      window.removeEventListener("pageshow", restoreStatus);
+      window.removeEventListener("storage", restoreStatus);
+    };
   }, []);
   const duration = Math.min(4320, Math.max(1, Math.ceil(session.input.segmentDurationMin)));
   const { interval, schedule } = nutrition(duration, session.input.age, session.input.plannedCarbsPerHour);
@@ -35,6 +51,10 @@ export default function HomePage() {
             <a href="#history" className="py-3">Historiek</a>
           </nav>
         </header>
+        {serverWarning && <aside className="fp-card space-y-3 text-amber-100" role="status">
+          <p>{serverWarning}</p>
+          <a className="inline-block py-3 font-semibold underline" href="/live-session">Controleer servermeldingen</a>
+        </aside>}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
           <aside className="min-w-0 space-y-5 lg:col-start-1 lg:row-start-1">
             {session.screen === "setup" ? <section className="fp-card space-y-4">

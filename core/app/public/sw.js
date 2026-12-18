@@ -57,6 +57,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   const payload = readPushPayload(event);
+  if (Number.isFinite(payload.expiresAt) && Date.now() >= payload.expiresAt) return;
   const title = payload.title || "Fuel now";
   const url = payload.url || "/live-session";
 

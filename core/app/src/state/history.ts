@@ -1,5 +1,6 @@
 import type { ActivitySummary } from "@/integrations/watch/activityImport";
 export const HISTORY_KEY = "fuelplan.history.v1";
+export const SERVER_PLAN_KEY = "fuelplan.serverPlan.v1";
 export const LIVE_KEY = "fuelplan.timer.v1";
 
 export type Activity = ActivitySummary & {
