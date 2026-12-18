@@ -1,0 +1,105 @@
+package be.fuelplan.watch;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.SystemClock;
+import android.provider.Settings;
+
+/** Activity and receiver run on the same main looper. Only schedule while away. */
+public final class Reminder extends BroadcastReceiver {
+    private static final String CHANNEL = "plan-check";
+    private static final int ID = 1;
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences("timer", Context.MODE_PRIVATE);
+    }
+
+    private static int boot(Context context) {
+        return Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+    }
+
+    static boolean restore(Context context, Plan p) {
+        SharedPreferences store = prefs(context);
+        p.duration = store.getInt("duration", 120);
+        p.interval = store.getInt("interval", 60);
+        p.saved = store.getLong("saved", 0);
+        p.seen = store.getInt("seen", 0);
+        p.mode = store.getInt("mode", Plan.OFF);
+        int current = boot(context);
+        boolean same = current >= 0 && current == store.getInt("boot", -1);
+        p.started = same ? store.getLong("started", -1) : -1;
+        return !same && store.getLong("started", -1) >= 0;
+    }
+
+    static void save(Context context, Plan p) {
+        prefs(context).edit().putInt("duration", p.duration).putInt("interval", p.interval)
+            .putLong("saved", p.saved).putLong("started", p.started)
+            .putInt("mode", p.mode).putInt("seen", p.seen).putInt("boot", boot(context)).apply();
+    }
+
+    static boolean allowed(Context c) {
+        NotificationManager manager = c.getSystemService(NotificationManager.class);
+        NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+        return boot(c) >= 0 && manager.areNotificationsEnabled()
+            && (channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE);
+    }
+
+    private static Intent intent(Context c) {
+        return new Intent(c, Reminder.class);
+    }
+
+    static void cancel(Context c) {
+        prefs(c).edit().remove("target").apply();
+        PendingIntent old = PendingIntent.getBroadcast(c, ID, intent(c),
+            PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (old != null) c.getSystemService(AlarmManager.class).cancel(old);
+        c.getSystemService(NotificationManager.class).cancel(ID);
+    }
+
+    static void schedule(Context c, Plan p) {
+        long target = p.alarmAt(SystemClock.elapsedRealtime());
+        if (target < 0 || !allowed(c)) return;
+        prefs(c).edit().putLong("target", target).apply();
+        PendingIntent alarm = PendingIntent.getBroadcast(c, ID, intent(c).putExtra("target", target),
+            PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP, target, alarm);
+    }
+
+    @Override public void onReceive(Context c, Intent intent) {
+        long target = intent.getLongExtra("target", -1);
+        if (target < 0 || target != prefs(c).getLong("target", -1)) return;
+        prefs(c).edit().remove("target").apply();
+        Plan p = new Plan();
+        if (restore(c, p) || !allowed(c)) return;
+        long ttl = p.claimAlarm(SystemClock.elapsedRealtime(), target);
+        save(c, p);
+        schedule(c, p);
+        if (ttl <= 0) return;
+
+        NotificationManager manager = c.getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,
+            "Plancontrole", NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(c, ID, new Intent(c, MainActivity.class),
+            PendingIntent.FLAG_IMMUTABLE);
+        Notification notice = new Notification.Builder(c, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("FuelPlan")
+            .setContentText("Controleer je plan voor dit interval.")
+            .setLocalOnly(true).setAutoCancel(true).setTimeoutAfter(ttl)
+            .setContentIntent(open).build();
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) return;
+        manager.notify(ID, notice);
+    }
+}

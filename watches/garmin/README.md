@@ -3,6 +3,12 @@
 Dit is de broncode van een [Connect IQ-gegevensveld](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/SimpleDataField.html).
 De [doelmodellen](https://developer.garmin.com/connect-iq/compatible-devices/) zijn de Forerunner 255 (`fr255`), 265 (`fr265`) en 965 (`fr965`). De manifestlijst geldt alleen voor deze drie modellen. Compilatie, simulator en echte horloges moeten nog worden gecontroleerd. Er is geen winkelversie.
 
+## Een workout gebruiken via USB
+
+Open het tabblad **Horloge** op de telefoon en kies **Garmin**. Download de FIT-looptraining. Zet ze via een computer met USB in `GARMIN/NewFiles` op een Garmin die gestructureerde looptrainingen en overdracht via USB ondersteunt. Ontkoppel veilig. Zoek de workout bij je looptrainingen en controleer de stappen. Deze route gebruikt de [ingebouwde trainingsspeler](https://developer.garmin.com/fit/cookbook/encoding-workout-files/). Je hebt het Connect IQ-veld hiervoor niet nodig. Kies één route tegelijk.
+
+De telefoon maakt een [FIT-workout](https://developer.garmin.com/fit/file-types/workout/) met open tempo. Elke nieuwe stap na de start markeert een plancontrole. Bij 90 minuten met interval 60 zijn er twee stappen van 60 en 30 minuten. Zonder porties is er één stap. De stapnaam, trilling, pauzewerking en maximale lengte verschillen per toestel. Je kan geen tweede gestructureerde training tegelijk volgen. De export bevat geen profiel of meetgegevens. Een workout is geen geregistreerde activiteit en kan je niet als resultaat importeren. De SDK-controle en downloadtest bewijzen de bestandsstructuur. Overdracht en weergave op het horloge blijven te testen.
+
 ## Plan handmatig overnemen
 
 Gebruik dit veld alleen voor een plan met vaste porties van 30 g koolhydraten op gelijke intervallen, met de eerste portie na één volledig interval. Neem het aantal actieve minuten en de tijd tussen twee porties over van je telefoon. Stel de duur vóór elke training opnieuw in of zet die op 0. De instellingen blijven bewaard.
@@ -18,14 +24,18 @@ Gebruik dit veld alleen voor een plan met vaste porties van 30 g koolhydraten op
 
 1. Installeer de [Garmin Connect IQ SDK en de Monkey C-extensie](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/). Installeer met SDK Manager de drie toestelprofielen. Maak een eigen ontwikkelaarssleutel buiten de repo. Open deze map als project in VS Code.
 2. Open de [Test Explorer](https://developer.garmin.com/connect-iq/core-topics/unit-testing/), selecteer de drie toestellen via Configure Devices en voer `boundaries` en `inactive` uit. Start daarna het project in de simulator. Stel de waarden via de App Settings Editor in en start de activiteitstimer. Test pauze vlak voor een portie, hervatten, stoppen, herstarten en de geplande eindtijd. Controleer de leesbaarheid ook in een klein schermvak.
-3. Optioneel via de terminal met de SDK-map `bin` op PATH en `GARMIN_KEY` als pad naar je eigen DER-sleutel, vanuit deze map per toestel met de juiste toestelcode.
+3. Voor een herhaalbare controle vanuit deze map gebruik je Python 3, de [officiële SDK](https://developer.garmin.com/connect-iq/connect-iq-basics/getting-started/) met `bin` op PATH en `GARMIN_KEY` als pad naar een eigen DER-sleutel buiten de repo. SDK Manager vraagt een Garmin-login voor toestelprofielen. Start de simulator op een grafische computer en wacht tot die klaar is voor de test. Zonder `--device` doorloopt het script de drie modellen. Een mislukte controle geeft een foutcode.
 
 ```sh
-mkdir -p bin
-monkeyc -f monkey.jungle -d fr255 -y "$GARMIN_KEY" -o bin/FuelPlan.prg
+python3 verify.py check
+python3 verify.py build
 connectiq
-monkeydo bin/FuelPlan.prg fr255
+# In een tweede terminal met dezelfde SDK en GARMIN_KEY
+python3 verify.py test
+monkeydo bin/FuelPlan-fr255.prg fr255
 ```
+
+De CI draait alleen `check` voor de XML, verwijzingen en het modeloverzicht. De stappen `build` en `test` vereisen de compiler en de geïnstalleerde profielen. De testversie wordt apart gecompileerd met `--unit-test` en in de simulator gestart met `monkeydo -t`. Deel geen sleutelbestanden.
 
 4. Voor een lokale horlogetest kunnen mobiele instellingen bij een handmatige installatie ontbreken. Vul dan vóór het bouwen in `resources/resources.xml` de standaardwaarden van `DurationMin` en `IntervalMin` in voor de gewenste test, bijvoorbeeld 120 en 40. Gebruik een nieuwe installatie zonder eerder bewaarde waarden. Laat persoonlijke instellingen buiten versiebeheer.
 5. Kies [Monkey C → Build for Device](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/) voor het juiste model. Kopieer de bijbehorende PRG naar `GARMIN/APPS`, ontkoppel veilig en voeg FuelPlan als Connect IQ-gegevensveld toe aan een gegevensscherm van je sportprofiel. Controleer de aftelling vóór vertrek.

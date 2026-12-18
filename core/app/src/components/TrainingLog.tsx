@@ -4,9 +4,9 @@ import { parseActivity, MAX_ACTIVITY_BYTES } from "@/integrations/watch/activity
 import { Activity, HISTORY_KEY, readHistory, recordActivity, importedRow, findMatch, isDuplicate } from "@/state/history";
 
 const devices = {
-  Garmin: "Forerunner 255, 265 en 965. Installeer het Connect IQ-gegevensveld uit het project. Stel duur en interval manueel in. Het veld volgt de activiteitstimer. Importeer achteraf je FIT of TCX uit Garmin Connect.",
+  Garmin: "Een FIT-looptraining gebruikt de trainingsspeler van je Garmin. De stapnaam en trilling verschillen per model. De afzonderlijke Connect IQ-broncode voor de Forerunner 255, 265 en 965 moet nog op een horloge getest worden.",
   COROS: "Kies op een ondersteunde sportmodus Activiteitsmelding → Nutrition Alert. Stel het interval manueel in en stop bij de finish. Exporteer achteraf één FIT via de COROS-app of een TCX via Training Hub. Geen rechtstreekse livekoppeling.",
-  "Galaxy Watch": "Galaxy Watch4 en nieuwer met Wear OS. De zelfstandige timer geeft enkel op de voorgrond een seintje. Kies 15 tot 720 min in stappen van 15 min. Stel het plan manueel in en start tegelijk. Een melding via Galaxy Wearable vereist dat de telefoon is gekoppeld en browsermeldingen zijn toegelaten. Geen Samsung Health-koppeling."
+  "Galaxy Watch": "Galaxy Watch4 en nieuwer met Wear OS. De zelfstandige timer start met seintjes uit. Vanaf 18 jaar kan je voorgrond of ook achtergrond kiezen. Sta dan meldingen toe. Android kan ze vertragen. Na twee minuten vervalt een achtergrondseintje. Kies 15 tot 720 min in stappen van 15 min. Stel het plan manueel in en start tegelijk. Een melding via Galaxy Wearable vereist dat de telefoon is gekoppeld en browsermeldingen zijn toegelaten. Geen Samsung Health-koppeling."
 };
 
 export function TrainingLog({ interval, duration }: { interval: number; duration: number }) {
@@ -15,6 +15,27 @@ export function TrainingLog({ interval, duration }: { interval: number; duration
   const [status, report] = useState("");
   const [pending, setPending] = useState<{ file:Activity; match:Activity } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  async function downloadWorkout() {
+    setExporting(true);
+    setExportError("");
+    try {
+      const { encodeRunningWorkout } = await import("@/integrations/watch/garminWorkout");
+      const bytes = encodeRunningWorkout(duration, interval);
+      const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], {type:"application/octet-stream"}));
+      const link = document.createElement("a");
+      link.download = "FuelPlan-" + duration + "m.fit";
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch { setExportError("Download mislukt. Controleer je verbinding of neem het plan manueel over."); }
+    finally { setExporting(false); }
+  }
+
   useEffect(() => {
     try {
       setRows(readHistory());
@@ -64,6 +85,12 @@ export function TrainingLog({ interval, duration }: { interval: number; duration
       </div>
       <p className="font-semibold text-cyan-200">{duration} min · {interval ? '30 g om de ' + interval + ' min' : 'Eetmeldingen uit'}</p>
       <p className="text-sm leading-6 text-slate-300">{devices[device]}</p>
+      {device === "Garmin" && duration <= 1440 && <div className="space-y-2">
+        <button className="w-full rounded-xl border border-cyan-300/50 px-3 py-3 font-semibold text-cyan-200"
+          disabled={exporting} onClick={downloadWorkout}>Download Garmin-training (.fit)</button>
+        {exportError && <p role="alert">{exportError}</p>}
+        <p className="text-sm leading-6 text-slate-300">Zet het bestand via een computer en USB in <strong>GARMIN/NewFiles</strong>. Koppel veilig los en controleer de stappen onder Lopen → Training → Mijn workouts. Een nieuwe stap is een herinnering. De training kan een andere gestructureerde training niet tegelijk afspelen.</p>
+      </div>}
       {((device === "Galaxy Watch" && (duration > 720 || duration % 15 !== 0)) ||
         (device === "Garmin" && duration > 1440)) &&
         <p className="text-sm text-amber-200">Je duur past niet in de horloge-instellingen. Gebruik hiervoor de telefoontimer.</p>}

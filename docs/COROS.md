@@ -22,8 +22,14 @@ Open de gesynchroniseerde training in de COROS-app, tik op de drie puntjes en ki
 
 De import verwerkt het bestand in je browser. Je hoeft FuelPlan geen COROS-wachtwoord, gps-toegang of bluetoothtoegang te geven. De parser geeft enkel het starttijdstip, de sport, de duur en eventueel de afstand door. Het originele bestand en de e-mail kunnen wel routes en gezondheidsgegevens bevatten. Bewaar ze privé.
 
-Bij een fout controleer je of de export één activiteit bevat met een starttijd inclusief tijdzone en minstens één ronde met een duur. Vraag bij een beschadigd bestand een nieuwe export aan. Controleer eerst je geschiedenis voor je dezelfde training opnieuw importeert.
+## Dubbele of mislukte import
+
+Bij dezelfde starttijd, sport en actieve duur in seconden bewaart FuelPlan de eerste import. Dat geldt ook als je eerst FIT en daarna TCX kiest of omgekeerd. Bij een mogelijke overeenkomst controleer je het startuur en de duur. Koppel de activiteit aan de bijbehorende telefoonsessie om je genoteerde innames te bewaren. Staat dezelfde training al in de historiek zonder koppeloptie, kies dan **Annuleer**.
+
+Controleer bij een fout of je FIT-bestand één sessie met een starttijd en timertijd bevat. Voor TCX heb je een starttijd met tijdzone en minstens één ronde met een duur nodig. Vraag een nieuwe export aan als het bestand beschadigd is.
 
 ## Validatie
 
-De tests in `core/app/tests/unit/activityImport.test.ts`, `core/app/tests/unit/fitImport.test.ts` en `core/app/tests/e2e/mobile-plan.spec.ts` gebruiken synthetische TCX- en FIT-activiteiten. De export en het alarm op een fysiek COROS-horloge zijn nog niet getest.
+De tests in `core/app/tests/unit/activityImport.test.ts`, `core/app/tests/unit/fitImport.test.ts` en `core/app/tests/e2e/mobile-plan.spec.ts` gebruiken synthetische TCX- en FIT-activiteiten. De extra browsertest in `core/app/tests/e2e/coros-realistic.spec.ts` maakt beide bestanden tijdens de test aan. Hij gebruikt de [FIT-structuur van Garmin](https://developer.garmin.com/fit/articles/file-types/activity.html) en TCX v2 met fictieve posities en hartslagwaarden.
+
+De test importeert in beide volgordes twee rondes van 5 km met 122 meetpunten en een pauze van twee minuten. Verwacht resultaat na herladen is één training van 10 km en 60 actieve minuten. De test controleert ook de inhoud van de lokale browseropslag en de netwerkverzoeken tijdens de import. De export en het alarm op een fysiek COROS-horloge zijn nog niet getest.

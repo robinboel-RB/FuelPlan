@@ -1,13 +1,14 @@
 package be.fuelplan.watch;
 
 import android.app.Activity;
-import android.content.SharedPreferences;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -22,25 +23,17 @@ import java.util.Locale;
 public final class MainActivity extends Activity {
     private final Plan plan = new Plan();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private SharedPreferences prefs;
+    private boolean resumed;
     private ScrollView scroll;
     private LinearLayout column;
     private TextView clock, status, duration, interval, summary;
-    private Button toggle;
-    private int boot;
+    private Button toggle, skip, less, more;
+
     private long messageUntil;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("timer", MODE_PRIVATE);
-        boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
-        plan.duration = prefs.getInt("duration", 120);
-        plan.interval = prefs.getInt("interval", 60);
-        plan.saved = prefs.getLong("saved", 0);
-        plan.seen = prefs.getInt("seen", 0);
-        if (boot >= 0 && prefs.getInt("boot", -1) == boot) {
-            plan.started = prefs.getLong("started", -1);
-        } else if (prefs.getLong("started", -1) >= 0) {
+        if (Reminder.restore(this, plan)) {
             Toast.makeText(this, "Herstart. Controleer de bewaarde tijd.", Toast.LENGTH_LONG).show();
         }
 
@@ -56,9 +49,43 @@ public final class MainActivity extends Activity {
     }
 
     private void save() {
-        prefs.edit().putInt("duration", plan.duration).putInt("interval", plan.interval)
-            .putLong("saved", plan.saved).putLong("started", plan.started)
-            .putInt("seen", plan.seen).putInt("boot", boot).apply();
+        Reminder.save(this, plan);
+    }
+
+    private void choose(int mode) {
+        if (mode == Plan.LOCAL && !Reminder.allowed(this)) {
+            mode = Plan.VISIBLE;
+            Toast.makeText(this, "Meldingen niet beschikbaar. Enkel op de voorgrond.",
+                Toast.LENGTH_LONG).show();
+        }
+        plan.mode = mode;
+        settings();
+        scroll.scrollTo(0, 0);
+    }
+
+    private void requestLocal() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
+        } else {
+            choose(Plan.LOCAL);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
+        super.onRequestPermissionsResult(request, permissions, result);
+        if (request == 1 && !plan.running() && plan.saved == 0) choose(Plan.LOCAL);
+    }
+
+    private String modeLabel() {
+        if (plan.mode == Plan.OFF) return "Seintjes uit";
+        if (plan.mode == Plan.VISIBLE) return "Enkel op voorgrond";
+        return "Ook op achtergrond · timing onzeker";
+    }
+
+    private String details() {
+        return plan.duration + " min" + (plan.mode == Plan.OFF || plan.next(0) < 0
+            ? "" : " · 30 g/" + plan.interval + " min");
     }
 
     private TextView label(String value, int size) {
@@ -82,10 +109,12 @@ public final class MainActivity extends Activity {
     }
 
     private void settings() {
-        summary.setText(plan.duration + " min · 30 g/" + plan.interval + " min");
+        summary.setText(details());
         duration.setText("Duur " + plan.duration + " min");
-        interval.setText("30 g om de " + plan.interval + " min");
-        status.setText(plan.next(0) < 0 ? "Geen seintjes" : "Enkel op voorgrond");
+        interval.setText(plan.mode == Plan.OFF ? "Interval uit" : "30 g om de " + plan.interval + " min");
+        less.setEnabled(plan.mode != Plan.OFF && plan.interval > 30);
+        more.setEnabled(plan.mode != Plan.OFF && plan.interval < 120);
+        status.setText(modeLabel() + (plan.mode != Plan.OFF && plan.next(0) < 0 ? " · geen momenten" : ""));
         save();
     }
 
@@ -101,12 +130,18 @@ public final class MainActivity extends Activity {
                 save();
                 render();
             });
+            label("Jonger dan 18? Kies enkel de timer.", 13);
+            button("Seintjes uit", () -> choose(Plan.OFF));
+            label("18+ · eigen plan", 13);
+            button("Voorgrond", () -> choose(Plan.VISIBLE));
+            label("Lokale meldingen kunnen te laat komen of wegvallen.", 13);
+            button("Ook achtergrond", this::requestLocal);
             duration = label("", 16);
             button("Duur +15 min", () -> { plan.duration = Math.min(720, plan.duration + 15); settings(); });
             button("Duur −15 min", () -> { plan.duration = Math.max(15, plan.duration - 15); settings(); });
             interval = label("", 16);
-            button("Interval +5 min", () -> { plan.interval = Math.min(120, plan.interval + 5); settings(); });
-            button("Interval −5 min", () -> { plan.interval = Math.max(30, plan.interval - 5); settings(); });
+            more = button("Interval +5 min", () -> { plan.interval = Math.min(120, plan.interval + 5); settings(); });
+            less = button("Interval −5 min", () -> { plan.interval = Math.max(30, plan.interval - 5); settings(); });
             label("Neem je eigen plan over. Geen sync. Tot en met 75 min geen seintjes.", 13);
             settings();
             return;
@@ -116,12 +151,32 @@ public final class MainActivity extends Activity {
         status = label("", 15);
         toggle = button(plan.running() ? "Pauze" : "Hervat", () -> {
             long now = SystemClock.elapsedRealtime();
-            if (plan.running()) plan.pause(now);
+            if (plan.running()) { plan.pause(now); messageUntil = 0; }
             else plan.start(now);
             save();
             render();
         });
-        label(plan.duration + " min · 30 g om de " + plan.interval + " min", 13);
+        label(modeLabel(), 13);
+        label(details(), 13);
+        skip = null;
+        if (plan.running() && plan.mode != Plan.OFF) {
+            skip = button("Volgende overslaan", () -> {
+                if (plan.skipNext(SystemClock.elapsedRealtime())) {
+                    save();
+                    Toast.makeText(this, "Volgend seintje overgeslagen", Toast.LENGTH_SHORT).show();
+                    render();
+                }
+            });
+        }
+        if (plan.mode != Plan.OFF && plan.saved < plan.end()) {
+            button("Seintjes uit", () -> {
+                plan.mode = Plan.OFF;
+                messageUntil = 0;
+                Reminder.cancel(this);
+                save();
+                render();
+            });
+        }
         if (!plan.running()) {
             button("Reset", () -> {
                 plan.reset();
@@ -131,7 +186,7 @@ public final class MainActivity extends Activity {
             });
         }
         update();
-        if (plan.running() && hasWindowFocus()) handler.post(tick);
+        if (plan.running() && resumed) handler.post(tick);
     }
 
     private static String time(long millis) {
@@ -152,11 +207,18 @@ public final class MainActivity extends Activity {
             status.setText("Training klaar");
         } else if (!plan.running()) {
             status.setText("Gepauzeerd");
+        } else if (plan.mode == Plan.OFF) {
+            status.setText("Nog " + time(plan.end() - elapsed + 999));
         } else if (elapsed < messageUntil) {
             status.setText("Plancheck · 30 g?");
         } else {
             long next = plan.next(elapsed);
             status.setText(next < 0 ? "Geen seintjes meer" : "30 g over " + time(next - elapsed + 999));
+        }
+        if (skip != null) {
+            boolean available = plan.next(elapsed) >= 0
+                && plan.seen <= elapsed / (plan.interval * Plan.MIN) && elapsed >= messageUntil;
+            skip.setVisibility(available ? View.VISIBLE : View.GONE);
         }
         clock.setText(time(elapsed));
     }
@@ -167,7 +229,7 @@ public final class MainActivity extends Activity {
                 long elapsed = plan.elapsed(SystemClock.elapsedRealtime());
                 int previous = plan.seen;
                 if (plan.prompt(elapsed)) {
-                    messageUntil = elapsed + 15_000;
+                    messageUntil = plan.seen * plan.interval * Plan.MIN + 15_000;
                     scroll.scrollTo(0, 0);
                     status.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     status.announceForAccessibility("Plancheck. 30 gram koolhydraten?");
@@ -181,11 +243,19 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        handler.removeCallbacks(tick);
-        if (plan.running()) handler.post(tick);
+        resumed = true;
+        Reminder.cancel(this);
+        Reminder.restore(this, plan);
+        if (plan.mode == Plan.LOCAL && !Reminder.allowed(this)) {
+            plan.mode = Plan.VISIBLE;
+            Toast.makeText(this, "Lokale meldingen uit. Enkel op de voorgrond.", Toast.LENGTH_LONG).show();
+            save();
+        }
+        render();
     }
 
     @Override protected void onPause() {
+        resumed = false;
         handler.removeCallbacks(tick);
         if (plan.running()) {
             long now = SystemClock.elapsedRealtime();
@@ -193,6 +263,7 @@ public final class MainActivity extends Activity {
             plan.started = now;
         }
         save();
+        Reminder.schedule(this, plan);
         super.onPause();
     }
 }

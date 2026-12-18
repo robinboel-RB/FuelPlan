@@ -36,6 +36,9 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      - name: Validate Connect IQ manifest and resource references (no native SDK)
+        run: python ../../watches/garmin/verify.py check
+
       - name: Python core tests
         run: npm run test:python
 

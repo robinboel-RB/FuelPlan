@@ -77,9 +77,9 @@ bij het eerste gebruik gedownload. De bestanden zelf blijven op je toestel.
 
 | Route | Tijdens de training | Achteraf en beperkingen |
 |---|---|---|
-| [Garmin](watches/garmin/README.md) | Connect IQ-gegevensveld voor FR 255, 265 en 965. Neem duur en interval manueel over. | FIT- of TCX-import op telefoon. Geen automatische sync. Native build en praktijktest nodig. |
+| [Garmin](watches/garmin/README.md) | Download een FIT-looptraining voor de trainingsspeler en zet ze via USB op het horloge. Of neem het schema manueel over in het Connect IQ-gegevensveld voor FR 255, 265 en 965. | FIT- of TCX-import op telefoon. Geen automatische sync. Native build en praktijktest nodig. |
 | [COROS](docs/COROS.md) | Stel Nutrition Alert in op een ondersteunde sportmodus. Stop het alarm zelf. | FIT uit de COROS-app of TCX via Training Hub. Geen eigen COROS-app of partnerkoppeling. |
-| [Galaxy Watch](watches/galaxy/README.md) | Zelfstandige Wear OS-timer vanaf Watch4, enkel meldingen op de voorgrond. | Geen Tizen of Samsung Health-sync. Debug-APK via GitHub Actions. Praktijktest nodig. |
+| [Galaxy Watch](watches/galaxy/README.md) | Zelfstandige Wear OS-timer vanaf Watch4, met optionele voorgrond- of achtergrondmeldingen. Die laatste kunnen vertragen en vervallen na twee minuten. | Geen Tizen of Samsung Health-sync. Debug-APK via GitHub Actions. Praktijktest nodig. |
 
 Geen van de drie routes deelt live sensordata met de webapp. Gebruik één
 meldingsbron tegelijk. Het zelfstandig geplande Web Push-schema loopt door
