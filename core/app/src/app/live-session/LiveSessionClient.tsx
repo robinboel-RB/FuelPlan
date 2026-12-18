@@ -74,7 +74,7 @@ export function LiveSessionClient() {
   const [browserStatus, setBrowserStatus] =
     useState<BrowserNotificationStatus>("permission-needed");
   const [message, setMessage] = useState(
-    "Laad een actieve sessie vanaf het dashboard en zet notifications aan."
+    "De timer werkt ook zonder meldingen. Registreer enkel wat je echt hebt ingenomen."
   );
   const [eventStatuses, setEventStatuses] = useState<
     Record<string, EventDeliveryState>
@@ -215,11 +215,6 @@ export function LiveSessionClient() {
         : "Zet notifications aan voor de browser test."
     );
     updateBrowserStatusFromPermission();
-  };
-
-  const resetSession = () => {
-    session.resetSession();
-    setMessage("Live session reset.");
   };
 
   async function startLevel2ServerSession() {
@@ -419,19 +414,24 @@ export function LiveSessionClient() {
             <h2 className="text-4xl font-semibold tabular-nums">{formatElapsed(session.elapsedSeconds)}</h2>
             <span className="text-cyan-200">{session.summary.actualCarbs} g genoteerd</span>
           </div>
-          <p role="status">{session.liveSessionStatus === "finished" ? "Training afgerond" : session.liveSessionStatus === "paused" ? "Gepauzeerd" :
+          <progress aria-label="Voortgang training" className="h-2 w-full accent-cyan-300" max={session.plan.sessionDurationMin * 60} value={session.elapsedSeconds}/>
+          <p>{session.liveSessionStatus === "finished" ? "Training afgerond" : session.liveSessionStatus === "paused" ? "Gepauzeerd" :
             nextTrigger ? "Volgende portie van 30 g over " + formatElapsed(secondsToNextAction) : "Geen volgende portie gepland"}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {session.liveSessionStatus === "idle" && <ActionButton onClick={session.startSession}>Start live session</ActionButton>}
             {session.isRunning && <>
               <ActionButton onClick={session.pauseSession}>Pauzeer</ActionButton>
-              <ActionButton onClick={session.takeCarbs}>30 g genoteerd</ActionButton>
+              <ActionButton onClick={() => session.logPortion(15)}>Noteer 15 g</ActionButton>
+              <ActionButton onClick={session.takeCarbs}>Noteer 30 g</ActionButton>
             </>}
+            {!!session.intakeEvents.length && session.liveSessionStatus !== "finished" &&
+              <ActionButton onClick={session.undoIntake}>Laatste inname ongedaan maken</ActionButton>}
             {session.liveSessionStatus === "paused" && <ActionButton onClick={session.resumeSession}>Hervat</ActionButton>}
             {(session.isRunning || session.liveSessionStatus === "paused") &&
               <ActionButton onClick={session.finishSession}>Afronden en bewaren</ActionButton>}
             {session.liveSessionStatus === "finished" && <a className="py-3 text-cyan-200 underline" href="/#log">Bekijk historiek</a>}
           </div>
+          {session.intakeEvents.length > 0 && <p className="text-sm text-slate-300">Laatste innames · {session.intakeEvents.slice(-4).map(e => e.amount + " g na " + e.minute + " min").join(" · ")}</p>}
           <p className="text-sm text-slate-300">{message}</p>
           {session.storageError && <p role="alert">{session.storageError}</p>}
         </section>}
@@ -755,7 +755,7 @@ function TimelineRow({
       <div>
         <div className="font-semibold text-slate-100">{trigger.body}</div>
         <div className="mt-1 text-xs text-slate-500">
-          Reservoir {Math.round(trigger.carbReservoirG)}g · {trigger.tag}
+          Geplande herinnering · {trigger.tag}
         </div>
       </div>
       <DeliveryPill label="Level 1" status={status.browser} />

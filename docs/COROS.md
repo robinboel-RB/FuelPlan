@@ -10,10 +10,14 @@ Je stelt een vaste herinnering op je horloge in en leest na afloop één trainin
 
 COROS vermeldt onder meer Run, Trail Run, Track Run, Hike, Road Bike, Gravel Bike en Mountain Bike in de [uitleg over voedingsmeldingen](https://support.coros.com/hc/en-us/articles/4956724088468-Setting-Up-Nutrition-Alerts). De [handleiding voor Hike](https://support.coros.com/hc/en-us/articles/360040257491-Hike) noemt onder meer PACE 3, APEX 2 en VERTIX 2. Controleer de gekozen sportmodus en firmware op je eigen model. Als de optie ontbreekt, volg je het plan op je telefoon.
 
-## Na afloop
+## Na afloop via de telefoon
+
+Open de gesynchroniseerde training in de COROS-app, tik op de drie puntjes en kies **Export Data → FIT**. Bewaar het bestand op de telefoon. Kies in FuelPlan **COROS** en open de FIT via **Historiek**. De app controleert de integriteit en leest de actieve tijd en eventueel de afstand. Een multisportbestand met meerdere sessies wordt geweigerd. Zie de [officiële exportstappen](https://support.coros.com/hc/en-us/articles/4408620041620-Manually-Import-Export-an-Activity-to-3rd-Party-Sites).
+
+## Alternatief via Training Hub
 
 1. Controleer of je training gesynchroniseerd is. Meld je op een computer aan bij **COROS Training Hub → Activity List → Export Data**. Kies **.TCX** en laat de export naar je eigen e-mailadres sturen. Zie [COROS Training Hub-export](https://support.coros.com/hc/en-us/articles/33125636125204-Bulk-Export-Historical-Activity-Data).
-2. Open de export op je telefoon en pak een eventueel archief uit. Kies in FuelPlan één afzonderlijk `.tcx`-bestand van maximaal 8 MiB. Een FIT- of GPX-bestand uit de [mobiele COROS-export](https://support.coros.com/hc/en-us/articles/360043975752-Exporting-Workout-Data-and-Uploading-to-3rd-Party-Apps) werkt hier niet. Enkel de extensie wijzigen helpt niet.
+2. Open de export op je telefoon en pak een eventueel archief uit. Kies in FuelPlan één afzonderlijk `.tcx`-bestand van maximaal 8 MiB. Een GPX-bestand uit de [mobiele COROS-export](https://support.coros.com/hc/en-us/articles/360043975752-Exporting-Workout-Data-and-Uploading-to-3rd-Party-Apps) werkt hier niet. Enkel de extensie wijzigen helpt niet.
 3. Controleer startuur, sport en duur. FuelPlan telt de rondetijden op. De duur kan verschillen van de verstreken tijd met pauzes. Bij ontbrekende rondeafstanden blijft de totale afstand onbekend. TCX groepeert sporten als Running, Biking of Other.
 
 De import verwerkt het bestand in je browser. Je hoeft FuelPlan geen COROS-wachtwoord, gps-toegang of bluetoothtoegang te geven. De parser geeft enkel het starttijdstip, de sport, de duur en eventueel de afstand door. Het originele bestand en de e-mail kunnen wel routes en gezondheidsgegevens bevatten. Bewaar ze privé.
@@ -22,4 +26,4 @@ Bij een fout controleer je of de export één activiteit bevat met een starttijd
 
 ## Validatie
 
-De tests in `core/app/tests/unit/activityImport.test.ts` gebruiken synthetische TCX-activiteiten. De export en het alarm op een fysiek COROS-horloge zijn nog niet getest.
+De tests in `core/app/tests/unit/activityImport.test.ts`, `core/app/tests/unit/fitImport.test.ts` en `core/app/tests/e2e/mobile-plan.spec.ts` gebruiken synthetische TCX- en FIT-activiteiten. De export en het alarm op een fysiek COROS-horloge zijn nog niet getest.

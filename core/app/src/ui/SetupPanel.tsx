@@ -199,16 +199,15 @@ export function SetupPanel({
   return (
     <div className="space-y-6 rounded-[30px] border border-slate-800/80 bg-[rgba(7,14,25,0.78)] p-6 shadow-[0_28px_80px_rgba(2,6,23,0.35)] backdrop-blur xl:p-8">
       <div className="space-y-3">
-        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-          Session setup
+        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-400">
+          Je instellingen
         </div>
         <div className="space-y-2">
           <h2 className="text-3xl font-semibold tracking-wide text-slate-100 xl:text-[2.35rem]">
-            Prepare athlete input
+            Profiel en tempo
           </h2>
           <p className="max-w-2xl text-sm leading-6 text-slate-400 xl:text-base">
-            Athlete-profiel en segmentdata sturen de centrale Keytel/Minetti
-            energy engine.
+            Dit zijn voorbeeldwaarden. Pas ze aan voor je start. De berekening van je energieverbruik is een schatting.
           </p>
         </div>
       </div>
@@ -222,19 +221,19 @@ export function SetupPanel({
       <div className="flex gap-2 rounded-[18px] border border-slate-800 bg-[rgba(3,9,19,0.55)] p-1">
         <InputTab
           active={inputPage === "profile"}
-          label="Athlete input"
+          label="Profiel"
           onClick={() => setInputPage("profile")}
         />
         <InputTab
           active={inputPage === "run"}
-          label="Run data deep dive"
+          label="Looptraining"
           onClick={() => setInputPage("run")}
         />
       </div>
 
       {inputPage === "profile" ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Field label="Weight (kg)">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-2">
+          <Field label="Gewicht (kg)">
             <input
               className={inputClassName}
               type="number"
@@ -248,7 +247,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Age">
+          <Field label="Leeftijd">
             <input
               className={inputClassName}
               type="number"
@@ -262,18 +261,18 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Gender">
+          <Field label="Geslacht">
             <select
               className={inputClassName}
               value={value.gender}
               onChange={(event) => updateGender(event.target.value as Gender)}
             >
-              <option value="male">Male</option>
-              <option value="female">Female</option>
+              <option value="male">Man</option>
+              <option value="female">Vrouw</option>
             </select>
           </Field>
 
-          <Field label="Height (m)">
+          <Field label="Lengte (m)">
             <input
               className={inputClassName}
               type="number"
@@ -287,7 +286,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Resting HR (bpm)">
+          <Field label="Rustpols (bpm)">
             <input
               className={inputClassName}
               type="number"
@@ -303,7 +302,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Max HR (bpm)">
+          <Field label="Max. hartslag (bpm)">
             <input
               className={inputClassName}
               type="number"
@@ -317,7 +316,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Body fat (%)">
+          <Field label="Vetpercentage (%)">
             <input
               className={inputClassName}
               type="number"
@@ -370,7 +369,7 @@ export function SetupPanel({
             </select>
           </Field>
 
-          <Field label="Running level (1-4)">
+          <Field label="Loopniveau (1–4)">
             <input
               className={inputClassName}
               type="number"
@@ -387,8 +386,8 @@ export function SetupPanel({
           </Field>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Field label="Segment speed (min/km)">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-2">
+          <Field label="Tempo (min/km)">
             <input
               className={inputClassName}
               type="text"
@@ -406,7 +405,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Segment time">
+          <Field label="Duur (u:mm:ss)">
             <input
               className={inputClassName}
               type="text"
@@ -426,7 +425,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Cumulative time">
+          <Field label="Totale tijd (u:mm:ss)">
             <input
               className={inputClassName}
               type="text"
@@ -446,7 +445,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Segment HR (bpm)">
+          <Field label="Hartslag (bpm)">
             <input
               className={inputClassName}
               type="number"
@@ -460,7 +459,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Segment slope (decimal)">
+          <Field label="Helling (0,01 = 1%)">
             <input
               className={inputClassName}
               type="number"
@@ -476,7 +475,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Cumul. ascent (m)">
+          <Field label="Stijging (m)">
             <input
               className={inputClassName}
               type="number"
@@ -494,7 +493,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Cumul. descent (m)">
+          <Field label="Daling (m)">
             <input
               className={inputClassName}
               type="number"
@@ -515,7 +514,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Ambient temp (C)">
+          <Field label="Temperatuur (°C)">
             <input
               className={inputClassName}
               type="number"
@@ -531,7 +530,7 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Terrain factor (1.0 - 1.5)">
+          <Field label="Terreinfactor (1–1,5)">
             <input
               className={inputClassName}
               type="number"
@@ -569,33 +568,33 @@ export function SetupPanel({
       </div>
 
       <div className="rounded-[24px] border border-slate-800/80 bg-[rgba(10,18,30,0.72)] p-5">
-        <div className="mb-4 text-[11px] uppercase tracking-[0.28em] text-slate-500">
+        <div className="mb-4 text-[11px] uppercase tracking-[0.28em] text-slate-400">
           Engine preview · {calculationStatus}
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <PreviewMetric label="Total kcal" value={`${Math.round(plan.totalKcal)}`} />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-2">
+          <PreviewMetric label="Geschat verbruik (kcal)" value={`${Math.round(plan.totalKcal)}`} />
           <PreviewMetric
             label="Geplande porties"
             value={`${plan.carbSchedule.length * plan.carbDoseG} g`}
           />
           <PreviewMetric
-            label="Next carbs"
-            value={plan.carbSchedule.length ? `${plan.nextCarbMinute} min` : "none"}
+            label="Volgende portie"
+            value={plan.carbSchedule.length ? `${plan.nextCarbMinute} min` : "Geen"}
           />
-          <PreviewMetric label="Carb reservoir" value={formatSigned(plan.fuelBufferG, "g")} />
-          <PreviewMetric label="Fuel deficit" value={`${Math.round(plan.fuelDeficitG)} g`} />
+          <PreviewMetric label="Voorraad (model)" value={formatSigned(plan.fuelBufferG, "g")} />
+          <PreviewMetric label="Tekort (model)" value={`${Math.round(plan.fuelDeficitG)} g`} />
           <PreviewMetric label="Ritme per uur" value={`${Math.round(plan.carbPerHour)} g`} />
-          <PreviewMetric label="Dose carbs" value={`${plan.carbDoseG} g`} />
+          <PreviewMetric label="Portie" value={plan.carbSchedule.length ? "30 g" : "Uit"} />
           <PreviewMetric label="RER" value={plan.averageRer.toFixed(2)} />
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+        <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
           <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
             {plan.effortLabel} {plan.zoneLabel}
           </span>
-          <span>Estimated max HR {plan.estimatedMaxHr} bpm</span>
-          <span>Body fat {plan.bodyFatPctUsed}% ({plan.bodyFatSource})</span>
+          <span>Geschatte max. hartslag {plan.estimatedMaxHr} bpm</span>
+          <span>Vetpercentage {plan.bodyFatPctUsed}% ({plan.bodyFatSource})</span>
           <span>Keytel {Math.round(plan.keytelTotalKcal)} kcal</span>
           <span>Minetti {Math.round(plan.minettiTotalKcal)} kcal</span>
         </div>
@@ -618,6 +617,7 @@ function InputTab({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`flex-1 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
         active
           ? "bg-cyan-400 text-slate-950"
@@ -657,7 +657,7 @@ function PreviewMetric({
 }) {
   return (
     <div className="rounded-2xl border border-slate-800/80 bg-[rgba(3,9,19,0.65)] px-4 py-4">
-      <div className="text-[11px] uppercase tracking-[0.24em] text-slate-500">
+      <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">
         {label}
       </div>
       <div className="mt-3 text-2xl font-semibold tracking-wide text-slate-100">

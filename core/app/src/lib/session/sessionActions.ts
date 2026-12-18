@@ -6,6 +6,7 @@ import {
 } from "@/lib/push/subscriptions";
 import type { FuelPlanPushPayload } from "@/lib/push/webpush";
 import {
+  MAX_TIMELINE_EVENTS,
   assertPersistentSessionStorage,
   createServerSessionRecord,
   getServerSessionStorageMode,
@@ -108,6 +109,12 @@ export async function startServerSession(
 
   const body = await request.json().catch(() => ({}));
   const timeline = parseTimeline(body);
+  const delays = timeline.map(event => event.delaySeconds ?? (event.minute ?? 0) * 60);
+  if (!delays.length || delays.length > MAX_TIMELINE_EVENTS ||
+      delays.some(delay => !Number.isSafeInteger(delay) || delay < 1 || delay > 72 * 3600) ||
+      new Set(delays).size !== delays.length) {
+    return jsonResult(400, { ok: false, error: "Geen geldig meldingsschema." });
+  }
   const session = createServerSessionRecord({
     installId: auth.installId,
     deviceId: auth.deviceId,

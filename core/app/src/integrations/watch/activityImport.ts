@@ -1,6 +1,6 @@
 export const MAX_ACTIVITY_BYTES = 8 * 1024 * 1024;
 
-type ActivitySummary = {
+export type ActivitySummary = {
   startMs: number;
   durationSeconds: number;
   distanceMeters: number | null;

@@ -12,8 +12,11 @@ test("mobile training can pause, reload, resume and save actual intake", async (
   await expect(page.getByText("5 × 30 g koolhydraten")).toBeVisible();
   await page.getByRole("button", {name: "Open livecoach"}).click();
   await page.getByRole("button", {name: "Start live session"}).click();
-  await expect(page.getByText("Volgende portie van 30 g over 30:00")).toBeVisible();
-  await page.getByRole("button", {name: "30 g genoteerd"}).click();
+  await expect(page.getByText(/Volgende portie van 30 g over (30:00|29:5[0-9])/)).toBeVisible();
+  await page.getByRole("button", {name: "Noteer 15 g"}).click();
+  await expect(page.getByText("15 g genoteerd", {exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"Laatste inname ongedaan maken"}).click();
+  await page.getByRole("button", {name: "Noteer 30 g"}).click();
   await page.getByRole("button", {name: "Pauzeer"}).click();
   await expect(page.getByText("Gepauzeerd")).toBeVisible();
   await page.reload();
@@ -21,6 +24,9 @@ test("mobile training can pause, reload, resume and save actual intake", async (
   await page.getByRole("button", {name: "Afronden en bewaren"}).click();
   await page.getByRole("link", {name: "Bekijk historiek"}).click();
   await expect(page.getByText(/Genoteerd 30 g/)).toHaveCount(1);
+  await page.getByLabel("Hoe voelde het?").selectOption("Maaglast");
+  await page.reload();
+  await expect(page.getByLabel("Hoe voelde het?")).toHaveValue("Maaglast");
 });
 
 test("COROS file stays local, importing twice creates one row", async ({ page }) => {
@@ -36,4 +42,28 @@ test("COROS file stays local, importing twice creates one row", async ({ page })
   await expect(page.getByText(/11.20 km/)).toHaveCount(1);
   await page.getByRole("button", {name: "Verwijder activiteit"}).click();
   await expect(page.getByText("Nog geen trainingen bewaard.")).toBeVisible();
+});
+
+test("matches a local FIT summary only after confirmation and preserves food logs", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("fuelplan.history.v1", JSON.stringify([{
+      id: "phone-1", source:"Telefoon", startMs: Date.parse("2025-01-02T03:04:06Z"),
+      durationSeconds: 4499, sport:"Lopen", distanceMeters:null, carbs:45, planned:30
+    }]));
+  });
+  // Synthetic single run produced by the official Encoder, as in fitImport.test.ts.
+  const buffer = Buffer.from("DgLnUkcAAAAuRklUKcRAAAAAAAQAAQIEBIYBAoQCAoQABCW22EH/AAEAQQAAEgAGBQECAgSGCASGBwSGCQSGEAECAQEltthBhKpEAEBLTAAAFxEAi5S0", "base64");
+  await page.goto("/");
+  await page.getByRole("button", {name: "COROS"}).click();
+  const upload = page.getByLabel(/Importeer één TCX van COROS/);
+  const file = { name:"synthetic.fit", mimeType:"application/octet-stream", buffer };
+  await upload.setInputFiles(file);
+  await expect(page.getByText(/Mogelijk dezelfde training/)).toBeVisible();
+  await expect(page.getByText(/11.20 km/)).toHaveCount(0);
+  await page.getByRole("button", {name:"Koppel aan telefoonsessie"}).click();
+  await expect(page.getByText(/11.20 km/)).toBeVisible();
+  await expect(page.getByText(/Genoteerd 45 g/)).toHaveCount(1);
+  await upload.setInputFiles(file);
+  await expect(page.getByText(/staat al in je historiek/)).toBeVisible();
+  await expect(page.locator("#history article")).toHaveCount(1);
 });

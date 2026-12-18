@@ -268,7 +268,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     );
   };
 
-  const takeCarbs = () => {
+  const logPortion = (amount: 15 | 30) => {
     if (plan.dueCarbMinute !== null) {
       markTriggerFired(plan.dueCarbMinute);
     }
@@ -278,7 +278,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       minute: elapsedMinute,
       clockLabel: formatClockLabel(elapsedMinute),
       type: "carbs",
-      amount: plan.carbDoseG,
+      amount,
       unit: "g"
     });
   };
@@ -321,8 +321,8 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     }
 
     try {
-    const storedInput = window.localStorage.getItem(ACTIVE_SESSION_INPUT_KEY);
-    const storedPlan = window.localStorage.getItem(ACTIVE_FUELING_PLAN_KEY);
+      const storedInput = window.localStorage.getItem(ACTIVE_SESSION_INPUT_KEY);
+      const storedPlan = window.localStorage.getItem(ACTIVE_FUELING_PLAN_KEY);
 
     if (!storedInput || !storedPlan) {
       setCalculationStatus("error");
@@ -386,7 +386,9 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     resumeSession,
     resetSession,
     backToSetup,
-    takeCarbs,
+    takeCarbs: () => logPortion(30),
+    logPortion,
+    undoIntake: () => setIntakeEvents(events => events.slice(0, -1)),
     skipReminder,
     markTriggerFired,
     loadActiveSessionFromStorage
@@ -401,11 +403,10 @@ export function persistActiveSession(
     return;
   }
 
-  window.localStorage.setItem(ACTIVE_SESSION_INPUT_KEY, JSON.stringify(input));
-  window.localStorage.setItem(
-    ACTIVE_FUELING_PLAN_KEY,
-    JSON.stringify(fuelingPlan)
-  );
+  // An incomplete write must never pair a new profile with an earlier plan.
+  window.localStorage.removeItem(ACTIVE_SESSION_INPUT_KEY);
+  window.localStorage.setItem(ACTIVE_FUELING_PLAN_KEY, JSON.stringify(fuelingPlan));
+  window.localStorage.setItem(ACTIVE_SESSION_INPUT_KEY, JSON.stringify(sanitizeCoachInput(input)));
 }
 
 async function requestFuelingPlan(

@@ -112,6 +112,20 @@ describe("server-driven Level 2 sessions", () => {
     expect(events[0].triggerAt).toBe(961_000);
   });
 
+  it("never creates demo alerts for an empty or invalid plan", async () => {
+    expect(createSessionEvents([])).toEqual([]);
+    mocks.pushStore.getByOwner.mockResolvedValue(createStoredPushSubscription());
+    for (const timeline of [[], [{}], [{minute: -1}], [{minute: 30}, {minute: 30}]]) {
+      const response = await startRoutePost(new Request("https://fuelplan.example/api/session/start", {
+        method: "POST", headers: { "Content-Type": "application/json", ...createAuthHeaders() },
+        body: JSON.stringify({timeline})
+      }));
+      expect(response.status).toBe(400);
+    }
+    expect(mocks.qstashClient.publishJSON).not.toHaveBeenCalled();
+    expect(sessions.size).toBe(0);
+  });
+
   it("rejects memory session storage in production", () => {
     process.env.VERCEL = "1";
     setServerSessionStoreForTesting(null);

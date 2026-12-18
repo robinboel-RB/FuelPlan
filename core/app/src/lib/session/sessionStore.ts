@@ -70,7 +70,7 @@ export interface ServerSessionStore {
 const BLOB_SESSION_PREFIX = "fuelplan/sessions/";
 const UPSTASH_ACTIVE_SESSIONS_KEY = "fuelplan:sessions:active";
 const DEFAULT_SESSION_EXPIRY_MS = 6 * 60 * 60 * 1000;
-const MAX_TIMELINE_EVENTS = 200;
+export const MAX_TIMELINE_EVENTS = 200;
 
 let store: ServerSessionStore | null = null;
 
@@ -130,9 +130,7 @@ export function createSessionEvents(
   timeline: SessionTimelineInputEvent[],
   now = Date.now()
 ): ServerSessionEvent[] {
-  const source = timeline.length > 0 ? timeline : createFallbackTimeline();
-
-  return source
+  return timeline
     .slice(0, MAX_TIMELINE_EVENTS)
     .map((item, index) => normalizeTimelineEvent(item, index, now))
     .sort((left, right) => left.triggerAt - right.triggerAt);
@@ -321,17 +319,6 @@ function normalizeTimelineEvent(
     attempts: 0,
     updatedAt
   };
-}
-
-function createFallbackTimeline(): SessionTimelineInputEvent[] {
-  return [10, 30, 60, 90, 120].map((seconds) => ({
-    delaySeconds: seconds,
-    eventType: "carb",
-    title: "Fuel now",
-    body: "Neem 30g carbs",
-    tag: `fuelplan-carb-${seconds}s`,
-    url: "/live-session"
-  }));
 }
 
 function parseSession(value: string | null | undefined) {

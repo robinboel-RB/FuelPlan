@@ -31,4 +31,4 @@ javac -d build/check src/main/java/be/fuelplan/watch/Plan.java tests/PlanTest.ja
 java -cp build/check be.fuelplan.watch.PlanTest
 ```
 
-De Java-test controleert 912 combinaties en grensgevallen. Een Android-build, schermgedrag en trillingen vragen nog verificatie op een emulator of toestel.
+De Java-test controleert 912 combinaties en grensgevallen. GitHub Actions voert die test, een Android-debugbuild en lint uit. Open een geslaagde run van **FuelPlan CI** en download bij **Artifacts** het archief **FuelPlan-Galaxy-Watch-debug**. De test-APK blijft zeven dagen beschikbaar. Die APK is voor handmatige tests. Bij opeenvolgende builds kan de debughandtekening verschillen. Schermgedrag, hervatting en trillingen vragen nog verificatie op een emulator of toestel.
