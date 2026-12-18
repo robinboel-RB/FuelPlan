@@ -44,6 +44,13 @@ export function PushNotificationManager() {
   const support = useMemo(() => getPushSupport(platform), [platform]);
 
   useEffect(() => {
+    // The app shell must stay available without an enabled Web Push service.
+    // The configured path registers the same worker in syncExistingSubscription.
+    if ((!support.isSupported || !vapidPublicKey) && "serviceWorker" in navigator) {
+      void registerServiceWorker().catch(() => {
+        setMessage("Offlinepagina niet beschikbaar. Controleer je verbinding en herlaad de pagina.");
+      });
+    }
     if (!support.isSupported) {
       setStatus(support.status);
       setMessage(support.reason);
@@ -52,7 +59,7 @@ export function PushNotificationManager() {
 
     if (!vapidPublicKey) {
       setStatus("error");
-      setMessage("Geen VAPID public key gevonden.");
+      setMessage("Servermeldingen zijn niet ingesteld. Je kan de telefoontimer blijven gebruiken.");
       return;
     }
 
@@ -81,7 +88,7 @@ export function PushNotificationManager() {
 
       if (!vapidPublicKey) {
         setStatus("error");
-        setMessage("Geen VAPID public key gevonden.");
+        setMessage("Servermeldingen zijn niet ingesteld. Je kan de telefoontimer blijven gebruiken.");
         return;
       }
 
@@ -298,7 +305,7 @@ export function PushNotificationManager() {
           <button
             type="button"
             onClick={enablePush}
-            disabled={isBusy || status === "unsupported" || status === "permission-denied" || status === "install-required"}
+            disabled={!vapidPublicKey || isBusy || status === "unsupported" || status === "permission-denied" || status === "install-required"}
             className="rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-100 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {hasSeenPrePermission ? "Enable Web Push" : "Prepare Web Push"}

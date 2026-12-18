@@ -43,6 +43,19 @@ test("permission denied state is shown after explicit permission action", async 
   ).toBeVisible();
 });
 
+test("the offline shell works on a phone without PushManager", async ({page, context}) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, "PushManager"); });
+  await page.goto("/live-session");
+  await expect(page.getByText("Browser ondersteunt geen PushManager.")).toBeVisible();
+  await expect(page.getByRole("button", {name: "Prepare Web Push"})).toBeDisabled();
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await context.setOffline(true);
+  await page.goto("/offline-without-push");
+  await expect(page.getByRole("heading", {name:"Offline"})).toBeVisible();
+  await context.setOffline(false);
+});
+
 test("service worker registers on live session", async ({ page }) => {
   await page.goto("/live-session");
 
