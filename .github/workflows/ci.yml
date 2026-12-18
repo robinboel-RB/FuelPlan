@@ -47,3 +47,36 @@ jobs:
 
       - name: E2E tests
         run: npm run test:e2e
+
+  galaxy-watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: watches/galaxy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Test offline timer
+        run: |
+          mkdir -p build/check
+          javac -d build/check src/main/java/be/fuelplan/watch/Plan.java tests/PlanTest.java
+          java -cp build/check be.fuelplan.watch.PlanTest
+      - name: Build and lint Wear OS app
+        run: gradle assembleDebug lintDebug --no-daemon
+      - name: Save test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-Galaxy-Watch-debug
+          path: watches/galaxy/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
