@@ -1,3 +1,4 @@
+import { nutrition } from "@/engine/nutrition";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -27,6 +28,11 @@ export function parseFuelingCoreInput(
 
   if (!Array.isArray(candidate.sessionPoints) || candidate.sessionPoints.length === 0) {
     return { ok: false, error: "sessionPoints must be a non-empty array" };
+  }
+
+  if (candidate.sessionPoints.length > 4320 ||
+      (candidate.plannedCarbsPerHour != null && ![0, 30, 60].includes(candidate.plannedCarbsPerHour))) {
+    return { ok: false, error: "Ongeldige sessieduur of hoeveelheid koolhydraten." };
   }
 
   const requiredUserFields: Array<keyof FuelingCoreInput["user"]> = [
@@ -125,7 +131,7 @@ export function buildPythonPayload(input: FuelingCoreInput) {
   };
 }
 
-export function normalizeFuelingCoreResult(raw: unknown): FuelingCoreResult {
+export function normalizeFuelingCoreResult(raw: unknown, input?: FuelingCoreInput): FuelingCoreResult {
   const result = raw as {
     derived: Record<string, number>;
     timeline: Array<Record<string, number>>;
@@ -153,7 +159,9 @@ export function normalizeFuelingCoreResult(raw: unknown): FuelingCoreResult {
     cumulativeKcal: point.cumulative_kcal
   })) satisfies FuelingCoreTimelinePoint[];
 
-  const timeForCarbs = result.time_for_carbs;
+  const timeForCarbs = input
+    ? nutrition(input.sessionPoints.length, input.user.age, input.plannedCarbsPerHour).schedule
+    : result.time_for_carbs;
 
   return {
     derived: {
@@ -227,7 +235,7 @@ export async function runFuelingCore(
     child.stdin.end(payload);
   });
 
-  return normalizeFuelingCoreResult(JSON.parse(rawResult));
+  return normalizeFuelingCoreResult(JSON.parse(rawResult), input);
 }
 
 async function runFuelingCoreService(
@@ -252,7 +260,7 @@ async function runFuelingCoreService(
     throw new Error("Fueling core service returned no result");
   }
 
-  return normalizeFuelingCoreResult(payload.result);
+  return normalizeFuelingCoreResult(payload.result, input);
 }
 
 function resolveFuelingCoreServiceUrl(request?: Request) {
@@ -346,7 +354,7 @@ function buildTriggers(
 
     return {
       minute,
-      title: "Fuel now",
+      title: "Geplande portie",
       body: "Neem 30g carbs",
       tag: `fuelplan-carb-${minute}`,
       carbDoseG: CARB_DOSE_G,

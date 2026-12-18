@@ -1,8 +1,8 @@
 # FuelPlan
 
 FuelPlan is een Next.js/PWA-app voor sport-fueling tijdens een training. De app
-berekent energieverbruik, koolhydraatverbruik en carb-alerts vanuit athlete- en
-sessiedata. De runtime-app staat volledig in `core/app`.
+schat energieverbruik en plant koolhydraatmeldingen op basis van actieve tijd.
+De webapp staat in `core/app`. De aparte horlogeprojecten staan in `watches/`.
 
 ## Wat de app kan
 
@@ -10,7 +10,7 @@ sessiedata. De runtime-app staat volledig in `core/app`.
   vetpercentage, tempo, duur, helling, hoogtemeters, temperatuur en terrein.
 - Een Python fueling core draaien op basis van de oorspronkelijke Excel-logica.
 - Per minuut Keytel, Minetti, RER, carb burn, reservoir en totale kcal bepalen.
-- Carb-triggers genereren zodra de sessie opnieuw 30g koolhydraatverbruik kruist.
+- Meldingen voor porties van 30 g plannen op vaste intervallen vóór de finish.
 - Een dashboard tonen met setup, live guidance, intake/skip-acties en watch UI.
 - Een PWA live-session draaien via `/live-session`.
 - Browser-notifications en servergestuurde Web Push sturen naar telefoon/horloge.
@@ -47,7 +47,7 @@ sessiedata. De runtime-app staat volledig in `core/app`.
         └── python/                Python core unit tests
 ```
 
-`docs/` bevat alleen de sport-science referenties:
+`docs/` bevat naast de handleidingen ook de oorspronkelijke sportwetenschappelijke referenties:
 
 - `Energy_calculator.xlsx`
 - `Fueling_plan.pdf`
@@ -55,6 +55,41 @@ sessiedata. De runtime-app staat volledig in `core/app`.
 
 De oude sample-activity exports en dubbele Python engines zijn verwijderd. Er is
 nu één bron voor de Python core: `core/app/fueling_core`.
+
+## Van telefoon naar horloge
+
+Kies je trainingsduur op het dashboard en controleer je profiel. **Open livecoach**
+laadt het plan, **Start live session** start de klok. Bij een lopende sessie
+opent de app die opnieuw. Pauzeer, hervat en registreer wat je werkelijk innam.
+De knop voor 30 g is een registratie van een vaste portie. De simulatie telt
+één minuut per seconde en komt niet in de historiek. De telefoon bewaart de
+laatste 50 samenvattingen lokaal. Een TCX met dezelfde sport, start en duur
+wordt geweigerd als duplicaat. Een telefoonregistratie en een import blijven apart.
+
+| Route | Tijdens de training | Achteraf en beperkingen |
+|---|---|---|
+| [Garmin](watches/garmin/README.md) | Connect IQ-gegevensveld voor FR 255, 265 en 965. Neem duur en interval manueel over. | TCX-import op telefoon. Geen automatische sync. Native build en praktijktest nodig. |
+| [COROS](docs/COROS.md) | Stel Nutrition Alert in op een ondersteunde sportmodus. Stop het alarm zelf. | TCX via Training Hub. Geen eigen COROS-app of partnerkoppeling. |
+| [Galaxy Watch](watches/galaxy/README.md) | Zelfstandige Wear OS-timer vanaf Watch4, enkel meldingen op de voorgrond. | Geen Tizen of Samsung Health-sync. Android-build en praktijktest nodig. |
+
+Geen van de drie routes deelt live sensordata met de webapp. Gebruik één
+meldingsbron tegelijk. Het zelfstandig geplande Web Push-schema loopt door
+als je de lokale timer pauzeert. Gebruik de aparte stopknop voor dit schema.
+Het bewaren van plan en timer vraagt lokale browseropslag. Een nieuw plan
+berekenen vraagt toegang tot de server. Installatie vanuit een appwinkel is
+geen onderdeel van deze versie.
+
+### Waarom deze intervallen?
+
+Zie [de onderbouwing en uitzonderingen](docs/SPORTVOEDING.md). Voor gezonde
+volwassenen staat de automatische timer tot en met 75 min uit. Daarna volgt
+een interval van 60 min, boven 150 min van 30 min. De webapp laat ook uit,
+30 of 60 g/u toe bij lange trainingen. Dit is een herinneringsritme. Het
+werkelijke totaal is het aantal volledige intervallen vóór de finish maal
+30 g. Voor 120 min aan een ritme van 30 g/u is er dus één herinnering na
+60 min. Het theoretische uurdoel kan hoger liggen. De Python-kern bewaart
+de oorspronkelijke verbruiksberekening voor analyse. De app gebruikt die
+drempels niet als advies om te eten.
 
 ## Runtime-flow
 

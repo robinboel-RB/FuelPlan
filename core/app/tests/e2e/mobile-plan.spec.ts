@@ -1,0 +1,39 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ viewport: { width: 360, height: 780 } });
+
+test("mobile training can pause, reload, resume and save actual intake", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText(/Engine preview · ready/)).toBeVisible({timeout: 20000});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("button", {name: "60 min", exact: true}).click();
+  await expect(page.getByText("Geen eetmeldingen")).toBeVisible();
+  await page.getByRole("button", {name: "180 min", exact: true}).click();
+  await expect(page.getByText("5 × 30 g koolhydraten")).toBeVisible();
+  await page.getByRole("button", {name: "Open livecoach"}).click();
+  await page.getByRole("button", {name: "Start live session"}).click();
+  await expect(page.getByText("Volgende portie van 30 g over 30:00")).toBeVisible();
+  await page.getByRole("button", {name: "30 g genoteerd"}).click();
+  await page.getByRole("button", {name: "Pauzeer"}).click();
+  await expect(page.getByText("Gepauzeerd")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", {name: "Hervat"}).click();
+  await page.getByRole("button", {name: "Afronden en bewaren"}).click();
+  await page.getByRole("link", {name: "Bekijk historiek"}).click();
+  await expect(page.getByText(/Genoteerd 30 g/)).toHaveCount(1);
+});
+
+test("COROS file stays local, importing twice creates one row", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", {name: "COROS"}).click();
+  const file = { name: "test.tcx", mimeType: "application/xml", buffer: Buffer.from(
+    '<TrainingCenterDatabase><Activities><Activity Sport="Running"><Lap StartTime="2025-01-02T03:04:05Z"><TotalTimeSeconds>4500</TotalTimeSeconds><DistanceMeters>11200</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>') };
+  const upload = page.getByLabel(/Importeer één TCX van COROS/);
+  await upload.setInputFiles(file);
+  await expect(page.getByText(/11.20 km/)).toBeVisible();
+  await upload.setInputFiles(file);
+  await expect(page.getByText(/staat al in je historiek/)).toBeVisible();
+  await expect(page.getByText(/11.20 km/)).toHaveCount(1);
+  await page.getByRole("button", {name: "Verwijder activiteit"}).click();
+  await expect(page.getByText("Nog geen trainingen bewaard.")).toBeVisible();
+});

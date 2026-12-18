@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LIVE_KEY, recordActivity } from "./history";
 import { useRouter } from "next/navigation";
 import type { FuelPlanWatchOutput } from "@/integrations/watch/types";
 import {
@@ -20,8 +21,8 @@ import type {
   FuelingCoreTrigger
 } from "@/types/fuelingCore";
 
-export const ACTIVE_SESSION_INPUT_KEY = "fuelplan.activeSessionInput";
-export const ACTIVE_FUELING_PLAN_KEY = "fuelplan.activeFuelingPlan";
+export const ACTIVE_SESSION_INPUT_KEY = "fuelplan.activeSessionInput.v2";
+export const ACTIVE_FUELING_PLAN_KEY = "fuelplan.activeFuelingPlan.v2";
 
 export type CalculationStatus = "idle" | "calculating" | "ready" | "error";
 export type LiveSessionStatus = "idle" | "running" | "paused" | "finished";
@@ -54,6 +55,8 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   const [firedTriggerMinutes, setFiredTriggerMinutes] = useState<number[]>([]);
   const [intakeEvents, setIntakeEvents] = useState<IntakeEvent[]>([]);
   const liveStartedAtMsRef = useRef<number | null>(null);
+  const started = useRef<number | null>(null);
+  const [storageError, setStorageError] = useState("");
   const calculationRequestIdRef = useRef(0);
 
   const isRunning = liveSessionStatus === "running";
@@ -87,6 +90,8 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       return;
     }
 
+    calculationRequestIdRef.current++;
+    setCalculationStatus("calculating");
     let isCancelled = false;
     const timeoutId = window.setTimeout(() => {
       void calculate(input, intakeEvents).catch((error) => {
@@ -115,6 +120,26 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   }, [mode]);
 
   useEffect(() => {
+    if (mode !== "live" || !started.current || !calculatedFuelingPlan) return;
+    try {
+      if (liveSessionStatus === "finished") {
+        recordActivity({
+          id: "phone-" + started.current, startMs: started.current, source: "Telefoon",
+          sport: "Lopen", durationSeconds: Math.min(elapsedSeconds, sessionEndMinute * 60),
+          distanceMeters: null, carbs: intakeEvents.reduce((sum,e) => sum + (e.type === "carbs" ? e.amount : 0), 0),
+          planned: calculatedFuelingPlan.triggers.filter(t => t.minute * 60 <= elapsedSeconds).length * 30
+        });
+        localStorage.removeItem(LIVE_KEY);
+      } else if (liveSessionStatus === "running" || liveSessionStatus === "paused") {
+        localStorage.setItem(LIVE_KEY, JSON.stringify({
+          started: started.current, anchor: liveStartedAtMsRef.current, elapsedSeconds,
+          intakeEvents, firedTriggerMinutes
+        }));
+      }
+    } catch { setStorageError("Opslaan mislukt. Houd de pagina open en noteer je inname zelf."); }
+  }, [calculatedFuelingPlan, mode, liveSessionStatus, elapsedSeconds, intakeEvents, firedTriggerMinutes, sessionEndMinute]);
+
+  useEffect(() => {
     if (!isRunning) {
       return;
     }
@@ -130,7 +155,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
         );
         const nextElapsedMinute = Math.floor(nextElapsedSeconds / 60);
 
-        setElapsedSeconds(nextElapsedSeconds);
+        setElapsedSeconds(Math.max(0, Math.min(nextElapsedSeconds, sessionEndMinute * 60)));
         setElapsedMinute(Math.min(nextElapsedMinute, sessionEndMinute));
 
         if (nextElapsedMinute >= sessionEndMinute) {
@@ -191,6 +216,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   );
 
   const startSession = () => {
+    if (mode === "live") started.current = Date.now();
     setScreen("guidance");
     setElapsedMinute(0);
     setElapsedSeconds(0);
@@ -214,6 +240,11 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   };
 
   const resetSession = () => {
+    if (mode === "live") {
+      try { localStorage.removeItem(LIVE_KEY); } catch { setStorageError("Wissen mislukt."); }
+      started.current = null;
+    }
+    setIntakeEvents([]);
     setElapsedMinute(0);
     setElapsedSeconds(0);
     setFiredTriggerMinutes([]);
@@ -228,7 +259,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   };
 
   const appendEvent = (event: IntakeEvent) => {
-    setIntakeEvents((previous) => [...previous, event]);
+    setIntakeEvents((previous) => previous.some(e => e.id === event.id) ? previous : [...previous, event]);
   };
 
   const markTriggerFired = (minute: number) => {
@@ -243,7 +274,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     }
 
     appendEvent({
-      id: `carbs-${Date.now()}`,
+      id: `carbs-${mode === "live" ? elapsedSeconds : Date.now()}`,
       minute: elapsedMinute,
       clockLabel: formatClockLabel(elapsedMinute),
       type: "carbs",
@@ -275,7 +306,12 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       return;
     }
 
-    persistActiveSession(input, calculatedFuelingPlan);
+    try {
+      if (!localStorage.getItem(LIVE_KEY)) persistActiveSession(input, calculatedFuelingPlan);
+    } catch {
+      setCalculationError("Kan het plan niet opslaan. Controleer de lokale opslag.");
+      return;
+    }
     router.push("/live-session");
   };
 
@@ -284,6 +320,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       return;
     }
 
+    try {
     const storedInput = window.localStorage.getItem(ACTIVE_SESSION_INPUT_KEY);
     const storedPlan = window.localStorage.getItem(ACTIVE_FUELING_PLAN_KEY);
 
@@ -293,9 +330,26 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       return;
     }
 
-    try {
-      setInput(JSON.parse(storedInput) as CoachInput);
-      setCalculatedFuelingPlan(JSON.parse(storedPlan) as FuelingCoreResult);
+      const profile = JSON.parse(storedInput) as CoachInput;
+      const saved = JSON.parse(storedPlan) as FuelingCoreResult;
+      const timer = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null");
+      if (!saved?.timeline?.length || !Array.isArray(saved.triggers) || !Number.isFinite(profile.segmentDurationMin)) throw Error();
+      if (timer) {
+        if (!Number.isFinite(timer.started) || !Number.isFinite(timer.elapsedSeconds) ||
+            !(timer.anchor === null || Number.isFinite(timer.anchor)) || !Array.isArray(timer.intakeEvents) ||
+            !Array.isArray(timer.firedTriggerMinutes)) throw Error();
+        started.current = timer.started;
+        liveStartedAtMsRef.current = timer.anchor;
+        const max = Math.ceil(profile.segmentDurationMin) * 60;
+        const seconds = Math.min(max, Math.max(timer.elapsedSeconds, timer.anchor === null ? 0 : Math.floor((Date.now() - timer.anchor) / 1000)));
+        setElapsedSeconds(seconds);
+        setElapsedMinute(Math.floor(seconds / 60));
+        setIntakeEvents(timer.intakeEvents);
+        setFiredTriggerMinutes(timer.firedTriggerMinutes);
+        setLiveSessionStatus(seconds >= max ? "finished" : timer.anchor === null ? "paused" : "running");
+      }
+      setInput(profile);
+      setCalculatedFuelingPlan(saved);
       setCalculationStatus("ready");
       setCalculationError(null);
     } catch {
@@ -306,6 +360,8 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
 
   return {
     screen,
+    storageError,
+    finishSession: () => { liveStartedAtMsRef.current = null; setLiveSessionStatus("finished"); },
     input,
     setInput,
     calculatedFuelingPlan,

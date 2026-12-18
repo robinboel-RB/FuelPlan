@@ -359,25 +359,15 @@ export function SetupPanel({
             />
           </Field>
 
-          <Field label="Planned carbs (g/h)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={0}
-              max={160}
-              step={1}
-              value={draft.plannedCarbsPerHour}
-              onChange={(event) =>
-                updateNullableNumber("plannedCarbsPerHour", event.target.value)
-              }
-              onBlur={() =>
-                restoreOptionalNumberDraft(
-                  "plannedCarbsPerHour",
-                  value.plannedCarbsPerHour?.toString() ?? ""
-                )
-              }
-              placeholder="Auto target"
-            />
+          <Field label="Koolhydraten per uur">
+            <select className={inputClassName} aria-label="Koolhydraten per uur"
+              value={value.plannedCarbsPerHour ?? ""}
+              onChange={event => updateNullableNumber("plannedCarbsPerHour", event.target.value)}>
+              <option value="">Automatisch op basis van duur</option>
+              <option value="0">Uit</option>
+              <option value="30">30 g/u · elke 60 min</option>
+              <option value="60">60 g/u · elke 30 min</option>
+            </select>
           </Field>
 
           <Field label="Running level (1-4)">
@@ -566,7 +556,7 @@ export function SetupPanel({
           disabled={calculationStatus !== "ready"}
           className="rounded-[18px] bg-cyan-400 px-6 py-5 text-base font-semibold uppercase tracking-[0.1em] text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
         >
-          Start dashboard session
+          Simulatie starten · 1 min per seconde
         </button>
         <button
           type="button"
@@ -586,8 +576,8 @@ export function SetupPanel({
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <PreviewMetric label="Total kcal" value={`${Math.round(plan.totalKcal)}`} />
           <PreviewMetric
-            label="Carbs burned"
-            value={`${Math.round(plan.carbPerHour * plan.sessionDurationMin / 60)} g`}
+            label="Geplande porties"
+            value={`${plan.carbSchedule.length * plan.carbDoseG} g`}
           />
           <PreviewMetric
             label="Next carbs"
@@ -595,7 +585,7 @@ export function SetupPanel({
           />
           <PreviewMetric label="Carb reservoir" value={formatSigned(plan.fuelBufferG, "g")} />
           <PreviewMetric label="Fuel deficit" value={`${Math.round(plan.fuelDeficitG)} g`} />
-          <PreviewMetric label="Carbs / hour" value={`${Math.round(plan.carbPerHour)} g`} />
+          <PreviewMetric label="Ritme per uur" value={`${Math.round(plan.carbPerHour)} g`} />
           <PreviewMetric label="Dose carbs" value={`${plan.carbDoseG} g`} />
           <PreviewMetric label="RER" value={plan.averageRer.toFixed(2)} />
         </div>

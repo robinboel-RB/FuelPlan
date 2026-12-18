@@ -119,7 +119,7 @@ export function LiveSessionClient() {
     return (
       session.calculatedFuelingPlan.triggers.find(
         (trigger) =>
-          trigger.minute <= session.elapsedMinute &&
+          trigger.minute === session.elapsedMinute &&
           !session.firedTriggerMinutes.includes(trigger.minute)
       ) ?? null
     );
@@ -131,7 +131,7 @@ export function LiveSessionClient() {
   ]);
 
   useEffect(() => {
-    if (!dueTrigger) {
+    if (!dueTrigger || serverSessionId) {
       return;
     }
 
@@ -146,10 +146,10 @@ export function LiveSessionClient() {
 
     return (
       session.calculatedFuelingPlan.triggers.find(
-        (trigger) => !session.firedTriggerMinutes.includes(trigger.minute)
+        (trigger) => trigger.minute >= session.elapsedMinute && !session.firedTriggerMinutes.includes(trigger.minute)
       ) ?? null
     );
-  }, [session.calculatedFuelingPlan, session.firedTriggerMinutes]);
+  }, [session.calculatedFuelingPlan, session.firedTriggerMinutes, session.elapsedMinute]);
 
   const secondsToNextAction = nextTrigger
     ? Math.max(0, nextTrigger.minute * 60 - session.elapsedSeconds)
@@ -318,6 +318,7 @@ export function LiveSessionClient() {
         throw new Error(result.error || "Stop server session failed");
       }
 
+      setServerSessionId(null);
       setServerMessage("Level 2 server session gestopt.");
       void refreshServerStatus(serverSessionId);
     } catch (error) {
@@ -401,9 +402,8 @@ export function LiveSessionClient() {
               Live Fuel Coach
             </h1>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
-              Level 1 gebruikt browsermeldingen zolang deze pagina actief is.
-              Level 2 plant Web Push server-side via QStash, zodat telefoon en
-              horloge-alerts niet afhankelijk zijn van een open browser.
+              De telefoon houdt de tijd bij. Lokale meldingen vragen een actieve pagina.
+              Een gekoppeld horloge kan telefoonmeldingen overnemen. Controleer dit met een testmelding.
             </p>
           </div>
           <a
@@ -414,6 +414,27 @@ export function LiveSessionClient() {
           </a>
         </header>
 
+        {hasActiveSession && <section className="fp-card space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-4xl font-semibold tabular-nums">{formatElapsed(session.elapsedSeconds)}</h2>
+            <span className="text-cyan-200">{session.summary.actualCarbs} g genoteerd</span>
+          </div>
+          <p role="status">{session.liveSessionStatus === "finished" ? "Training afgerond" : session.liveSessionStatus === "paused" ? "Gepauzeerd" :
+            nextTrigger ? "Volgende portie van 30 g over " + formatElapsed(secondsToNextAction) : "Geen volgende portie gepland"}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {session.liveSessionStatus === "idle" && <ActionButton onClick={session.startSession}>Start live session</ActionButton>}
+            {session.isRunning && <>
+              <ActionButton onClick={session.pauseSession}>Pauzeer</ActionButton>
+              <ActionButton onClick={session.takeCarbs}>30 g genoteerd</ActionButton>
+            </>}
+            {session.liveSessionStatus === "paused" && <ActionButton onClick={session.resumeSession}>Hervat</ActionButton>}
+            {(session.isRunning || session.liveSessionStatus === "paused") &&
+              <ActionButton onClick={session.finishSession}>Afronden en bewaren</ActionButton>}
+            {session.liveSessionStatus === "finished" && <a className="py-3 text-cyan-200 underline" href="/#log">Bekijk historiek</a>}
+          </div>
+          <p className="text-sm text-slate-300">{message}</p>
+          {session.storageError && <p role="alert">{session.storageError}</p>}
+        </section>}
         <PwaInstallPrompt />
 
         <section className="grid gap-5 xl:grid-cols-2">
@@ -464,31 +485,6 @@ export function LiveSessionClient() {
           </section>
         ) : (
           <>
-            <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                    Active session
-                  </div>
-                  <div className={`mt-2 w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${resolveSessionStatusClassName(session.liveSessionStatus)}`}>
-                    {session.liveSessionStatus}
-                  </div>
-                  <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
-                    {message}
-                  </p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:min-w-[360px]">
-                  <ActionButton
-                    onClick={session.startSession}
-                    disabled={session.isRunning}
-                  >
-                    Start live session
-                  </ActionButton>
-                  <ActionButton onClick={resetSession}>Reset session</ActionButton>
-                </div>
-              </div>
-            </section>
-
             <section className="rounded-2xl border border-cyan-400/20 bg-cyan-400/5 p-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
@@ -502,14 +498,13 @@ export function LiveSessionClient() {
                     {serverMessage}
                   </p>
                   <p className="mt-2 text-xs leading-5 text-slate-500">
-                    Level 2 gebruikt QStash delayed events. Na start mag de telefoon
-                    locken en mag deze browser sluiten.
+                    Een afzonderlijke serverplanning loopt door tijdens een pauze of na afsluiten van de pagina. Stop deze apart via Stop Level 2.
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 lg:min-w-[380px]">
                   <ActionButton
                     onClick={startLevel2ServerSession}
-                    disabled={isStartingServerSession}
+                    disabled={isStartingServerSession || Boolean(serverSessionId) || session.liveSessionStatus !== "idle" || !session.calculatedFuelingPlan?.triggers.length}
                   >
                     Start Level 2 server session
                   </ActionButton>
@@ -565,7 +560,7 @@ export function LiveSessionClient() {
                 </div>
                 <div className="mt-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
                   <div className="text-2xl font-semibold text-slate-50">
-                    {nextTrigger ? nextTrigger.title : "Session finished"}
+                    {nextTrigger ? nextTrigger.title : "Geen geplande melding"}
                   </div>
                   <div className="mt-2 text-sm leading-6 text-slate-400">
                     {nextTrigger
@@ -586,7 +581,7 @@ export function LiveSessionClient() {
                 Fuel timeline
               </div>
               <div className="mt-1 text-sm text-slate-400">
-                Carb triggers komen rechtstreeks uit Python time_for_carbs.
+                Dit schema volgt de geplande actieve tijd. Haal gemiste porties niet in.
               </div>
 
               <div className="mt-5 grid gap-3">

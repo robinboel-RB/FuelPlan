@@ -1,3 +1,4 @@
+import { nutrition } from "./nutrition";
 import type { FuelPlanWatchOutput } from "@/integrations/watch/types";
 import type {
   FuelingCoreInput,
@@ -129,7 +130,7 @@ export const DEFAULT_COACH_INPUT: CoachInput = {
   maxHrBpm: 193,
   vo2MaxMlKgMin: 60,
   runningLevel: 1,
-  plannedCarbsPerHour: 90,
+  plannedCarbsPerHour: null,
   segmentDurationMin: 120,
   cumulativeTimeMin: 120,
   speedMPerMin: 181.8,
@@ -231,6 +232,7 @@ export function buildFuelingCoreInput(
         carbsEatenG: carbsByMinute[minute] ?? 0
       };
     }),
+    plannedCarbsPerHour: sanitized.plannedCarbsPerHour,
     carbTriggerSizeG: CARB_DOSE_G
   };
 }
@@ -263,15 +265,11 @@ export function createCoachPlanFromFuelingCore(
     corePlan.timeline,
     boundedElapsedMinute
   );
-  const carbSchedule = resolveAdjustedCarbSchedule(
-    corePlan.timeForCarbs,
-    intakeEvents,
-    sessionDurationMin
-  );
+  const { schedule: carbSchedule, rate } = nutrition(sessionDurationMin, sanitized.age, sanitized.plannedCarbsPerHour);
   const firedSet = new Set(firedTriggerMinutes.map(Math.round));
   const dueCarbMinute =
     carbSchedule.find(
-      (minute) => minute <= boundedElapsedMinute && !firedSet.has(Math.round(minute))
+      (minute) => minute === boundedElapsedMinute && !firedSet.has(Math.round(minute))
     ) ?? null;
   const futureCarbMinute =
     carbSchedule.find(
@@ -344,7 +342,7 @@ export function createCoachPlanFromFuelingCore(
           ? `Neem 30g carbs over ${nextFuelActionInMin} min.`
           : "Geen resterende carb-trigger in deze sessie.",
     energyWarnings: [],
-    carbPerHour: roundTo((corePlan.totalCarbsBurnedG / sessionDurationMin) * 60, 1),
+    carbPerHour: rate,
     hydrationPerHour: 0,
     carbDoseG: CARB_DOSE_G,
     hydrationDoseMl: 0,
@@ -384,7 +382,7 @@ export function calculateSessionSummary(
   intakeEvents: IntakeEvent[],
   elapsedMinute: number
 ): SessionSummary {
-  const carbTargetByNow = Math.round((plan.carbPerHour * elapsedMinute) / 60);
+  const carbTargetByNow = plan.carbSchedule.filter(m => m <= elapsedMinute).length * CARB_DOSE_G;
   const actualCarbs = sumIntakeByType(intakeEvents, "carbs");
 
   return {
@@ -525,69 +523,6 @@ function findCurrentTimelinePoint(
     [...timeline].reverse().find((point) => point.minute <= targetMinute) ??
     timeline[0]
   );
-}
-
-function resolveAdjustedCarbSchedule(
-  pythonSchedule: number[],
-  intakeEvents: IntakeEvent[],
-  sessionDurationMin: number
-) {
-  const schedule = pythonSchedule
-    .map((minute) => Math.round(minute))
-    .filter((minute) => minute > 0)
-    .sort((left, right) => left - right);
-
-  if (schedule.length === 0) {
-    return [];
-  }
-
-  const defaultShiftMin = resolveScheduleShiftMinutes(schedule, sessionDurationMin);
-  const skipEvents = intakeEvents
-    .filter(
-      (event) =>
-        event.type === "skip" &&
-        (!event.targets || event.targets.length === 0 || event.targets.includes("carbs"))
-    )
-    .sort((left, right) => left.minute - right.minute);
-
-  for (const event of skipEvents) {
-    const shiftStartIndex = schedule.findIndex(
-      (minute) => minute >= Math.round(event.minute)
-    );
-
-    if (shiftStartIndex === -1) {
-      continue;
-    }
-
-    for (let index = shiftStartIndex; index < schedule.length; index += 1) {
-      schedule[index] += defaultShiftMin;
-    }
-  }
-
-  return schedule.filter((minute, index) => {
-    if (minute > sessionDurationMin) {
-      return false;
-    }
-
-    return index === 0 || minute !== schedule[index - 1];
-  });
-}
-
-function resolveScheduleShiftMinutes(
-  schedule: number[],
-  sessionDurationMin: number
-) {
-  const gaps = schedule
-    .slice(1)
-    .map((minute, index) => minute - schedule[index])
-    .filter((gap) => gap > 0);
-
-  if (gaps.length === 0) {
-    return Math.max(1, Math.min(sessionDurationMin, 20));
-  }
-
-  const sortedGaps = [...gaps].sort((left, right) => left - right);
-  return sortedGaps[Math.floor(sortedGaps.length / 2)];
 }
 
 function sumTimelineEnergy(
