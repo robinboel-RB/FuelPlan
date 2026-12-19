@@ -78,6 +78,12 @@ jobs:
           java -cp build/check be.fuelplan.watch.TransferTest
       - name: Build and lint the paired Android and Wear OS apps
         run: gradle :assembleDebug :phone:assembleDebug :lintDebug :phone:lintDebug --no-daemon
+      - name: Show Android lint errors
+        if: failure()
+        run: |
+          for report in build/reports/lint-results-debug.txt phone/build/reports/lint-results-debug.txt; do
+            if [ -f "$report" ]; then grep 'Error:' "$report" || true; fi
+          done
       - name: Verify both APKs have the same application ID and signing certificate
         shell: bash
         run: |
