@@ -1,719 +1,162 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  CoachInput,
-  CoachPlan,
-  Gender
-} from "@/engine/fuelingEngine";
-import {
-  formatDurationInput,
-  formatPaceInput,
-  formatSigned,
-  parseDurationToMinutes,
-  parsePaceToSpeedMPerMin
-} from "@/utils/format";
+import { useState, type FormEvent } from "react";
+import { DEFAULT_COACH_INPUT, sanitizeCoachInput, type CoachInput } from "@/engine/fuelingEngine";
+import { formatPaceInput, parsePaceToSpeedMPerMin } from "@/utils/format";
 
-type NumericInputKey =
-  | "weightKg"
-  | "age"
-  | "heartRate"
-  | "heightM"
-  | "restingHrBpm"
-  | "maxHrBpm"
-  | "runningLevel"
-  | "slopeDecimal"
-  | "cumulativeAscentM"
-  | "cumulativeDescentM"
-  | "ambientTempC"
-  | "terrainFactor";
+const PROFILE = "fuelplan.profile.v1";
+const PREFERENCES = "fuelplan.preferences.v1";
 
-type NullableInputKey = "bodyFatPct" | "vo2MaxMlKgMin" | "plannedCarbsPerHour";
-type InputPage = "profile" | "run";
-type InputDraft = ReturnType<typeof createDraftFromInput>;
+const basic = [
+  ["age", "Leeftijd", 16, 90, 1],
+  ["weightKg", "Gewicht (kg)", 35, 220, 0.1],
+  ["heightM", "Lengte (m)", 1.2, 2.3, 0.01],
+] as const;
+const advanced = [
+  ["heartRate", "Trainingspols (bpm)", 40, 240, 1],
+  ["restingHrBpm", "Rustpols (bpm)", 30, 120, 1],
+  ["maxHrBpm", "Max. hartslag (bpm)", 90, 240, 1],
+  ["bodyFatPct", "Vetpercentage (%)", 3, 60, 0.1],
+  ["vo2MaxMlKgMin", "VO₂max (ml/kg/min)", 20, 90, 0.1],
+  ["runningLevel", "Loopniveau (1–4)", 1, 4, 1],
+  ["ambientTempC", "Temperatuur (°C)", -25, 55, 0.1],
+  ["slopeDecimal", "Helling (0,01 = 1%)", -0.45, 0.45, 0.0001],
+  ["cumulativeAscentM", "Stijging (m)", 0, 20000, 1],
+  ["cumulativeDescentM", "Daling (m)", 0, 20000, 1],
+  ["terrainFactor", "Terreinfactor (1–1,6)", 1, 1.6, 0.01],
+] as const;
+const fields = [...basic, ...advanced];
+type Field = typeof fields[number];
+const optional = (name: string) => name === "bodyFatPct" || name === "vo2MaxMlKgMin";
+
+function validProfile(input: CoachInput) {
+  return input && (input.gender === "female" || input.gender === "male") &&
+    (input.outputMode === "keytel" || input.outputMode === "minetti") &&
+    Number.isFinite(input.speedMPerMin) && input.speedMPerMin >= 1 && input.speedMPerMin <= 700 &&
+    input.maxHrBpm > input.restingHrBpm &&
+    fields.every(([key, , min, max, step]) => {
+      const n = input[key];
+      if (n === null) return optional(key);
+      return Number.isFinite(n) && n >= min && n <= max && Math.abs(n / step - Math.round(n / step)) < 1e-7;
+    });
+}
+
+export function validPlan(input: CoachInput) {
+  return input && Number.isInteger(input.segmentDurationMin) && input.segmentDurationMin >= 1 &&
+    input.segmentDurationMin <= 4320 && Number.isInteger(input.age) && input.age >= 16 && input.age <= 90 &&
+    [null, 0, 30, 60].includes(input.plannedCarbsPerHour);
+}
+
+export function restoreProfile() {
+  const input = sanitizeCoachInput(DEFAULT_COACH_INPUT);
+  let saved = false;
+  const warnings: string[] = [];
+  try {
+    const raw = localStorage.getItem(PROFILE);
+    if (raw) {
+      const profile = JSON.parse(raw);
+      if (!validProfile(profile)) throw Error();
+      Object.assign(input, sanitizeCoachInput({ ...profile, segmentDurationMin: input.segmentDurationMin,
+        cumulativeTimeMin: input.cumulativeTimeMin, plannedCarbsPerHour: null }));
+      saved = true;
+    }
+  } catch { warnings.push("Profiel niet geladen. Controleer de voorbeeldwaarden."); }
+  try {
+    const raw = localStorage.getItem(PREFERENCES);
+    if (raw) {
+      const prefs = JSON.parse(raw);
+      if (!validPlan({ ...prefs, age: input.age })) throw Error();
+      input.segmentDurationMin = input.cumulativeTimeMin = prefs.segmentDurationMin;
+      input.plannedCarbsPerHour = prefs.plannedCarbsPerHour;
+    }
+  } catch { warnings.push("Controleer je duur en meldingsritme. Je voorkeuren konden niet geladen worden."); }
+  return { input, saved, warning: warnings.join(" ") };
+}
+
+export function savePreferences({ segmentDurationMin, plannedCarbsPerHour }: CoachInput) {
+  localStorage.setItem(PREFERENCES, JSON.stringify({ segmentDurationMin, plannedCarbsPerHour }));
+}
 
 interface SetupPanelProps {
   value: CoachInput;
-  plan: CoachPlan;
-  calculationStatus: "idle" | "calculating" | "ready" | "error";
-  calculationError: string | null;
-  onChange: (value: CoachInput) => void;
-  onStart: () => void;
-  onStartLive: () => void;
+  saved: boolean;
+  onSave: (value: CoachInput) => void;
 }
 
-export function SetupPanel({
-  value,
-  plan,
-  calculationStatus,
-  calculationError,
-  onChange,
-  onStart,
-  onStartLive
-}: SetupPanelProps) {
-  const [inputPage, setInputPage] = useState<InputPage>("profile");
-  const [draft, setDraft] = useState<InputDraft>(() => createDraftFromInput(value));
-
-  useEffect(() => {
-    setDraft(createDraftFromInput(value));
-  }, [value]);
-
-  const updateNumber = (
-    key: NumericInputKey,
-    nextValue: string
-  ) => {
-    setDraft((previous) => ({
-      ...previous,
-      [key]: nextValue
-    }));
-
-    if (nextValue === "") {
+export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const pace = String(data.get("pace"));
+    const speed = pace === formatPaceInput(value.speedMPerMin) ? value.speedMPerMin : parsePaceToSpeedMPerMin(pace);
+    if (!speed || speed < 1 || speed > 700) {
+      setError("Controleer je tempo. Vul minuten en seconden per kilometer in, bv. 05:30.");
       return;
     }
-
-    const parsed = parseNumberInput(nextValue);
-
-    if (parsed === null) {
+    const next: CoachInput = { ...value, gender: data.get("gender") === "female" ? "female" : "male",
+      speedMPerMin: speed };
+    for (const [key] of fields) {
+      const raw = data.get(key);
+      if ((key === "bodyFatPct" || key === "vo2MaxMlKgMin") && raw === "") next[key] = null;
+      else next[key] = Number(raw);
+    }
+    if (!validProfile(next)) {
+      setError("Controleer je waarden. De maximale hartslag moet hoger zijn dan de rustpols.");
       return;
     }
-
-    onChange({
-      ...value,
-      [key]: parsed
-    });
-  };
-
-  const updateNullableNumber = (key: NullableInputKey, nextValue: string) => {
-    setDraft((previous) => ({
-      ...previous,
-      [key]: nextValue
-    }));
-
-    if (nextValue === "") {
-      onChange({
-        ...value,
-        [key]: null
-      });
+    const clean = sanitizeCoachInput(next);
+    try {
+      const { segmentDurationMin, cumulativeTimeMin, plannedCarbsPerHour, ...profile } = clean;
+      localStorage.setItem(PROFILE, JSON.stringify(profile));
+    } catch {
+      setError("Bewaren mislukt. Controleer of deze browser lokale opslag toelaat.");
       return;
     }
+    onSave(clean);
+    setMessage("Profiel bewaard op dit toestel.");
+  }
 
-    const parsed = parseNumberInput(nextValue);
+  function field([name, label, min, max, step]: Field) {
+    return <label key={name}>{label}
+      <input type="number" name={name} required={!optional(name)} defaultValue={value[name] ?? ""}
+        min={min} max={max} step={step} inputMode={step === 1 && min >= 0 ? "numeric" : "decimal"}
+        placeholder={optional(name) ? "Optioneel" : undefined}/>
+    </label>;
+  }
 
-    if (parsed === null) {
-      return;
-    }
-
-    onChange({
-      ...value,
-      [key]: parsed
-    });
-  };
-
-  const updateGender = (gender: Gender) => {
-    onChange({
-      ...value,
-      gender
-    });
-  };
-
-  const updatePace = (nextValue: string) => {
-    setDraft((previous) => ({
-      ...previous,
-      segmentPace: nextValue
-    }));
-
-    const speedMPerMin = parsePaceToSpeedMPerMin(nextValue);
-
-    if (speedMPerMin === null) {
-      return;
-    }
-
-    onChange({
-      ...value,
-      speedMPerMin
-    });
-  };
-
-  const updateDuration = (
-    key: "segmentDurationMin" | "cumulativeTimeMin",
-    draftKey: "segmentTime" | "cumulativeTime",
-    nextValue: string
-  ) => {
-    setDraft((previous) => ({
-      ...previous,
-      [draftKey]: nextValue
-    }));
-
-    const minutes = parseDurationToMinutes(nextValue);
-
-    if (minutes === null) {
-      return;
-    }
-
-    onChange({
-      ...value,
-      [key]: minutes
-    });
-  };
-
-  const restoreNumberDraft = (key: keyof typeof draft, fallback: string) => {
-    setDraft((previous) =>
-      previous[key] === "" || parseNumberInput(previous[key]) === null
-        ? {
-            ...previous,
-            [key]: fallback
-          }
-        : previous
-    );
-  };
-
-  const restoreOptionalNumberDraft = (
-    key: keyof typeof draft,
-    fallback: string
-  ) => {
-    setDraft((previous) =>
-      previous[key] !== "" && parseNumberInput(previous[key]) === null
-        ? {
-            ...previous,
-            [key]: fallback
-          }
-        : previous
-    );
-  };
-
-  const restoreParsedDraft = (
-    key: keyof typeof draft,
-    fallback: string,
-    parser: (value: string) => number | null
-  ) => {
-    setDraft((previous) =>
-      previous[key] === "" || parser(previous[key]) === null
-        ? {
-            ...previous,
-            [key]: fallback
-          }
-        : previous
-    );
-  };
-
-  return (
-    <div className="space-y-6 rounded-[30px] border border-slate-800/80 bg-[rgba(7,14,25,0.78)] p-6 shadow-[0_28px_80px_rgba(2,6,23,0.35)] backdrop-blur xl:p-8">
-      <div className="space-y-3">
-        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-400">
-          Je instellingen
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-3xl font-semibold tracking-wide text-slate-100 xl:text-[2.35rem]">
-            Profiel en tempo
-          </h2>
-          <p className="max-w-2xl text-sm leading-6 text-slate-400 xl:text-base">
-            Dit zijn voorbeeldwaarden. Pas ze aan voor je start. De berekening van je energieverbruik is een schatting.
-          </p>
-        </div>
-      </div>
-
-      {calculationError ? (
-        <div className="rounded-2xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
-          {calculationError}
-        </div>
-      ) : null}
-
-      <div className="flex gap-2 rounded-[18px] border border-slate-800 bg-[rgba(3,9,19,0.55)] p-1">
-        <InputTab
-          active={inputPage === "profile"}
-          label="Profiel"
-          onClick={() => setInputPage("profile")}
-        />
-        <InputTab
-          active={inputPage === "run"}
-          label="Looptraining"
-          onClick={() => setInputPage("run")}
-        />
-      </div>
-
-      {inputPage === "profile" ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-2">
-          <Field label="Gewicht (kg)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={35}
-              max={220}
-              step={0.1}
-              value={draft.weightKg}
-              placeholder="70"
-              onChange={(event) => updateNumber("weightKg", event.target.value)}
-              onBlur={() => restoreNumberDraft("weightKg", value.weightKg.toString())}
-            />
-          </Field>
-
-          <Field label="Leeftijd">
-            <input
-              className={inputClassName}
-              type="number"
-              min={16}
-              max={90}
-              step={1}
-              value={draft.age}
-              placeholder="26"
-              onChange={(event) => updateNumber("age", event.target.value)}
-              onBlur={() => restoreNumberDraft("age", value.age.toString())}
-            />
-          </Field>
-
-          <Field label="Geslacht">
-            <select
-              className={inputClassName}
-              value={value.gender}
-              onChange={(event) => updateGender(event.target.value as Gender)}
-            >
-              <option value="male">Man</option>
-              <option value="female">Vrouw</option>
-            </select>
-          </Field>
-
-          <Field label="Lengte (m)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={1.2}
-              max={2.3}
-              step={0.01}
-              value={draft.heightM}
-              placeholder="1.80"
-              onChange={(event) => updateNumber("heightM", event.target.value)}
-              onBlur={() => restoreNumberDraft("heightM", value.heightM.toString())}
-            />
-          </Field>
-
-          <Field label="Rustpols (bpm)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={30}
-              max={120}
-              step={1}
-              value={draft.restingHrBpm}
-              placeholder="53"
-              onChange={(event) => updateNumber("restingHrBpm", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("restingHrBpm", value.restingHrBpm.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Max. hartslag (bpm)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={90}
-              max={240}
-              step={1}
-              value={draft.maxHrBpm}
-              placeholder="193"
-              onChange={(event) => updateNumber("maxHrBpm", event.target.value)}
-              onBlur={() => restoreNumberDraft("maxHrBpm", value.maxHrBpm.toString())}
-            />
-          </Field>
-
-          <Field label="Vetpercentage (%)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={3}
-              max={60}
-              step={0.1}
-              value={draft.bodyFatPct}
-              onChange={(event) =>
-                updateNullableNumber("bodyFatPct", event.target.value)
-              }
-              onBlur={() =>
-                restoreOptionalNumberDraft(
-                  "bodyFatPct",
-                  value.bodyFatPct?.toString() ?? ""
-                )
-              }
-              placeholder="BMI estimate"
-            />
-          </Field>
-
-          <Field label="VO2max (ml/kg/min)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={20}
-              max={90}
-              step={0.1}
-              value={draft.vo2MaxMlKgMin}
-              onChange={(event) =>
-                updateNullableNumber("vo2MaxMlKgMin", event.target.value)
-              }
-              onBlur={() =>
-                restoreOptionalNumberDraft(
-                  "vo2MaxMlKgMin",
-                  value.vo2MaxMlKgMin?.toString() ?? ""
-                )
-              }
-              placeholder="HR estimate"
-            />
-          </Field>
-
-          <Field label="Koolhydraten per uur">
-            <select className={inputClassName} aria-label="Koolhydraten per uur"
-              value={value.plannedCarbsPerHour ?? ""}
-              onChange={event => updateNullableNumber("plannedCarbsPerHour", event.target.value)}>
-              <option value="">Automatisch op basis van duur</option>
-              <option value="0">Uit</option>
-              <option value="30">30 g/u · elke 60 min</option>
-              <option value="60">60 g/u · elke 30 min</option>
-            </select>
-          </Field>
-
-          <Field label="Loopniveau (1–4)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={1}
-              max={4}
-              step={1}
-              value={draft.runningLevel}
-              placeholder="1"
-              onChange={(event) => updateNumber("runningLevel", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("runningLevel", value.runningLevel.toString())
-              }
-            />
-          </Field>
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-2">
-          <Field label="Tempo (min/km)">
-            <input
-              className={inputClassName}
-              type="text"
-              inputMode="text"
-              value={draft.segmentPace}
-              onChange={(event) => updatePace(event.target.value)}
-              onBlur={() =>
-                restoreParsedDraft(
-                  "segmentPace",
-                  formatPaceInput(value.speedMPerMin),
-                  parsePaceToSpeedMPerMin
-                )
-              }
-              placeholder="06:01"
-            />
-          </Field>
-
-          <Field label="Duur (u:mm:ss)">
-            <input
-              className={inputClassName}
-              type="text"
-              inputMode="text"
-              value={draft.segmentTime}
-              onChange={(event) =>
-                updateDuration("segmentDurationMin", "segmentTime", event.target.value)
-              }
-              onBlur={() =>
-                restoreParsedDraft(
-                  "segmentTime",
-                  formatDurationInput(value.segmentDurationMin),
-                  parseDurationToMinutes
-                )
-              }
-              placeholder="1:36:22"
-            />
-          </Field>
-
-          <Field label="Totale tijd (u:mm:ss)">
-            <input
-              className={inputClassName}
-              type="text"
-              inputMode="text"
-              value={draft.cumulativeTime}
-              onChange={(event) =>
-                updateDuration("cumulativeTimeMin", "cumulativeTime", event.target.value)
-              }
-              onBlur={() =>
-                restoreParsedDraft(
-                  "cumulativeTime",
-                  formatDurationInput(value.cumulativeTimeMin),
-                  parseDurationToMinutes
-                )
-              }
-              placeholder="1:36:22"
-            />
-          </Field>
-
-          <Field label="Hartslag (bpm)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={40}
-              max={220}
-              step={1}
-              value={draft.heartRate}
-              placeholder="125"
-              onChange={(event) => updateNumber("heartRate", event.target.value)}
-              onBlur={() => restoreNumberDraft("heartRate", value.heartRate.toString())}
-            />
-          </Field>
-
-          <Field label="Helling (0,01 = 1%)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={-0.45}
-              max={0.45}
-              step={0.0001}
-              value={draft.slopeDecimal}
-              placeholder="0.0177"
-              onChange={(event) => updateNumber("slopeDecimal", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("slopeDecimal", value.slopeDecimal.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Stijging (m)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={0}
-              max={20000}
-              step={1}
-              value={draft.cumulativeAscentM}
-              placeholder="140"
-              onChange={(event) =>
-                updateNumber("cumulativeAscentM", event.target.value)
-              }
-              onBlur={() =>
-                restoreNumberDraft("cumulativeAscentM", value.cumulativeAscentM.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Daling (m)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={0}
-              max={20000}
-              step={1}
-              value={draft.cumulativeDescentM}
-              placeholder="143"
-              onChange={(event) =>
-                updateNumber("cumulativeDescentM", event.target.value)
-              }
-              onBlur={() =>
-                restoreNumberDraft(
-                  "cumulativeDescentM",
-                  value.cumulativeDescentM.toString()
-                )
-              }
-            />
-          </Field>
-
-          <Field label="Temperatuur (°C)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={-25}
-              max={55}
-              step={0.1}
-              value={draft.ambientTempC}
-              placeholder="20"
-              onChange={(event) => updateNumber("ambientTempC", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("ambientTempC", value.ambientTempC.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Terreinfactor (1–1,5)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={1}
-              max={1.6}
-              step={0.01}
-              value={draft.terrainFactor}
-              placeholder="1.05"
-              onChange={(event) => updateNumber("terrainFactor", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("terrainFactor", value.terrainFactor.toString())
-              }
-            />
-          </Field>
-        </div>
-      )}
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <button
-          type="button"
-          onClick={onStart}
-          disabled={calculationStatus !== "ready"}
-          className="rounded-[18px] bg-cyan-400 px-6 py-5 text-base font-semibold uppercase tracking-[0.1em] text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          Simulatie starten · 1 min per seconde
-        </button>
-        <button
-          type="button"
-          onClick={onStartLive}
-          disabled={calculationStatus !== "ready"}
-          className="rounded-[18px] border border-cyan-400/40 bg-cyan-400/10 px-6 py-5 text-base font-semibold uppercase tracking-[0.1em] text-cyan-100 transition hover:border-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          Start live PWA coach
-        </button>
-      </div>
-
-      <div className="rounded-[24px] border border-slate-800/80 bg-[rgba(10,18,30,0.72)] p-5">
-        <div className="mb-4 text-[11px] uppercase tracking-[0.28em] text-slate-400">
-          Engine preview · {calculationStatus}
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-2">
-          <PreviewMetric label="Geschat verbruik (kcal)" value={`${Math.round(plan.totalKcal)}`} />
-          <PreviewMetric
-            label="Geplande porties"
-            value={`${plan.carbSchedule.length * plan.carbDoseG} g`}
-          />
-          <PreviewMetric
-            label="Volgende portie"
-            value={plan.carbSchedule.length ? `${plan.nextCarbMinute} min` : "Geen"}
-          />
-          <PreviewMetric label="Voorraad (model)" value={formatSigned(plan.fuelBufferG, "g")} />
-          <PreviewMetric label="Tekort (model)" value={`${Math.round(plan.fuelDeficitG)} g`} />
-          <PreviewMetric label="Ritme per uur" value={`${Math.round(plan.carbPerHour)} g`} />
-          <PreviewMetric label="Portie" value={plan.carbSchedule.length ? "30 g" : "Uit"} />
-          <PreviewMetric label="RER" value={plan.averageRer.toFixed(2)} />
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
-          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
-            {plan.effortLabel} {plan.zoneLabel}
-          </span>
-          <span>Geschatte max. hartslag {plan.estimatedMaxHr} bpm</span>
-          <span>Vetpercentage {plan.bodyFatPctUsed}% ({plan.bodyFatSource})</span>
-          <span>Keytel {Math.round(plan.keytelTotalKcal)} kcal</span>
-          <span>Minetti {Math.round(plan.minettiTotalKcal)} kcal</span>
-        </div>
-      </div>
-
+  return <form className="fp-card space-y-5" onSubmit={submit} onChange={() => { setMessage(""); setError(""); }}
+    onInvalid={event => {
+      const details = event.target instanceof Element && event.target.closest("details");
+      if (details) details.open = true;
+    }}>
+    <div className="space-y-2">
+      <h2 className="text-2xl font-bold tracking-tight">Profiel en tempo</h2>
+      <p className="fp-copy">{!saved && "Je ziet voorbeeldwaarden. "}Je leeftijd bepaalt mee of je eetmeldingen krijgt.
+        De andere waarden dienen voor de schatting van je energieverbruik.</p>
     </div>
-  );
-}
-
-function InputTab({
-  active,
-  label,
-  onClick
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex-1 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-        active
-          ? "bg-cyan-400 text-slate-950"
-          : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function Field({
-  label,
-  className,
-  children
-}: {
-  label: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className={`space-y-2 ${className ?? ""}`}>
-      <div className="text-sm font-medium tracking-wide text-slate-300">
-        {label}
-      </div>
-      {children}
-    </label>
-  );
-}
-
-function PreviewMetric({
-  label,
-  value
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-800/80 bg-[rgba(3,9,19,0.65)] px-4 py-4">
-      <div className="text-[11px] uppercase tracking-[0.24em] text-slate-400">
-        {label}
-      </div>
-      <div className="mt-3 text-2xl font-semibold tracking-wide text-slate-100">
-        {value}
-      </div>
+    <div className="fp-fields">
+      {basic.map(field)}
+      <label>Geslacht
+        <select name="gender" defaultValue={value.gender}>
+          <option value="male">Man</option><option value="female">Vrouw</option>
+        </select>
+      </label>
+      <label>Tempo (min/km)
+        <input name="pace" type="text" required pattern="[0-9]{1,4}:[0-5][0-9]" title="Bijvoorbeeld 05:30"
+          defaultValue={formatPaceInput(value.speedMPerMin)} placeholder="05:30"/>
+      </label>
     </div>
-  );
-}
-
-const inputClassName =
-  "h-14 w-full rounded-2xl border border-slate-800 bg-[#060b16] px-4 text-lg text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-400/60";
-
-function createDraftFromInput(value: CoachInput) {
-  return {
-    weightKg: value.weightKg.toString(),
-    age: value.age.toString(),
-    heartRate: value.heartRate.toString(),
-    bodyFatPct: value.bodyFatPct?.toString() ?? "",
-    heightM: value.heightM.toString(),
-    restingHrBpm: value.restingHrBpm.toString(),
-    maxHrBpm: value.maxHrBpm.toString(),
-    vo2MaxMlKgMin: value.vo2MaxMlKgMin?.toString() ?? "",
-    runningLevel: value.runningLevel.toString(),
-    plannedCarbsPerHour: value.plannedCarbsPerHour?.toString() ?? "",
-    segmentPace: formatPaceInput(value.speedMPerMin),
-    segmentTime: formatDurationInput(value.segmentDurationMin),
-    cumulativeTime: formatDurationInput(value.cumulativeTimeMin),
-    slopeDecimal: value.slopeDecimal.toString(),
-    cumulativeAscentM: value.cumulativeAscentM.toString(),
-    cumulativeDescentM: value.cumulativeDescentM.toString(),
-    ambientTempC: value.ambientTempC.toString(),
-    terrainFactor: value.terrainFactor.toString()
-  };
-}
-
-function parseNumberInput(value: string): number | null {
-  const normalized = value.trim().replace(",", ".");
-
-  if (normalized === "") {
-    return null;
-  }
-
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function resolveCalculationStatusClassName(
-  status: "idle" | "calculating" | "ready" | "error"
-) {
-  if (status === "ready") {
-    return "border-emerald-400/40 bg-emerald-400/10 text-emerald-200";
-  }
-
-  if (status === "calculating" || status === "idle") {
-    return "border-amber-400/40 bg-amber-400/10 text-amber-200";
-  }
-
-  return "border-rose-400/40 bg-rose-400/10 text-rose-200";
+    <details className="fp-details">
+      <summary>Geavanceerde instellingen</summary>
+      <div className="fp-fields pb-3">{advanced.map(field)}</div>
+      <p className="fp-copy">Laat je vetpercentage of VO₂max leeg, dan rekent het model met 12% of 60 ml/kg/min.</p>
+    </details>
+    <p className="fp-copy">Dit profiel wordt in deze browser bewaard. Voor de berekening krijgt de server je profiel en trainingsgegevens. Een lopende training behoudt haar eigen plan.</p>
+    <button type="submit" className="fp-primary">Bewaar profiel</button>
+    {error && <p role="alert" className="text-amber-200">{error}</p>}
+    <p role="status" className="text-cyan-200">{message}</p>
+    <a className="fp-text-link" href="#home">Terug naar je plan →</a>
+  </form>;
 }

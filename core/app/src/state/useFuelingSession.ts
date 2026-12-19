@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LIVE_KEY, recordActivity } from "./history";
-import { useRouter } from "next/navigation";
+import { clockPlan, clockSummary, type SessionPlan, type Reminder } from "@/engine/clockPlan";
 import type { FuelPlanWatchOutput } from "@/integrations/watch/types";
 import {
   CoachInput,
@@ -17,8 +17,7 @@ import {
 } from "@/engine/fuelingEngine";
 import type {
   FuelingCoreInput,
-  FuelingCoreResult,
-  FuelingCoreTrigger
+  FuelingCoreResult
 } from "@/types/fuelingCore";
 
 export const ACTIVE_SESSION_INPUT_KEY = "fuelplan.activeSessionInput.v2";
@@ -36,15 +35,16 @@ interface FuelingCalculateResponse {
 
 interface UseFuelingSessionOptions {
   mode?: "dashboard" | "live";
+  calculateEnabled?: boolean;
 }
 
 export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   const mode = options.mode ?? "dashboard";
-  const router = useRouter();
+  const calculateEnabled = options.calculateEnabled ?? true;
   const [screen, setScreen] = useState<CoachScreen>("setup");
   const [input, setInput] = useState<CoachInput>(DEFAULT_COACH_INPUT);
   const [calculatedFuelingPlan, setCalculatedFuelingPlan] =
-    useState<FuelingCoreResult | null>(null);
+    useState<SessionPlan | null>(null);
   const [calculationStatus, setCalculationStatus] =
     useState<CalculationStatus>("idle");
   const [calculationError, setCalculationError] = useState<string | null>(null);
@@ -73,7 +73,9 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       setCalculationError(null);
 
       const payload = buildFuelingCoreInput(nextInput, nextIntakeEvents);
-      const result = await requestFuelingPlan(payload);
+      const result = navigator.onLine === false
+        ? clockPlan(nextInput)
+        : await requestFuelingPlan(payload).catch(() => clockPlan(nextInput));
 
       if (calculationRequestIdRef.current === requestId) {
         setCalculatedFuelingPlan(result);
@@ -86,7 +88,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   );
 
   useEffect(() => {
-    if (mode !== "dashboard") {
+    if (mode !== "dashboard" || !calculateEnabled) {
       return;
     }
 
@@ -111,7 +113,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       isCancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [calculate, input, intakeEvents, mode]);
+  }, [calculate, input, intakeEvents, mode, calculateEnabled]);
 
   useEffect(() => {
     if (mode === "live") {
@@ -182,8 +184,9 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   }, [elapsedSeconds, isRunning, mode, sessionEndMinute]);
 
   const plan = useMemo(
-    () =>
-      createCoachPlanFromFuelingCore(
+    () => calculatedFuelingPlan && "clockOnly" in calculatedFuelingPlan
+      ? clockSummary(input, elapsedMinute, isRunning, firedTriggerMinutes)
+      : createCoachPlanFromFuelingCore(
         input,
         calculatedFuelingPlan,
         elapsedMinute,
@@ -226,7 +229,16 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     setLiveSessionStatus("running");
   };
 
+  const syncElapsed = () => {
+    const anchor = liveStartedAtMsRef.current;
+    if (mode !== "live" || anchor === null) return;
+    const seconds = Math.min(sessionEndMinute * 60, Math.max(elapsedSeconds, Math.floor((Date.now() - anchor) / 1000)));
+    setElapsedSeconds(seconds);
+    setElapsedMinute(Math.floor(seconds / 60));
+  };
+
   const pauseSession = () => {
+    syncElapsed();
     setLiveSessionStatus("paused");
     liveStartedAtMsRef.current = null;
   };
@@ -274,7 +286,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     }
 
     appendEvent({
-      id: `carbs-${mode === "live" ? elapsedSeconds : Date.now()}`,
+      id: `carbs-${Date.now()}-${intakeEvents.length}`,
       minute: elapsedMinute,
       clockLabel: formatClockLabel(elapsedMinute),
       type: "carbs",
@@ -312,7 +324,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       setCalculationError("Kan het plan niet opslaan. Controleer de lokale opslag.");
       return;
     }
-    router.push("/live-session");
+    window.location.assign("/live-session");
   };
 
   function loadActiveSessionFromStorage() {
@@ -324,16 +336,17 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       const storedInput = window.localStorage.getItem(ACTIVE_SESSION_INPUT_KEY);
       const storedPlan = window.localStorage.getItem(ACTIVE_FUELING_PLAN_KEY);
 
-    if (!storedInput || !storedPlan) {
-      setCalculationStatus("error");
-      setCalculationError("Geen actieve sessie. Ga naar dashboard en start een sessie.");
-      return;
-    }
+      if (!storedInput || !storedPlan) {
+        setCalculationStatus("error");
+        setCalculationError("Geen actieve sessie. Kies op Home de duur van je training.");
+        return;
+      }
 
       const profile = JSON.parse(storedInput) as CoachInput;
-      const saved = JSON.parse(storedPlan) as FuelingCoreResult;
+      const saved = JSON.parse(storedPlan) as SessionPlan;
       const timer = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null");
-      if (!saved?.timeline?.length || !Array.isArray(saved.triggers) || !Number.isFinite(profile.segmentDurationMin)) throw Error();
+      if (!saved || !Array.isArray(saved.triggers) || !Number.isFinite(profile.segmentDurationMin) ||
+          (!("clockOnly" in saved) && (!saved.timeline?.length || !saved.derived))) throw Error();
       if (timer) {
         if (!Number.isFinite(timer.started) || !Number.isFinite(timer.elapsedSeconds) ||
             !(timer.anchor === null || Number.isFinite(timer.anchor)) || !Array.isArray(timer.intakeEvents) ||
@@ -349,7 +362,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
         setLiveSessionStatus(seconds >= max ? "finished" : timer.anchor === null ? "paused" : "running");
       }
       setInput(profile);
-      setCalculatedFuelingPlan(saved);
+      setCalculatedFuelingPlan("clockOnly" in saved ? clockPlan(profile) : saved);
       setCalculationStatus("ready");
       setCalculationError(null);
     } catch {
@@ -361,7 +374,8 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   return {
     screen,
     storageError,
-    finishSession: () => { liveStartedAtMsRef.current = null; setLiveSessionStatus("finished"); },
+    offlinePlan: Boolean(calculatedFuelingPlan && "clockOnly" in calculatedFuelingPlan),
+    finishSession: () => { syncElapsed(); liveStartedAtMsRef.current = null; setLiveSessionStatus("finished"); },
     input,
     setInput,
     calculatedFuelingPlan,
@@ -397,7 +411,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
 
 export function persistActiveSession(
   input: CoachInput,
-  fuelingPlan: FuelingCoreResult
+  fuelingPlan: SessionPlan
 ) {
   if (typeof window === "undefined") {
     return;
@@ -414,12 +428,13 @@ async function requestFuelingPlan(
 ): Promise<FuelingCoreResult> {
   const response = await fetch("/api/fueling/calculate", {
     method: "POST",
+    signal: AbortSignal.timeout(8000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   });
   const json = (await response.json()) as FuelingCalculateResponse;
 
-  if (!response.ok || !json.ok || !json.result) {
+  if (!response.ok || !json.ok || !json.result?.timeline?.length || !json.result.derived || !Array.isArray(json.result.triggers)) {
     throw new Error(json.error || "Fueling calculation failed");
   }
 
@@ -427,9 +442,9 @@ async function requestFuelingPlan(
 }
 
 function resolveNextPendingTrigger(
-  plan: FuelingCoreResult | null,
+  plan: SessionPlan | null,
   firedTriggerMinutes: number[]
-): FuelingCoreTrigger | null {
+): Reminder | null {
   if (!plan) {
     return null;
   }

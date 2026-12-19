@@ -4,11 +4,15 @@ Je stelt een vaste herinnering op je horloge in en leest na afloop één trainin
 
 ## Voor en tijdens je training
 
-1. Maak je plan in FuelPlan. Controleer of een vast interval bij de geplande momenten past. Hou bij wisselende intervallen het tijdschema op je telefoon bij de hand.
+1. Maak je plan op **Home** en kies bij de horloges **COROS**. De instructies horen bij je echte plan. Laat Nutrition Alert uit als er geen eetmomenten zijn. Een simulatie stuurt niets naar je horloge.
 2. Open op je horloge de gewenste sport, ga naar **Activity Alert → Nutrition Alert**, schakel de melding in en kies een interval van 5 tot 60 minuten. Kies één bron van herinneringen om dubbele meldingen te vermijden.
-3. Start de activiteit op het horloge. De ingebouwde timer werkt onafhankelijk van FuelPlan. Als de telefoonverbinding wegvalt, bewaar de activiteit op het horloge en synchroniseer later met de COROS-app.
+3. Start, pauzeer, hervat en stop de activiteit op het horloge zelf. Een pauze op je telefoon verandert niets op je horloge. COROS herhaalt de melding zolang de activiteit loopt. Voor een training van 180 minuten met een interval van 30 minuten zijn de geplande momenten 30, 60, 90, 120 en 150 minuten. Sla een seintje bij aankomst over. Als de telefoonverbinding wegvalt, bewaar de activiteit op het horloge en synchroniseer later met de COROS-app.
 
 COROS vermeldt onder meer Run, Trail Run, Track Run, Hike, Road Bike, Gravel Bike en Mountain Bike in de [uitleg over voedingsmeldingen](https://support.coros.com/hc/en-us/articles/4956724088468-Setting-Up-Nutrition-Alerts). De [handleiding voor Hike](https://support.coros.com/hc/en-us/articles/360040257491-Hike) noemt onder meer PACE 3, APEX 2 en VERTIX 2. Controleer de gekozen sportmodus en firmware op je eigen model. Als de optie ontbreekt, volg je het plan op je telefoon.
+
+## Kan de webapp dit automatisch instellen?
+
+De [COROS-handleiding voor gestructureerde trainingen](https://support.coros.com/hc/en-us/articles/360044426251-How-to-Follow-Structured-Workouts-on-COROS-Watches) beschrijft de COROS-app en ondersteunde platforms. [COROS MCP](https://support.coros.com/hc/en-us/articles/53181619102996-Build-on-COROS-MCP) laat na persoonlijke OAuth-toestemming onder meer trainingsplannen schrijven. De [Partner API](https://support.coros.com/hc/en-us/articles/53181766856724-Partner-API-Access) biedt onder meer synchronisatie voor meerdere gebruikers na goedkeuring. Geen van die handleidingen beschrijft hoe een website Nutrition Alert instelt of de lopende activiteit bestuurt. FuelPlan gebruikt geen van beide koppelingen. De Garmin-training uit FuelPlan is evenmin bedoeld om een COROS-alarm in te stellen.
 
 ## Na afloop via de telefoon
 
@@ -30,6 +34,6 @@ Controleer bij een fout of je FIT-bestand één sessie met een starttijd en time
 
 ## Validatie
 
-De tests in `core/app/tests/unit/activityImport.test.ts`, `core/app/tests/unit/fitImport.test.ts` en `core/app/tests/e2e/mobile-plan.spec.ts` gebruiken synthetische TCX- en FIT-activiteiten. De extra browsertest in `core/app/tests/e2e/coros-realistic.spec.ts` maakt beide bestanden tijdens de test aan. Hij gebruikt de [FIT-structuur van Garmin](https://developer.garmin.com/fit/articles/file-types/activity.html) en TCX v2 met fictieve posities en hartslagwaarden.
+De tests in `core/app/tests/unit/activityImport.test.ts`, `core/app/tests/unit/fitImport.test.ts` en `core/app/tests/e2e/mobile-plan.spec.ts` gebruiken synthetische TCX- en FIT-activiteiten. De extra browsertest in `core/app/tests/e2e/coros-realistic.spec.ts` maakt beide bestanden tijdens de test aan. Hij gebruikt de [FIT-structuur van Garmin](https://developer.garmin.com/fit/articles/file-types/activity.html) en [TCX v2](https://www8.garmin.com/xmlschemas/TrainingCenterDatabasev2.xsd) met fictieve posities en hartslagwaarden.
 
 De test importeert in beide volgordes twee rondes van 5 km met 122 meetpunten en een pauze van twee minuten. Verwacht resultaat na herladen is één training van 10 km en 60 actieve minuten. De test controleert ook de inhoud van de lokale browseropslag en de netwerkverzoeken tijdens de import. De export en het alarm op een fysiek COROS-horloge zijn nog niet getest.

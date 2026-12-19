@@ -1,8 +1,9 @@
 {
   "name": "FuelPlan Live Coach",
   "short_name": "FuelPlan",
-  "description": "Live fueling reminders for phone and mirrored smartwatch notifications.",
-  "start_url": "/live-session",
+  "description": "Plan je looptraining en volg je koolhydraatinname onderweg.",
+  "id": "/live-session",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#03060b",

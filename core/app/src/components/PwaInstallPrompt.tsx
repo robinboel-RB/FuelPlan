@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -19,15 +19,16 @@ export function PwaInstallPrompt() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [message, setMessage] = useState("Installatiestatus wordt gecontroleerd.");
-  const platform = useMemo(() => detectInstallPlatform(), []);
+  const [platform, setPlatform] = useState("unknown");
 
   useEffect(() => {
+    setPlatform(detectInstallPlatform());
     setIsInstalled(isStandaloneDisplay());
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setInstallPrompt(event as BeforeInstallPromptEvent);
-      setMessage("FuelPlan kan als app worden geinstalleerd op dit toestel.");
+      setMessage("FuelPlan kan als app worden geïnstalleerd op dit toestel.");
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -53,7 +54,7 @@ export function PwaInstallPrompt() {
     setInstallPrompt(null);
     setMessage(
       choice.outcome === "accepted"
-        ? "FuelPlan wordt geinstalleerd."
+        ? "FuelPlan wordt geïnstalleerd."
         : "Installatie geannuleerd. Je kan later opnieuw installeren."
     );
   };
@@ -63,7 +64,7 @@ export function PwaInstallPrompt() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-            PWA install
+            Installatie
           </div>
           <div className={`mt-2 w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${resolveInstallClassName(installState)}`}>
             {formatInstallState(installState)}
@@ -79,7 +80,7 @@ export function PwaInstallPrompt() {
             onClick={installApp}
             className="w-fit rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-3 text-sm font-semibold text-cyan-100"
           >
-            Install app
+            App installeren
           </button>
         ) : null}
       </div>
@@ -155,30 +156,30 @@ function resolveInstallState({
 function resolveInstallMessage(state: InstallState, message: string) {
   switch (state) {
     case "standalone":
-      return "FuelPlan draait als geinstalleerde PWA.";
+      return "Je gebruikt FuelPlan al als app.";
     case "chromium-ready":
       return message;
     case "ios-helper":
-      return "iOS: open deze pagina in Safari, tik Deel en kies Voeg toe aan beginscherm.";
+      return "Open de pagina in Safari. Tik op Deel en kies Zet op beginscherm.";
     case "browser-helper":
-      return "Android Chrome toont de install prompt zodra de browser de PWA installable vindt. Gebruik anders het browsermenu en kies Install app.";
+      return "Open het menu van Chrome en kies App installeren of Toevoegen aan startscherm.";
     case "unsupported":
-      return "Deze browser geeft geen PWA install prompt door.";
+      return "Je kan FuelPlan blijven gebruiken in de browser.";
   }
 }
 
 function formatInstallState(state: InstallState) {
   switch (state) {
     case "standalone":
-      return "installed";
+      return "Geïnstalleerd";
     case "chromium-ready":
-      return "install ready";
+      return "Klaar voor installatie";
     case "ios-helper":
-      return "ios helper";
+      return "Op je iPhone";
     case "browser-helper":
-      return "install helper";
+      return "Via je browser";
     case "unsupported":
-      return "unsupported";
+      return "In je browser";
   }
 }
 

@@ -9,15 +9,13 @@ export default function OfflinePage() {
           Offline
         </h1>
         <p className="mt-4 text-sm leading-6 text-slate-400">
-          Je bent offline. De live coach shell blijft beschikbaar, maar nieuwe
-          Web Push-subscriptions en servergestuurde meldingen hebben opnieuw
-          netwerk nodig.
+          Je bent offline. Open je bewaarde plan op de telefoon. Voor de serverberekening en het instellen van Web Push heb je een verbinding nodig.
         </p>
         <a
-          href="/live-session"
+          href="/"
           className="mt-6 w-fit rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-3 text-sm font-semibold text-cyan-100"
         >
-          Terug naar Live Fuel Coach
+          Naar Home
         </a>
       </div>
     </main>

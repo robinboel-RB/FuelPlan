@@ -31,7 +31,7 @@ let isConfigured = false;
 export function createTestPushPayload(): FuelPlanPushPayload {
   return {
     title: "FuelPlan test",
-    body: "Als je dit op je horloge ziet, werkt de MVP-route.",
+    body: "Test van je telefoonmelding. Kijk of ze ook op je horloge verschijnt.",
     url: DEFAULT_PUSH_URL,
     tag: "fuelplan-test",
     icon: DEFAULT_PUSH_ICON,

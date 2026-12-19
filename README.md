@@ -4,19 +4,18 @@ FuelPlan is een Next.js/PWA-app voor sport-fueling tijdens een training. De app
 schat energieverbruik en plant koolhydraatmeldingen op basis van actieve tijd.
 De webapp staat in `core/app`. De aparte horlogeprojecten staan in `watches/`.
 
-## Wat de app kan
+## Op je telefoon
 
-- Athlete- en segmentinput normaliseren: gewicht, leeftijd, lengte, HR, VO2max,
-  vetpercentage, tempo, duur, helling, hoogtemeters, temperatuur en terrein.
-- Een Python fueling core draaien op basis van de oorspronkelijke Excel-logica.
-- Per minuut Keytel, Minetti, RER, carb burn, reservoir en totale kcal bepalen.
-- Meldingen voor porties van 30 g plannen op vaste intervallen vóór de finish.
-- Een dashboard tonen met setup, live guidance, intake/skip-acties en watch UI.
-- Een PWA live-session draaien via `/live-session`.
-- Browser-notifications en servergestuurde Web Push sturen naar telefoon/horloge.
-- Push-subscriptions opslaan via Vercel Blob, Upstash fallback of lokale memory.
-- Server-side live sessie-events plannen met QStash.
-- Offline fallback aanbieden via service worker.
+1. Open **Home** en kies je trainingsduur en meldingsritme. Je kan starten met het voorbeeldprofiel of via **Profiel** je eigen gegevens bewaren.
+2. **Open livecoach** toont het plan. Pas **Start echte training** start de klok in echte tijd. De standaard is een stille schermtimer. Meldingen zet je apart aan.
+3. **Horloges** toont de overdracht die bij je toestel past. Laat de telefoon stil als je het horloge gebruikt. Start en pauzeer het horloge apart.
+4. Pauzeer en hervat op hetzelfde toestel. Na herladen brengt **Terug naar livecoach** je bij je lopende training. Registreer je werkelijke inname in porties van 15 of 30 g. Je kan de laatste registratie ongedaan maken.
+5. Kies **Afronden en bewaren**. In **Historiek** kan je feedback invullen en een FIT of TCX lokaal importeren. De gegevens blijven in dezelfde browser op hetzelfde webadres. Een andere preview-URL, privévenster of gewiste siteopslag deelt die gegevens niet.
+
+**Simulatie** is een aparte gele testomgeving. Eén seconde telt voor één minuut.
+De test stuurt geen meldingen, opent geen horloge en bewaart geen echte training.
+De demo pauzeert wanneer je het scherm verbergt en verdwijnt als je naar een
+andere tab in de app gaat. Tijdens een echte training is de demo geblokkeerd.
 
 ## Structuur
 
@@ -58,12 +57,7 @@ nu één bron voor de Python core: `core/app/fueling_core`.
 
 ## Van telefoon naar horloge
 
-Kies je trainingsduur op het dashboard en controleer je profiel. **Open livecoach**
-laadt het plan, **Start live session** start de klok. Bij een lopende sessie
-opent de app die opnieuw. Pauzeer, hervat en registreer wat je werkelijk innam.
-De knoppen voor 15 en 30 g registreren wat je zelf aangeeft. Je kan de laatste inname ongedaan maken. De simulatie telt
-één minuut per seconde en komt niet in de historiek. De telefoon bewaart de
-laatste 50 samenvattingen lokaal. Een FIT of TCX met dezelfde sport, start en duur
+De telefoon bewaart de laatste 50 samenvattingen lokaal. Een FIT of TCX met dezelfde sport, start en duur
 wordt geweigerd als duplicaat. Is er precies één kandidaat met dezelfde sport,
 een start binnen 60 seconden en een duurverschil van maximaal 2%? Dan kan je
 een telefoonsessie na bevestiging koppelen. De afstand komt uit het bestand,
@@ -77,15 +71,15 @@ bij het eerste gebruik gedownload. De bestanden zelf blijven op je toestel.
 
 | Route | Tijdens de training | Achteraf en beperkingen |
 |---|---|---|
-| [Garmin](watches/garmin/README.md) | Download een FIT-looptraining voor de trainingsspeler en zet ze via USB op het horloge. Of neem het schema manueel over in het Connect IQ-gegevensveld voor FR 255, 265 en 965. | FIT- of TCX-import op telefoon. Geen automatische sync. Native build en praktijktest nodig. |
+| [Garmin](watches/garmin/README.md) | Download een FIT-looptraining voor de trainingsspeler en zet ze via USB op het horloge. Het aparte Connect IQ-gegevensveld voor FR 255, 265 en 965 is broncode en vereist nog een native build. | FIT- of TCX-import op telefoon. Geen automatische sync. Native build en praktijktest nodig. |
 | [COROS](docs/COROS.md) | Stel Nutrition Alert in op een ondersteunde sportmodus. Stop het alarm zelf. | FIT uit de COROS-app of TCX via Training Hub. Geen eigen COROS-app of partnerkoppeling. |
-| [Galaxy Watch](watches/galaxy/README.md) | Zelfstandige Wear OS-timer vanaf Watch4, met optionele voorgrond- of achtergrondmeldingen. Die laatste kunnen vertragen en vervallen na twee minuten. | Geen Tizen of Samsung Health-sync. Debug-APK via GitHub Actions. Praktijktest nodig. |
+| [Galaxy Watch](watches/galaxy/README.md) | Chrome op Android opent de telefoonapp. Die stuurt duur en interval naar de gekoppelde Wear OS-app vanaf Watch4. Bevestig op het horloge en start zelf. Manuele instelling blijft mogelijk. | Gebruik de twee test-APK’s uit dezelfde GitHub Actions-run. Geen Tizen of Samsung Health-sync. Achtergrondseintjes kunnen vertragen en vervallen na twee minuten. Praktijktest nodig. |
 
 Geen van de drie routes deelt live sensordata met de webapp. Gebruik één
 meldingsbron tegelijk. Een zelfstandige horlogetimer moet je apart pauzeren.
 Met **Plan servermeldingen** neemt Web Push de toekomstige meldingen over
 van een lopende telefoonsessie. Hiervoor heb je een actief abonnement en
-een geconfigureerde server nodig. De server werkt ook bij een gesloten pagina.
+een geconfigureerde server nodig. Aflevering bij een gesloten pagina hangt af van je toestel, toestemming, netwerk en serverconfiguratie.
 De telefoon bewaart de referentie lokaal, ook als het antwoord verloren gaat.
 
 Bij pauzeren of afronden vraagt de telefoon de server om te stoppen. Wacht
@@ -98,9 +92,11 @@ oud over. Die vervaltijd is een productkeuze om inhaalmeldingen te vermijden.
 De tests bootsen QStash en netwerkuitval na. Aflevering op een fysiek toestel
 moet nog worden nagekeken.
 
-Het bewaren van plan en timer vraagt lokale browseropslag. Een nieuw plan
-berekenen vraagt toegang tot de server. Installatie vanuit een appwinkel is
-geen onderdeel van deze versie.
+Na een eerste geslaagde online installatie van de service worker kan de
+productiebuild offline openen, een tijdschema maken en een training lokaal
+bewaren. Zonder serverberekening vervalt de energieschatting. Hou de timer
+open. Een eerste FIT-import of -export kan nog een netwerkverbinding vragen.
+Controleer voor vertrek of Home en de livecoach op je toestel offline openen.
 
 ### Waarom deze intervallen?
 
@@ -131,8 +127,9 @@ Op Vercel proxyt Next naar:
 core/app/api/fueling_core.py -> core/app/fueling_core/adapter.py -> engine.py
 ```
 
-React toont alleen input, status en output. De sportformules blijven in de
-Python core; de TypeScript engine vertaalt de core-output naar UI- en watch-data.
+De Python-kern berekent het geschatte energieverbruik. Dezelfde regels in
+`src/engine/nutrition.ts` bepalen het tijdschema van de telefoon, de API en
+de horlogeoverdracht. Het tijdschema blijft bruikbaar bij een serverstoring.
 
 ## PWA en push
 
@@ -149,7 +146,9 @@ VAPID_PRIVATE_KEY
 VAPID_SUBJECT
 BLOB_READ_WRITE_TOKEN
 PUSH_ADMIN_TOKEN
+QSTASH_URL
 QSTASH_TOKEN
+NEXT_PUBLIC_APP_URL
 QSTASH_CURRENT_SIGNING_KEY
 QSTASH_NEXT_SIGNING_KEY
 ```
@@ -181,16 +180,27 @@ cd core/app
 npx tsc --noEmit
 npm run test:unit
 npm run test:python
-npm run build
-npm run test:e2e
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=test_public_key npm run build
+npx playwright install chromium
+FUELPLAN_E2E_PRODUCTION=1 npm run test:e2e
 ```
 
 De GitHub Actions workflow draait dezelfde hoofdchecks voor pull requests en
-pushes naar `main`.
+pushes naar `main`. De browserproeven gebruiken synthetische gegevens, een
+lokale productiebuild en de echte Next- en Python-berekening. De externe
+pushdienst wordt in de tests gesimuleerd. De Android-job bouwt en controleert
+beide debug-APK's, ook op overeenkomende app-ID en ondertekening.
 
 ## Deployment
 
-Vercel projectinstellingen:
+Open de beveiligde branchpreview met een toegelaten Vercel-account. Een
+loginpagina of een 401 bij de rekenroute betekent dat de previewbeveiliging
+tussenkomt. De app kan pas laden na aanmelden. Preview gebruikt de eigen
+Vercel-host voor de Python-route en de callback voor meldingen. Controleer
+apart of de pushdienst die beveiligde callback mag bereiken. Een groene
+build bevestigt geen ontvangst op het horloge of met een vergrendelde telefoon.
+
+De projectinstellingen staan hieronder.
 
 ```text
 Root Directory: core/app

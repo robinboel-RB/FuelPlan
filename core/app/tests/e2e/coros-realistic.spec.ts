@@ -82,9 +82,11 @@ for (const first of ["TCX", "FIT"] as const) {
     await page.goto("/");
     // Wait for the unrelated planning API request to finish before observing file imports.
     await expect(page.getByRole("button", { name: "Open livecoach", exact: true }).first()).toBeEnabled({ timeout: 20000 });
-    await page.getByRole("link", { name: "Horloge" }).click();
+    await page.getByRole("link", { name: "Horloges", exact: true }).click();
     await page.getByRole("button", { name: "COROS" }).click();
+    await page.getByRole("link", { name:"Importeer in Historiek" }).click();
     const history = page.locator("#history");
+    await history.getByText("Importeer een FIT of TCX", {exact:true}).click();
     const picker = history.getByLabel(/Importeer één TCX van COROS/);
     const rows = history.locator("article");
 

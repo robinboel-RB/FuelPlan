@@ -1,9 +1,10 @@
-import { del, get, list, put } from "@vercel/blob";
+import { BlobPreconditionFailedError, get, list, put } from "@vercel/blob";
 import { hasUpstashConfig, upstashCommand } from "@/lib/push/upstash";
 
 export type ServerSessionStatus = "active" | "stopped" | "finished" | "expired";
 export type ServerSessionEventStatus =
   | "scheduled"
+  | "sending"
   | "sent"
   | "failed"
   | "skipped"
@@ -31,6 +32,8 @@ export interface ServerFuelingSession {
   sessionId: string;
   installId: string;
   deviceId: string;
+  /** Older plans predate this field. Never include it in API responses. */
+  ownerHash?: string;
   status: ServerSessionStatus;
   startedAt: number;
   createdAt: number;
@@ -58,7 +61,8 @@ export interface CreateServerSessionInput {
 
 export interface ServerSessionStore {
   mode: ServerSessionStorageMode;
-  saveSession(session: ServerFuelingSession): Promise<ServerFuelingSession>;
+  /** Create once. A retry may never replace an active or stopped plan. */
+  saveSession(session: ServerFuelingSession): Promise<ServerFuelingSession | null>;
   getSession(sessionId: string): Promise<ServerFuelingSession | null>;
   updateSession(
     sessionId: string,
@@ -167,6 +171,7 @@ class MemoryServerSessionStore implements ServerSessionStore {
   private sessions = new Map<string, ServerFuelingSession>();
 
   async saveSession(session: ServerFuelingSession) {
+    if (this.sessions.has(session.sessionId)) return null;
     this.sessions.set(session.sessionId, session);
     return session;
   }
@@ -179,7 +184,7 @@ class MemoryServerSessionStore implements ServerSessionStore {
     sessionId: string,
     update: (session: ServerFuelingSession) => ServerFuelingSession
   ) {
-    const session = await this.getSession(sessionId);
+    const session = this.sessions.get(sessionId);
 
     if (!session) {
       return null;
@@ -201,7 +206,13 @@ class BlobServerSessionStore implements ServerSessionStore {
   mode: ServerSessionStorageMode = "blob";
 
   async saveSession(session: ServerFuelingSession) {
-    await putJson(createBlobPath(session.sessionId), session);
+    const path = createBlobPath(session.sessionId);
+    try {
+      await putJson(path, session);
+    } catch (error) {
+      if (await this.getSession(session.sessionId)) return null;
+      throw error;
+    }
     return session;
   }
 
@@ -213,15 +224,20 @@ class BlobServerSessionStore implements ServerSessionStore {
     sessionId: string,
     update: (session: ServerFuelingSession) => ServerFuelingSession
   ) {
-    const session = await this.getSession(sessionId);
-
-    if (!session) {
-      return null;
+    const path = createBlobPath(sessionId);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const record = await readVersionedBlob<ServerFuelingSession>(path);
+      if (!record) return null;
+      const next = update(record.value);
+      if (next === record.value) return next;
+      try {
+        await putJson(path, next, record.etag);
+        return next;
+      } catch (error) {
+        if (!(error instanceof BlobPreconditionFailedError)) throw error;
+      }
     }
-
-    const nextSession = update(session);
-    await this.saveSession(nextSession);
-    return nextSession;
+    throw new Error("Concurrent session update");
   }
 
   async listActiveSessions(limit = 100) {
@@ -240,16 +256,21 @@ class UpstashServerSessionStore implements ServerSessionStore {
   mode: ServerSessionStorageMode = "upstash";
 
   async saveSession(session: ServerFuelingSession) {
-    const key = createUpstashSessionKey(session.sessionId);
-    await upstashCommand<string>(["SET", key, JSON.stringify(session)]);
+    return await this.writeIfUnchanged(session, "") ? session : null;
+  }
 
-    if (session.status === "active") {
-      await upstashCommand<number>(["SADD", UPSTASH_ACTIVE_SESSIONS_KEY, key]);
-    } else {
-      await upstashCommand<number>(["SREM", UPSTASH_ACTIVE_SESSIONS_KEY, key]);
-    }
-
-    return session;
+  // One atomic comparison covers both the session and the watchdog index.
+  private async writeIfUnchanged(session: ServerFuelingSession, expected: string) {
+    const script = `
+      local current = redis.call('GET', KEYS[1]) or ''
+      if current ~= ARGV[1] then return 0 end
+      redis.call('SET', KEYS[1], ARGV[2])
+      redis.call(ARGV[3], KEYS[2], KEYS[1])
+      return 1`;
+    return await upstashCommand<number>([
+      "EVAL", script, 2, createUpstashSessionKey(session.sessionId), UPSTASH_ACTIVE_SESSIONS_KEY,
+      expected, JSON.stringify(session), session.status === "active" ? "SADD" : "SREM"
+    ]) === 1;
   }
 
   async getSession(sessionId: string) {
@@ -265,15 +286,14 @@ class UpstashServerSessionStore implements ServerSessionStore {
     sessionId: string,
     update: (session: ServerFuelingSession) => ServerFuelingSession
   ) {
-    const session = await this.getSession(sessionId);
-
-    if (!session) {
-      return null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const raw = await upstashCommand<string | null>(["GET", createUpstashSessionKey(sessionId)]);
+      const session = parseSession(raw);
+      if (!session || !raw) return null;
+      const next = update(session);
+      if (next === session || await this.writeIfUnchanged(next, raw)) return next;
     }
-
-    const nextSession = update(session);
-    await this.saveSession(nextSession);
-    return nextSession;
+    throw new Error("Concurrent session update");
   }
 
   async listActiveSessions(limit = 100) {
@@ -370,31 +390,29 @@ function hasBlobConfig() {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 }
 
-async function putJson(pathname: string, value: unknown) {
+async function putJson(pathname: string, value: unknown, etag?: string) {
   await put(pathname, JSON.stringify(value), {
     access: "private",
     addRandomSuffix: false,
-    allowOverwrite: true,
+    allowOverwrite: Boolean(etag),
+    ifMatch: etag,
     contentType: "application/json"
   });
 }
 
 async function getJson<T>(pathname: string) {
-  const result = await get(pathname, { access: "private", useCache: false }).catch(
-    () => null
-  );
+  return (await readVersionedBlob<T>(pathname))?.value ?? null;
+}
 
-  if (!result || result.statusCode !== 200 || !result.stream) {
-    return null;
-  }
-
-  const text = await readStreamAsText(result.stream);
-
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return null;
-  }
+async function readVersionedBlob<T>(pathname: string) {
+  // Storage failures must not look like a successful cancellation (404).
+  const result = await get(pathname, { access: "private", useCache: false });
+  if (!result) return null;
+  if (result.statusCode !== 200 || !result.blob.etag) throw new Error("Missing session version");
+  return {
+    etag: result.blob.etag,
+    value: JSON.parse(await readStreamAsText(result.stream)) as T
+  };
 }
 
 async function readStreamAsText(stream: ReadableStream<Uint8Array>) {

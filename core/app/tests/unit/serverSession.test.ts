@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PUSH_AUTH_HEADERS } from "@/lib/push/identity";
 import { hashInstallSecret } from "@/lib/push/auth";
+import { POST as subscribe } from "@/app/api/push/subscribe/route";
+import { POST as unsubscribe } from "@/app/api/push/unsubscribe/route";
 import { POST as startRoutePost } from "@/app/api/session/start/route";
 import { GET as qstashReadinessGet } from "@/app/api/session/qstash-readiness/route";
 import {
@@ -12,9 +14,10 @@ import {
   type ServerSessionStore
 } from "@/lib/session/sessionStore";
 import { pushTimeToLive } from "@/lib/push/webpush";
-import { stopServerSession, triggerServerSessionEvent } from "@/lib/session/sessionActions";
+import { getServerSessionStatus, stopServerSession, triggerServerSessionEvent } from "@/lib/session/sessionActions";
 import {
   getQStashDeliveryHeaders,
+  getQStashReadiness,
   setQStashClientForTesting
 } from "@/lib/session/qstash";
 import { sendPushRecordsWithStore } from "@/lib/push/delivery";
@@ -230,6 +233,25 @@ describe("server-driven Level 2 sessions", () => {
     expect(serialized).not.toContain("next-signing-key");
   });
 
+  it("cannot report the scheduler ready during a provider outage", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, {status: 503})));
+    expect(await (await qstashReadinessGet()).json()).toMatchObject({
+      ok: false, tokenProbe: {ok: false, status: 503}
+    });
+  });
+
+  it("does not repeat a reminder when its delivery receipt is uncertain", async () => {
+    const session = createStoredSession("active");
+    sessions.set(session.sessionId, session);
+    mocks.pushStore.getByOwner.mockResolvedValue(createStoredPushSubscription());
+    vi.mocked(sendPushRecordsWithStore).mockRejectedValueOnce(Error("offline"));
+    const input = {sessionId: session.sessionId, eventId: session.events[0].eventId};
+    expect((await triggerServerSessionEvent(input)).body.reason).toBe("Delivery unconfirmed");
+    await triggerServerSessionEvent(input);
+    expect(sendPushRecordsWithStore).toHaveBeenCalledOnce();
+    expect(sessions.get(session.sessionId)?.status).toBe("finished");
+  });
+
   it("ignores stopped sessions in the trigger path", async () => {
     const session = createStoredSession("stopped");
     sessions.set(session.sessionId, session);
@@ -317,6 +339,95 @@ describe("server-driven Level 2 sessions", () => {
     expect(sessions.get(mobilePlanId)?.status).toBe("stopped");
   });
 
+  it("verifies the owner secret even after unsubscribe without disclosing its hash", async () => {
+    const session = createStoredSession("active");
+    sessions.set(session.sessionId, session);
+    const status = (headers: HeadersInit) => getServerSessionStatus(new Request(
+      "https://fuelplan.example/api/session/status?sessionId=" + session.sessionId, { headers }
+    ));
+    const stop = (headers: HeadersInit) => stopServerSession(new Request(
+      "https://fuelplan.example/api/session/stop", {
+        method: "POST", headers, body: JSON.stringify({ sessionId: session.sessionId })
+      }
+    ));
+    const invalid = { ...createAuthHeaders(), [PUSH_AUTH_HEADERS.installSecret]: "0".repeat(32) };
+    expect((await status(invalid)).status).toBe(403);
+    expect((await stop(invalid)).status).toBe(403);
+    expect(sessions.get(session.sessionId)?.status).toBe("active");
+    for (const action of [status, stop]) {
+      const response = await action(createAuthHeaders());
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(response.body)).not.toContain(session.ownerHash);
+    }
+  });
+
+  it("refuses changing or removing another installation’s push registration", async () => {
+    const record = createStoredPushSubscription();
+    mocks.pushStore.getByOwner.mockResolvedValue(record);
+    for (const request of [subscribe, unsubscribe]) {
+      const response = await request(new Request("https://fuelplan.example/api/push", {
+        method: "POST",
+        headers: { ...createAuthHeaders(), [PUSH_AUTH_HEADERS.installSecret]: "0".repeat(32) },
+        body: JSON.stringify({subscription: record.subscription})
+      }));
+      expect(response.status).toBe(403);
+    }
+  });
+
+  it("validates a legacy plan against the device subscription", async () => {
+    const session = createStoredSession("active");
+    sessions.set(session.sessionId, { ...session, ownerHash: undefined });
+    mocks.pushStore.getByOwner.mockResolvedValue(createStoredPushSubscription());
+    const response = await stopServerSession(new Request("https://fuelplan.example/api/session/stop", {
+      method: "POST", headers: createAuthHeaders(), body: JSON.stringify({sessionId: session.sessionId})
+    }));
+    expect(response.status).toBe(200);
+  });
+
+  it("claims an event only once when scheduler and watchdog race", async () => {
+    const session = createStoredSession("active");
+    sessions.set(session.sessionId, session);
+    mocks.pushStore.getByOwner.mockResolvedValue(createStoredPushSubscription());
+    const fire = () => triggerServerSessionEvent({ sessionId: session.sessionId, eventId: session.events[0].eventId });
+    const callbacks = await Promise.all([fire(), fire(), fire()]);
+    expect(callbacks.map(result => result.body.result).sort()).toEqual(["sent", "skipped", "skipped"]);
+    expect(sendPushRecordsWithStore).toHaveBeenCalledOnce();
+  });
+
+  it("does not schedule simulations, partial invalid timelines or expired subscriptions", async () => {
+    const record = createStoredPushSubscription();
+    mocks.pushStore.getByOwner.mockResolvedValue(record);
+    const start = (body: object) => startRoutePost(new Request("https://fuelplan.example/api/session/start", {
+      method: "POST", headers: createAuthHeaders(), body: JSON.stringify(body)
+    }));
+    const timeline = [{ minute: 30 }];
+    expect((await start({ timeline, mode: "simulation" })).status).toBe(400);
+    expect((await start({ timeline, simulation: true })).status).toBe(400);
+    expect((await start({ timeline: [...timeline, null] })).status).toBe(400);
+    mocks.pushStore.getByOwner.mockResolvedValue({
+      ...record, subscription: { ...record.subscription, expirationTime: Date.now() - 1 }
+    });
+    expect((await start({ timeline })).status).toBe(409);
+    const session = createStoredSession("active");
+    sessions.set(session.sessionId, session);
+    await triggerServerSessionEvent({ sessionId: session.sessionId, eventId: session.events[0].eventId });
+    expect(sendPushRecordsWithStore).not.toHaveBeenCalled();
+    expect(mocks.qstashClient.publishJSON).not.toHaveBeenCalled();
+  });
+
+  it("never routes preview reminders into a configured production URL", () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    try {
+      vi.stubEnv("VERCEL_URL", "preview.vercel.app");
+      expect(getQStashReadiness().triggerUrl).toBe("https://preview.vercel.app/api/session/trigger");
+      vi.stubEnv("VERCEL_URL", undefined);
+      expect(getQStashReadiness().ok).toBe(false);
+      expect(getQStashReadiness().triggerUrl).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("adds Vercel protection bypass headers for QStash deliveries", () => {
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "vercel-bypass-secret";
 
@@ -363,6 +474,7 @@ function createStoredSession(status: ServerFuelingSession["status"]) {
       now: Date.now() - 1_000,
       timeline: [{ delaySeconds: 1, tag: "fuelplan-carb-1" }]
     }),
+    ownerHash: createStoredPushSubscription().secretHash,
     status
   };
 }

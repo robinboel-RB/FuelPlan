@@ -1,339 +1,68 @@
 "use client";
 
-import {
-  CoachPlan,
-  IntakeEvent,
-  SessionSummary
-} from "@/engine/fuelingEngine";
-import { formatSigned } from "@/utils/format";
+import { useEffect, useState } from "react";
 
-interface GuidancePanelProps {
-  plan: CoachPlan;
-  summary: SessionSummary;
-  intakeEvents: IntakeEvent[];
-  elapsedMinute: number;
-  isRunning: boolean;
-  isCompleted: boolean;
-  onPause: () => void;
-  onResume: () => void;
-  onBackToSetup: () => void;
-  onTakeCarbs: () => void;
-  onSkip: () => void;
-}
+// Deliberately independent of the live session, push, export and history code.
+// The dashboard unmounts this component on navigation.
+export function GuidancePanel({ duration, schedule }: { duration: number; schedule: number[] }) {
+  const [running, setRunning] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [minute, setMinute] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, "Genomen" | "Overgeslagen">>({});
+  const done = minute >= duration;
+  const due = [...schedule].reverse().find(m => m <= minute);
+  const next = schedule.find(m => m > minute);
+  const pending = !done && due !== undefined && !answers[due];
+  const total = Object.values(answers).filter(a => a === "Genomen").length * 30;
 
-export function GuidancePanel({
-  plan,
-  summary,
-  intakeEvents,
-  elapsedMinute,
-  isRunning,
-  isCompleted,
-  onPause,
-  onResume,
-  onBackToSetup,
-  onTakeCarbs,
-  onSkip
-}: GuidancePanelProps) {
-  const actualEvents = intakeEvents.filter((event) => event.type !== "skip");
-  const logEvents = [...intakeEvents].reverse();
-
-  return (
-    <div className="space-y-7 rounded-[30px] border border-slate-800/80 bg-[rgba(7,14,25,0.78)] p-6 shadow-[0_28px_80px_rgba(2,6,23,0.35)] backdrop-blur xl:p-8">
-      <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-        <div className="space-y-2">
-          <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-            Session guidance
-          </div>
-          <h2 className="text-3xl font-semibold tracking-wide text-slate-100">
-            Live coaching
-          </h2>
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          {isCompleted ? (
-            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3 text-sm font-semibold text-emerald-200">
-              Completed
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={isRunning ? onPause : onResume}
-              className="rounded-2xl border border-cyan-500/40 bg-cyan-500/10 px-5 py-3 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/15"
-            >
-              {isRunning ? "Pause" : "Resume"}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onBackToSetup}
-            className="rounded-2xl border border-slate-700 bg-slate-900/40 px-5 py-3 text-sm font-semibold text-slate-300 transition hover:border-slate-500"
-          >
-            Back to setup
-          </button>
-        </div>
-      </div>
-
-      <section className="space-y-4">
-        <div className="flex items-center justify-between text-sm font-medium text-slate-200">
-          <span>
-            {elapsedMinute} / {plan.sessionDurationMin} min
-          </span>
-          <span>{plan.zoneLabel}</span>
-        </div>
-        <div className="h-2 rounded-full bg-slate-800">
-          <div
-            className="h-2 rounded-full bg-gradient-to-r from-cyan-400 to-blue-400"
-            style={{ width: `${plan.progressPct}%` }}
-          />
-        </div>
-      </section>
-
-      <section className="space-y-4 border-t border-slate-800/80 pt-5">
-        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-          Energy output
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          <Metric label="Total kcal" value={`${Math.round(plan.totalKcal)}`} />
-          <Metric label="Equation output" value={plan.selectedEngine} />
-          <Metric
-            label="Next action timer"
-            value={
-              isCompleted
-                ? "done"
-                : plan.nextFuelActionInMin === 0
-                  ? "now"
-                  : `${plan.nextFuelActionInMin} min`
-            }
-          />
-          <Metric label="Carb reservoir" value={formatSigned(plan.fuelBufferG, "g")} />
-          <Metric label="Fuel deficit" value={`${Math.round(plan.fuelDeficitG)} g`} />
-          <Metric label="RER" value={plan.averageRer.toFixed(2)} />
-        </div>
-        <div className="text-sm text-slate-500">{plan.selectedEngineReason}</div>
-        {plan.energyWarnings.length > 0 ? (
-          <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-            {plan.energyWarnings.join(" ")}
-          </div>
-        ) : null}
-      </section>
-
-      <section className="space-y-4 border-t border-slate-800/80 pt-5">
-        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-          Session status
-        </div>
-        <div className="grid gap-3 text-sm md:grid-cols-[160px_minmax(0,1fr)]">
-          <span className="text-slate-400">Next action</span>
-          <span className="text-right text-lg font-semibold text-cyan-200 md:text-left">
-            {isCompleted ? "Session complete" : plan.nextActionLabel}
-          </span>
-          <span className="text-slate-400">Carb reservoir</span>
-          <span className="text-right font-semibold text-amber-300 md:text-left">
-            {formatSigned(plan.fuelBufferG, "g")} versus start
-          </span>
-        </div>
-      </section>
-
-      <section className="space-y-5 border-t border-slate-800/80 pt-5">
-        <div className="flex items-center justify-between">
-          <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-            Fuel timeline
-          </div>
-          <div className="text-sm text-slate-500">
-            {elapsedMinute} / {plan.sessionDurationMin} min
-          </div>
-        </div>
-
-        <TimelineRow
-          label="Carbs plan"
-          totalMinute={plan.sessionDurationMin}
-          currentMinute={elapsedMinute}
-          markers={plan.carbSchedule.map((minute) => ({
-            minute,
-            variant: "planned-carb" as const
-          }))}
-        />
-        <TimelineRow
-          label="Actual"
-          totalMinute={plan.sessionDurationMin}
-          currentMinute={elapsedMinute}
-          markers={actualEvents.map((event) => ({
-            minute: event.minute,
-            variant: "actual-carb" as const
-          }))}
-        />
-
-        <div className="text-xs text-slate-500">
-          Open circles are Python time_for_carbs anchors. Filled dots are taken carbs.
-          Skipped carb anchors shift the remaining plan later.
-        </div>
-      </section>
-
-      <section className="space-y-4 border-t border-slate-800/80 pt-5">
-        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-          Intake actions
-        </div>
-        {isCompleted ? (
-          <div className="rounded-2xl border border-slate-800 bg-[rgba(7,14,25,0.55)] px-4 py-4 text-sm text-slate-400">
-            Sessiesimulatie afgerond. Gebruik de activity log en fuel balance voor je eindcheck.
-          </div>
-        ) : (
-          <>
-            <div className="text-base text-slate-300">
-              Pending carb trigger: {summary.pendingCarbCount}
-            </div>
-            <div className="text-sm text-slate-500">
-              Suggested now: {plan.carbDoseG}g carbs
-              <span className="block pt-1 text-slate-600">{plan.fuelMessage}</span>
-            </div>
-
-            <div className="flex flex-wrap gap-3">
-              <ActionButton
-                tone="carb"
-                label={`Carbs taken (${plan.carbDoseG}g)`}
-                onClick={onTakeCarbs}
-              />
-              <ActionButton tone="skip" label="Skip" onClick={onSkip} />
-            </div>
-          </>
-        )}
-      </section>
-
-      <section className="space-y-4 border-t border-slate-800/80 pt-5">
-        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-          Intake history
-        </div>
-        <div className="space-y-3">
-          {logEvents.length === 0 ? (
-            <div className="text-sm text-slate-500">No intake events yet.</div>
-          ) : (
-            logEvents.map((event) => (
-              <div
-                key={event.id}
-                className="grid grid-cols-[80px_minmax(0,1fr)_auto] gap-4 border-b border-slate-900/80 pb-3 text-sm"
-              >
-                <span className="text-slate-400">{event.clockLabel}</span>
-                <span className="font-medium text-slate-200">
-                  {describeEvent(event)}
-                </span>
-                <span className="text-slate-500">
-                  {event.type === "skip" ? "skipped" : "taken"}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-slate-800/80 bg-[rgba(3,9,19,0.58)] px-4 py-4">
-      <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-        {label}
-      </div>
-      <div className="mt-2 text-xl font-semibold text-slate-100">{value}</div>
-    </div>
-  );
-}
-
-function TimelineRow({
-  label,
-  totalMinute,
-  currentMinute,
-  markers
-}: {
-  label: string;
-  totalMinute: number;
-  currentMinute: number;
-  markers: Array<{
-    minute: number;
-    variant:
-      | "planned-carb"
-      | "actual-carb";
-  }>;
-}) {
-  return (
-    <div className="grid gap-4 md:grid-cols-[116px_minmax(0,1fr)] md:items-center">
-      <div className="text-lg text-slate-300">{label}</div>
-      <div className="relative h-9">
-        <div className="absolute top-1/2 h-px w-full -translate-y-1/2 bg-slate-700" />
-        <div
-          className="absolute top-1/2 h-6 w-px -translate-y-1/2 bg-cyan-300"
-          style={{ left: `${resolveMarkerOffset(currentMinute, totalMinute)}%` }}
-        />
-
-        {markers
-          .filter((marker) => marker.minute >= 0 && marker.minute <= totalMinute)
-          .map((marker, index) => {
-          const left = `${resolveMarkerOffset(marker.minute, totalMinute)}%`;
-          const className = resolveMarkerClassName(marker.variant);
-
-          return (
-            <div
-              key={`${marker.variant}-${marker.minute}-${index}`}
-              className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${className}`}
-              style={{ left }}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function ActionButton({
-  label,
-  onClick,
-  tone
-}: {
-  label: string;
-  onClick: () => void;
-  tone: "carb" | "skip";
-}) {
-  const className =
-    tone === "carb"
-      ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300"
-      : "bg-slate-600 text-slate-100 hover:bg-slate-500";
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-2xl px-5 py-3 text-base font-semibold transition ${className}`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function resolveMarkerClassName(
-  variant:
-    | "planned-carb"
-    | "actual-carb"
-) {
-  switch (variant) {
-    case "planned-carb":
-      return "border border-cyan-300 bg-transparent";
-    case "actual-carb":
-      return "bg-amber-300";
-  }
-}
-
-function describeEvent(event: IntakeEvent) {
-  if (event.type === "skip") {
-    if (!event.targets || event.targets.length === 0) {
-      return "Reminder skipped";
+  useEffect(() => {
+    if (!running || done) return;
+    const timer = window.setInterval(() => setMinute(m => Math.min(duration, m + 1)), 1000);
+    function pauseWhenHidden() {
+      if (document.hidden) setRunning(false);
     }
+    document.addEventListener("visibilitychange", pauseWhenHidden);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", pauseWhenHidden);
+    };
+  }, [running, duration, done]);
 
-    return `${event.targets.join(" + ")} skipped`;
+  function reset() {
+    setMinute(0);
+    setRunning(false);
+    setStarted(false);
+    setAnswers({});
   }
-
-  return `carbs ${event.amount}${event.unit}`;
-}
-
-function resolveMarkerOffset(minute: number, totalMinute: number) {
-  const rawOffset = (minute / totalMinute) * 100;
-  return Math.max(0, Math.min(rawOffset, 100));
+  return <section className="fp-card fp-demo space-y-5">
+    <div className="space-y-2">
+      <p className="fp-kicker">Demo · 60× sneller</p>
+      <h2 className="text-3xl font-bold tracking-tight">Simulatie</h2>
+      <p className="fp-copy">1 seconde = 1 minuut. Je test je plan zonder push, horlogestart of echte historiek.
+        De demo verdwijnt als je dit scherm verlaat.</p>
+    </div>
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-4xl font-bold tabular-nums">{minute} <span className="text-lg font-normal text-slate-300">/ {duration} min</span></p>
+        <p className="font-semibold text-amber-200">{done ? "Afgerond" : running ? "Demo bezig" : started ? "Gepauzeerd" : "Klaar voor de test"}</p>
+      </div>
+      <progress className="mt-3 w-full accent-amber-300" aria-label="Voortgang simulatie" value={minute} max={duration}/>
+    </div>
+    <div className="space-y-2 rounded-2xl bg-black/25 p-4">
+      <p role="status" className="font-semibold">{done ? "Simulatie afgerond" : pending ? "Testmelding · 30 g op minuut " + due :
+        next ? "Volgende testmelding op minuut " + next : schedule.length ? "Geen volgende testmelding" : "Geen eetmeldingen in dit plan"}</p>
+      {pending && due !== undefined && <div className="flex flex-wrap gap-2">
+        {(["Genomen", "Overgeslagen"] as const).map(answer =>
+          <button className="fp-secondary" key={answer} onClick={() => setAnswers(prev => ({ ...prev, [due]: answer }))}>{answer}</button>)}
+      </div>}
+      <p className="fp-copy">Gesimuleerde inname · {total} g</p>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {!done && <button className="fp-primary" onClick={() => {setStarted(true); setRunning(!running);}}>
+        {!started ? "Start simulatie" : running ? "Pauzeer" : "Hervat"}
+      </button>}
+      <button className="fp-secondary" onClick={reset}>Reset simulatie</button>
+    </div>
+    <a className="fp-text-link" href="#home">Plan aanpassen op Home →</a>
+  </section>;
 }

@@ -29,6 +29,15 @@ describe("single TCX activity", () => {
     });
   });
 
+  it("accepts finite non-negative TCX doubles including scientific notation", () => {
+    expect(parseActivity(tcx().replace("12.3", "+3.6E+03").replace("80.5", "1e4"))).toMatchObject({
+      durationSeconds: 3600, distanceMeters: 10000
+    });
+    expect(parseActivity(tcx().replace("12.3", "12.").replace("80.5", ".5"))).toMatchObject({
+      durationSeconds: 12, distanceMeters: 0.5
+    });
+  });
+
   it("reports incomplete distance as unknown, even when trackpoints exist", () => {
     const partial = lap.replace("<DistanceMeters>80.5</DistanceMeters>", "");
     expect(parseActivity(tcx(activity.replace(lap, lap + partial))).distanceMeters).toBeNull();
@@ -60,6 +69,10 @@ describe("single TCX activity", () => {
     ["repeated time", tcx().replace("12.3", "2</TotalTimeSeconds><TotalTimeSeconds>3")],
     ["negative distance", tcx().replace("80.5", "-1")],
     ["overflow", tcx().replace("80.5", "9".repeat(350))],
+    ["exponent overflow", tcx().replace("12.3", "1e999")],
+    ["negative scientific distance", tcx().replace("80.5", "-9e2")],
+    ["hexadecimal", tcx().replace("12.3", "0x10")],
+    ["missing exponent", tcx().replace("12.3", "1e+")],
     ["non-number", tcx().replace("12.3", "NaN")]
   ])("rejects %s", (_, xml) => {
     expect(() => parseActivity(xml)).toThrow(/TCX/);

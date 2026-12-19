@@ -7,7 +7,7 @@ test("downloads a decodable Garmin workout for the chosen duration on mobile", a
   await page.goto("/");
   await expect(page.getByRole("button",{name:"Open livecoach"})).toBeEnabled({timeout:20000});
   await page.getByRole("button",{name:"90 min",exact:true}).click();
-  await page.getByRole("link",{name:"Horloge"}).click();
+  await page.getByRole("link",{name:"Horloges",exact:true}).click();
   await page.getByRole("button",{name:"Garmin",exact:true}).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button",{name:"Download Garmin-training (.fit)"}).click();

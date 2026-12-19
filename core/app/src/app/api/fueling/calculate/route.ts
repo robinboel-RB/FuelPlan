@@ -18,8 +18,13 @@ export async function POST(request: Request) {
     const result = await runFuelingCore(input.value, request);
     return NextResponse.json({ ok: true, result });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Fueling calculation failed";
-    console.error("[fueling-calculate]", message);
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.message.includes("timed out"));
+    const status = timedOut ? 504 : 502;
+    const diagnostic = error instanceof Error && /^Fueling service unavailable \(HTTP \d{3}\)$/.test(error.message)
+      ? error.message : status;
+    console.error("[fueling-calculate]", diagnostic);
+    return NextResponse.json({
+      ok: false, error: "De rekenservice is tijdelijk niet bereikbaar. Controleer je verbinding en probeer opnieuw."
+    }, { status });
   }
 }

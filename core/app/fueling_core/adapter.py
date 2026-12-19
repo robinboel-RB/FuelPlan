@@ -20,6 +20,9 @@ def calculate_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(session_payload, list) or not session_payload:
         raise ValueError("session_points must be a non-empty list")
 
+    if len(session_payload) > 4320:
+        raise ValueError("session_points exceeds 72 hours")
+
     user = UserStaticInputs(
         gender=to_int(user_payload.get("gender"), "user.gender"),
         age=to_int(user_payload.get("age"), "user.age"),

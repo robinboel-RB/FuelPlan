@@ -30,10 +30,12 @@ function field(parent: Element, name: string) {
   return matches[0].textContent?.trim() || invalid();
 }
 
-function decimal(text: string) {
-  if (!/^\d+(?:\.\d+)?$/.test(text)) invalid();
+// TCX v2 declares both lap totals as xsd:double. Allow exponents but
+// exclude negative, non-finite and non-XML formats such as hexadecimal.
+function lapTotal(text: string) {
+  if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) invalid();
   const value = Number(text);
-  if (value > Number.MAX_SAFE_INTEGER) invalid();
+  if (!Number.isFinite(value) || value > Number.MAX_SAFE_INTEGER) invalid();
   return value;
 }
 
@@ -91,10 +93,10 @@ export function parseActivity(xml: string): ActivitySummary {
       if (currentStart < previousStart) invalid();
       previousStart = currentStart;
     }
-    seconds += decimal(field(lap, "TotalTimeSeconds") ?? invalid());
+    seconds += lapTotal(field(lap, "TotalTimeSeconds") ?? invalid());
     const distance = field(lap, "DistanceMeters");
     if (distance === null) completeDistance = false;
-    else meters += decimal(distance);
+    else meters += lapTotal(distance);
   }
   const durationSeconds = Math.round(seconds);
   if (durationSeconds < 1 || !Number.isSafeInteger(durationSeconds * 1000 + startMs) ||

@@ -57,6 +57,12 @@ export function parseFuelingCoreInput(
     return { ok: false, error: "user.gender must be 1 or 0" };
   }
 
+  const user = candidate.user;
+  if (user.weightKg <= 0 || user.heightM <= 0 || user.maxHr <= user.restingHr ||
+      user.bodyFatPct < 0 || user.bodyFatPct > 0.6 || !Number.isInteger(user.age)) {
+    return { ok: false, error: "Controleer gewicht, lengte, leeftijd, hartslag en vetpercentage." };
+  }
+
   const requiredPointFields: Array<keyof FuelingCoreInput["sessionPoints"][number]> = [
     "minute",
     "temperatureC",
@@ -80,6 +86,10 @@ export function parseFuelingCoreInput(
           error: `sessionPoints[${index}].${field} must be a finite number`
         };
       }
+    }
+
+    if (point.minute !== index + 1 || point.paceMinPerKm <= 0) {
+      return { ok: false, error: "Gebruik één meetpunt per minuut vanaf minuut 1 en een positief tempo." };
     }
 
     if (
@@ -232,6 +242,10 @@ export async function runFuelingCore(
       resolve(stdout.trim());
     });
 
+    child.stdin.on("error", () => {
+      clearTimeout(timeoutId);
+      reject(new Error("Could not write to Python engine"));
+    });
     child.stdin.end(payload);
   });
 
@@ -245,78 +259,60 @@ async function runFuelingCoreService(
 ): Promise<FuelingCoreResult> {
   const response = await fetch(serviceUrl, {
     method: "POST",
-    headers: buildServiceHeaders(request),
+    headers: buildServiceHeaders(serviceUrl, request),
+    redirect: "manual",
+    signal: AbortSignal.timeout(PYTHON_TIMEOUT_MS),
     body: JSON.stringify(buildPythonPayload(input)),
     cache: "no-store"
   });
-  const responseText = await response.text();
-  const payload = parseServiceResponse(responseText);
-
-  if (!response.ok || payload.ok === false) {
-    throw new Error(payload.error || `Fueling core service failed with ${response.status}`);
+  // A protected deployment can return an HTML login page. Never forward
+  // upstream bodies, stack traces, or redirect locations to the browser.
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(`Fueling service unavailable (HTTP ${response.status})`);
   }
-
-  if (!payload.result) {
+  const payload = await response.json();
+  if (payload?.ok === false || !payload?.result) {
     throw new Error("Fueling core service returned no result");
   }
-
   return normalizeFuelingCoreResult(payload.result, input);
 }
 
+function deploymentHost(request?: Request) {
+  const host = request?.headers.get("host") ?? (request && new URL(request.url).host);
+  const aliases = [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ];
+  return host && aliases.includes(host) ? host : process.env.VERCEL_URL;
+}
+
 function resolveFuelingCoreServiceUrl(request?: Request) {
-  if (process.env.FUELPLAN_FUELING_CORE_URL) {
+  if (process.env.FUELPLAN_FUELING_CORE_URL && process.env.VERCEL_ENV !== "preview") {
     return process.env.FUELPLAN_FUELING_CORE_URL;
   }
-
-  if (!process.env.VERCEL && process.env.FUELPLAN_FORCE_PYTHON_SERVICE !== "1") {
-    return null;
+  if (process.env.VERCEL) {
+    const host = deploymentHost(request);
+    if (!host) throw new Error("Missing Vercel deployment URL");
+    return `https://${host}${FUELING_CORE_SERVICE_PATH}`;
   }
-
-  const requestHost =
-    request?.headers.get("x-forwarded-host") ??
-    request?.headers.get("host");
-
-  if (requestHost) {
-    const protocol =
-      request?.headers.get("x-forwarded-proto") ??
-      (process.env.VERCEL ? "https" : "http");
-    return `${protocol}://${requestHost}${FUELING_CORE_SERVICE_PATH}`;
+  if (process.env.FUELPLAN_FORCE_PYTHON_SERVICE === "1" && request) {
+    return new URL(FUELING_CORE_SERVICE_PATH, request.url).href;
   }
-
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}${FUELING_CORE_SERVICE_PATH}`;
-  }
-
   return null;
 }
 
-function buildServiceHeaders(request?: Request): HeadersInit {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json"
-  };
-  const cookie = request?.headers.get("cookie");
-  const authorization = request?.headers.get("authorization");
-
-  if (cookie) {
-    headers.cookie = cookie;
+function buildServiceHeaders(serviceUrl: string, request?: Request): HeadersInit {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // Only pass the deployment session to our own Vercel Python function.
+  // Custom service endpoints never receive browser credentials.
+  if (request && process.env.VERCEL &&
+      (!process.env.FUELPLAN_FUELING_CORE_URL || process.env.VERCEL_ENV === "preview") &&
+      new URL(serviceUrl).host === (request.headers.get("host") ?? new URL(request.url).host)) {
+    const cookie = request.headers.get("cookie")?.split(/;\s*/).find(c => c.startsWith("_vercel_jwt="));
+    if (cookie) headers.cookie = cookie;
   }
-  if (authorization) {
-    headers.authorization = authorization;
-  }
-
   return headers;
-}
-
-function parseServiceResponse(responseText: string): {
-  ok?: boolean;
-  error?: string;
-  result?: unknown;
-} {
-  try {
-    return JSON.parse(responseText);
-  } catch (error) {
-    throw new Error(`Fueling core service returned invalid JSON: ${responseText.slice(0, 200)}`);
-  }
 }
 
 function resolvePythonBinary() {

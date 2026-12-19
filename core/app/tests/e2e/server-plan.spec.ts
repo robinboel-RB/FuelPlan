@@ -3,13 +3,14 @@ import { expect, test, type Page } from "@playwright/test";
 test.use({ viewport: { width: 360, height: 780 }, serviceWorkers: "block" });
 
 async function openPlan(page: Page) {
+  await page.route("**/api/session/status**", route => route.fulfill({json:{ok:true,readiness:{ok:true,hasActiveSubscription:true,missing:[]}}}));
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open livecoach" })).toBeEnabled({ timeout: 20_000 });
   await page.getByRole("button", { name: "180 min", exact: true }).click();
   await expect(page.getByText("5 × 30 g koolhydraten")).toBeVisible();
   await page.getByRole("button", { name: "Open livecoach" }).click();
   await expect(page.getByRole("button", { name: "Plan servermeldingen" })).toBeDisabled();
-  await page.getByRole("button", { name: "Start live session" }).click();
+  await page.getByRole("button", { name: "Start echte training" }).click();
   await expect(page.getByRole("button", { name: "Pauzeer" })).toBeVisible();
 }
 
@@ -22,7 +23,6 @@ test("remaining server plan survives reload, pauses safely offline and requires 
     starts.push(body);
     await route.fulfill({ json: { ok: true, sessionId: body.mobilePlanId, scheduledEventCount: body.timeline.length } });
   });
-  await page.route("**/api/session/status**", route => route.fulfill({json:{ok:true}}));
   await page.route("**/api/session/stop", async route => {
     stops.push(route.request().postDataJSON().sessionId);
     if (unavailable) return route.abort("internetdisconnected");
@@ -50,7 +50,7 @@ test("remaining server plan survives reload, pauses safely offline and requires 
   await expect(page.getByRole("alert").filter({hasText:"Stop niet bevestigd"})).toBeVisible();
   await expect(schedule).toBeDisabled();
   expect(stops).toEqual([starts[0].mobilePlanId]);
-  await page.getByRole("link", {name:"Dashboard"}).click();
+  await page.getByRole("link", {name:/Home/}).click();
   await expect(page.getByText(/De server heeft je laatste aanvraag/)).toBeVisible();
   await page.getByRole("link", {name:"Controleer servermeldingen"}).click();
   await expect(page.getByRole("button", {name:"Opnieuw stoppen"})).toBeVisible();

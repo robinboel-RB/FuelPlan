@@ -48,7 +48,7 @@ export function getQStashReadiness(): QStashReadiness {
     ["QSTASH_TOKEN", process.env.QSTASH_TOKEN],
     ["QSTASH_CURRENT_SIGNING_KEY", process.env.QSTASH_CURRENT_SIGNING_KEY],
     ["QSTASH_NEXT_SIGNING_KEY", process.env.QSTASH_NEXT_SIGNING_KEY],
-    ["NEXT_PUBLIC_APP_URL", process.env.NEXT_PUBLIC_APP_URL]
+    [process.env.VERCEL_ENV === "preview" ? "VERCEL_URL" : "NEXT_PUBLIC_APP_URL", triggerUrl]
   ]
     .filter(([, value]) => !value)
     .map(([key]) => key)
@@ -85,6 +85,11 @@ export function getQStashTriggerUrl() {
 }
 
 function getQStashTriggerUrlOrNull() {
+  // Never publish callbacks from a branch build into the production app.
+  if (process.env.VERCEL_ENV === "preview") {
+    const host = process.env.VERCEL_URL;
+    return host ? `https://${host}/api/session/trigger` : null;
+  }
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "");
 
   if (!appUrl) {
@@ -185,7 +190,9 @@ export async function probeQStashToken(): Promise<QStashTokenProbe> {
 
     return {
       checked: true,
-      ok: true,
+      // A synthetic message does not exist (404). A rate limit or service
+      // failure cannot establish that the scheduler is available.
+      ok: response.status === 404 || response.ok === true,
       status: response.status
     };
   } catch (error) {

@@ -37,3 +37,15 @@ it("rejects malformed or unsupported schedules instead of clipping the workout",
     expect(() => encodeRunningWorkout(duration,interval)).toThrow();
   }
 });
+
+it("keeps the longest export within the Garmin step limit and handles a one-minute final step", () => {
+  for (const duration of [1411, 1440]) {
+    const decoder = new Decoder(Stream.fromByteArray(encodeRunningWorkout(duration, 30)));
+    const { messages, errors } = decoder.read();
+    expect(errors).toEqual([]);
+    expect(messages.workoutMesgs?.[0].wktName).toBe("FuelPlan " + duration + "m");
+    expect(messages.workoutStepMesgs).toHaveLength(48);
+    expect(messages.workoutStepMesgs?.at(-1)?.durationTime).toBe((duration - 1410) * 60);
+  }
+  expect(() => encodeRunningWorkout(1441, 30)).toThrow();
+});

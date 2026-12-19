@@ -7,14 +7,17 @@ export function encodeRunningWorkout(duration: number, interval: number) {
       ![0, 30, 60].includes(interval) || (duration <= 75 && interval !== 0)) {
     throw new Error("Dit schema past niet in de Garmin-export.");
   }
+  // Garmin Support wZ52AaLbLG2GC1Lxu2l4k7. Keep the device limit explicit
+  // in case FuelPlan later supports shorter intervals or multi-day exports.
+  const stepLength = interval || duration;
+  const count = Math.ceil(duration / stepLength);
+  if (count > 50) throw new Error("Garmin ondersteunt maximaal 50 stappen.");
   const encoder = new Encoder();
   const file: FileIdMesg = {
     type: "workout", manufacturer: "development", product: 1,
     timeCreated: new Date(), serialNumber: crypto.getRandomValues(new Uint32Array(1))[0] || 1
   };
   encoder.onMesg(Profile.MesgNum.FILE_ID, file);
-  const stepLength = interval || duration;
-  const count = Math.ceil(duration / stepLength);
   const workout: WorkoutMesg = {
     sport: "running", numValidSteps: count, wktName: "FuelPlan " + duration + "m"
   };

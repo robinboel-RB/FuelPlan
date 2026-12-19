@@ -1,4 +1,4 @@
-const SW_VERSION = "fuelplan-pwa-v2";
+const SW_VERSION = "fuelplan-pwa-v3";
 const APP_SHELL_CACHE = `${SW_VERSION}-app-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const OFFLINE_URL = "/offline";
@@ -14,14 +14,38 @@ const APP_SHELL_URLS = [
   "/icons/fuelplan-badge.svg"
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(APP_SHELL_CACHE)
-      .then((cache) => cache.addAll(APP_SHELL_URLS))
-      .then(() => self.skipWaiting())
-  );
-});
+// Only store the static, same-origin shell. Never cache an authentication redirect,
+// a personalized API response, a Next flight request or a failed navigation.
+async function installOfflineShell() {
+  const shell = await caches.open(APP_SHELL_CACHE);
+  const assets = await caches.open(STATIC_CACHE);
+  const scripts = new Set();
+  await Promise.all(APP_SHELL_URLS.map(async path => {
+    const response = await fetch(path, { cache: "reload", redirect: "error" });
+    if (!response.ok || response.redirected) throw Error("App shell unavailable");
+    if (response.headers.get("content-type")?.includes("text/html")) {
+      const html = await response.clone().text();
+      for (const match of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css)(?:\?dpl=[A-Za-z0-9_-]+)?)"/g)) {
+        // Only immutable production bundles, never HMR URLs or external requests.
+        if (/-[0-9a-f]{8,}\.js$|\/[0-9a-f]{8,}\.css$/.test(match[1].split("?")[0])) scripts.add(match[1]);
+      }
+    }
+    await shell.put(path, response);
+  }));
+  // Production assets may carry Vercel's deployment id. Preserve it on the cache key.
+  await Promise.all(Array.from(scripts, async path => {
+    const url = new URL(path, self.location.origin);
+    if (url.origin !== self.location.origin || !url.pathname.startsWith("/_next/static/")) return;
+    const response = await fetch(url, { redirect: "error" });
+    if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
+      throw Error("App bundle unavailable");
+    }
+    await assets.put(url, response);
+  }));
+  await self.skipWaiting();
+}
+
+self.addEventListener("install", event => event.waitUntil(installOfflineShell()));
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -30,7 +54,7 @@ self.addEventListener("activate", (event) => {
       .then((cacheNames) =>
         Promise.all(
           cacheNames
-            .filter((cacheName) => !cacheName.startsWith(SW_VERSION))
+            .filter((cacheName) => cacheName.startsWith("fuelplan-pwa-") && !cacheName.startsWith(SW_VERSION))
             .map((cacheName) => caches.delete(cacheName))
         )
       )
@@ -112,15 +136,28 @@ function readPushPayload(event) {
   }
 }
 
+async function offlineNavigation(request) {
+  const cache = await caches.open(APP_SHELL_CACHE);
+  const url = new URL(request.url);
+  // An uncached address must not be treated as a successful app navigation.
+  const page = url.origin === self.location.origin && APP_SHELL_URLS.includes(url.pathname)
+    ? await cache.match(url.pathname) : undefined;
+  return page || (await cache.match(OFFLINE_URL)) || Response.error();
+}
+
 async function networkFirstNavigation(request) {
+  if (self.navigator.onLine === false) return offlineNavigation(request);
   try {
     const response = await fetch(request);
-    const cache = await caches.open(APP_SHELL_CACHE);
-    cache.put(request, response.clone());
+    const url = new URL(request.url);
+    if (response.ok && !response.redirected && !url.search && url.origin === self.location.origin &&
+        APP_SHELL_URLS.includes(url.pathname) && response.headers.get("content-type")?.includes("text/html")) {
+      const cache = await caches.open(APP_SHELL_CACHE);
+      await cache.put(request, response.clone()).catch(() => {});
+    }
     return response;
   } catch {
-    const cachedPage = await caches.match(request);
-    return cachedPage || caches.match(OFFLINE_URL);
+    return offlineNavigation(request);
   }
 }
 
@@ -133,14 +170,15 @@ async function cacheFirstStaticAsset(request) {
 
   const response = await fetch(request);
   const cache = await caches.open(STATIC_CACHE);
-  cache.put(request, response.clone());
+  if (response.ok && !response.redirected) await cache.put(request, response.clone()).catch(() => {});
   return response;
 }
 
 function isStaticAssetRequest(request) {
   const url = new URL(request.url);
 
-  if (url.origin !== self.location.origin) {
+  const versioned = url.pathname.startsWith("/_next/static/") && /^\?dpl=[A-Za-z0-9_-]+$/.test(url.search);
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || (url.search && !versioned)) {
     return false;
   }
 

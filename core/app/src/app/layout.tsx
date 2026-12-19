@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { OfflineShell } from "@/components/OfflineShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "FuelPlan Live Coach",
-  description: "Live fueling coaching with phone and smartwatch notifications",
+  description: "Plan je looptraining en volg je koolhydraatinname op je telefoon of met een horloge.",
   applicationName: "FuelPlan Live Coach",
   manifest: "/manifest.json",
   icons: {
@@ -29,7 +30,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="nl-BE">
-      <body>{children}</body>
+      <body><OfflineShell />{children}</body>
     </html>
   );
 }

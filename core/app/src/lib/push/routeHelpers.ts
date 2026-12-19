@@ -3,7 +3,13 @@ import type {
   PushSubscriptionStore,
   StoredPushSubscription
 } from "@/lib/push/subscriptions";
-import { parsePushSubscription } from "@/lib/push/subscriptions";
+import { isActiveSubscription, parsePushSubscription } from "@/lib/push/subscriptions";
+
+export function isSimulationRequest(body: unknown) {
+  if (!body || typeof body !== "object") return false;
+  const request = body as Record<string, unknown>;
+  return Boolean(request.simulation || request.demo || (request.mode != null && request.mode !== "live"));
+}
 
 export async function resolveTargetSubscriptions({
   auth,
@@ -18,8 +24,9 @@ export async function resolveTargetSubscriptions({
   scope: unknown;
   store: PushSubscriptionStore;
 }): Promise<StoredPushSubscription[]> {
+  if (isSimulationRequest(body)) return [];
   if (scope === "all" && isAdmin) {
-    return store.listActive(100);
+    return (await store.listActive(100)).filter(isActiveSubscription);
   }
 
   if (!auth) {
@@ -28,7 +35,7 @@ export async function resolveTargetSubscriptions({
 
   const record = await store.getByOwner(auth.installId, auth.deviceId);
 
-  if (record && assertOwnsSubscription(record.secretHash, auth.installSecretHash)) {
+  if (record && isActiveSubscription(record) && assertOwnsSubscription(record.secretHash, auth.installSecretHash)) {
     return [record];
   }
 

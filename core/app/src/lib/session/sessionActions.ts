@@ -1,6 +1,8 @@
+import { isSimulationRequest } from "@/lib/push/routeHelpers";
 import { assertOwnsSubscription, readPushRequestAuth } from "@/lib/push/auth";
 import { sendPushRecordsWithStore } from "@/lib/push/delivery";
 import {
+  isActiveSubscription,
   getPushSubscriptionStorageMode,
   getPushSubscriptionStore
 } from "@/lib/push/subscriptions";
@@ -99,15 +101,18 @@ export async function startServerSession(
     return jsonResult(403, { ok: false, error: "Forbidden" });
   }
 
-  if (subscription.status !== "active") {
+  if (!isActiveSubscription(subscription)) {
     return jsonResult(409, {
       ok: false,
-      error: `Push subscription is ${subscription.status}`,
+      error: "Pushabonnement is verlopen of inactief.",
       storageMode: getServerSessionStorageMode()
     });
   }
 
   const body = await request.json().catch(() => ({}));
+  if (isSimulationRequest(body)) {
+    return jsonResult(400, { ok: false, error: "Simulaties gebruiken geen servermeldingen." });
+  }
   const timeline = parseTimeline(body);
   const delays = timeline.map(event => event.delaySeconds ?? (event.minute ?? 0) * 60);
   if (!delays.length || delays.length > MAX_TIMELINE_EVENTS ||
@@ -132,7 +137,10 @@ export async function startServerSession(
     }
     session.sessionId = body.mobilePlanId;
   }
-  await store.saveSession(session);
+  session.ownerHash = auth.installSecretHash;
+  if (!await store.saveSession(session)) {
+    return jsonResult(409, { ok: false, error: "Deze planning bestaat al." });
+  }
 
   const scheduledEvents: ServerSessionEvent[] = [];
 
@@ -234,7 +242,7 @@ export async function triggerServerSessionEvent(input: {
     return jsonResult(404, { ok: false, error: "Event not found" });
   }
 
-  if (event.status === "sent" || event.status === "skipped" || event.status === "cancelled") {
+  if (event.status !== "scheduled" && event.status !== "failed") {
     return jsonResult(200, {
       ok: true,
       result: "skipped",
@@ -247,7 +255,7 @@ export async function triggerServerSessionEvent(input: {
   if (event.triggerAt > now) {
     return jsonResult(425, { ok: false, reason: "Event is not due" });
   }
-  if (now >= event.triggerAt + 120_000) {
+  if (now >= event.triggerAt + 120_000 || now >= session.expiresAt) {
     await store.updateSession(session.sessionId, current => ({
       ...current, updatedAt: now,
       events: current.events.map(item =>
@@ -261,7 +269,8 @@ export async function triggerServerSessionEvent(input: {
   const pushStore = getPushSubscriptionStore();
   const subscription = await pushStore.getByOwner(session.installId, session.deviceId);
 
-  if (!subscription || subscription.status !== "active") {
+  if (!subscription || !isActiveSubscription(subscription) ||
+      (session.ownerHash && !assertOwnsSubscription(subscription.secretHash, session.ownerHash))) {
     const updated = await markEventFailed(
       session.sessionId,
       event.eventId,
@@ -274,13 +283,44 @@ export async function triggerServerSessionEvent(input: {
     });
   }
 
-  const latest = await store.getSession(session.sessionId);
-  if (latest?.status !== "active" || !latest.events.some(item =>
-    item.eventId === event.eventId && ["scheduled", "failed"].includes(item.status))) {
+  // The watchdog and QStash can deliver the same callback simultaneously.
+  // Claim before sending. A lost delivery receipt must never cause a second dose alert.
+  let claimed = false;
+  const latest = await store.updateSession(session.sessionId, current => {
+    const at = Date.now();
+    claimed = current.status === "active" && current.expiresAt > at && current.events.some(item =>
+      item.eventId === event.eventId && item.triggerAt <= at && at < item.triggerAt + 120_000 &&
+      (item.status === "scheduled" || item.status === "failed"));
+    if (!claimed) return current;
+    return {
+      ...current, updatedAt: at,
+      events: current.events.map(item => item.eventId === event.eventId
+        ? { ...item, status: "sending", updatedAt: at } : item)
+    };
+  });
+  if (!latest || !claimed) {
     return jsonResult(200, { ok: true, result: "skipped", reason: "Plan changed" });
   }
+  const confirmed = await store.getSession(session.sessionId);
+  if (confirmed?.status !== "active" || !confirmed.events.some(item =>
+      item.eventId === event.eventId && item.status === "sending") ||
+      Date.now() >= Math.min(confirmed.expiresAt, event.triggerAt + 120_000)) {
+    return jsonResult(200, { ok: true, result: "skipped", reason: "Plan changed or expired" });
+  }
   const payload = createPushPayload(event);
-  const summary = await sendPushRecordsWithStore([subscription], payload, pushStore);
+  const summary = await sendPushRecordsWithStore([subscription], payload, pushStore).catch(() => null);
+  if (!summary) {
+    // Delivery may have succeeded before receipt storage failed. Do not
+    // repeat a nutrition prompt when the delivery state is unknown.
+    await store.updateSession(session.sessionId, current => ({
+      ...current,
+      events: current.events.map(item => item.eventId === event.eventId && item.status === "sending"
+        ? { ...item, status: "skipped", lastError: "Levering niet bevestigd", updatedAt: Date.now() }
+        : item)
+    }));
+    await finishSessionIfComplete(session.sessionId);
+    return jsonResult(200, { ok: true, result: "skipped", reason: "Delivery unconfirmed" });
+  }
 
   if (summary.successful > 0) {
     const sentEvent = await markEventSent(session.sessionId, event.eventId);
@@ -305,7 +345,7 @@ export async function triggerServerSessionEvent(input: {
     ok: false,
     error: "Web Push failed",
     event: updated,
-    summary
+    summary: { ...summary, errors: summary.errors.map(({statusCode}) => ({statusCode})) }
   });
 }
 
@@ -354,7 +394,7 @@ export async function stopServerSession(
   );
   return jsonResult(200, {
     ok: true,
-    session: updated,
+    session: publicSession(updated),
     cancelledMessages: cancelled.filter(result => result.status === "fulfilled").length
   });
 }
@@ -391,7 +431,7 @@ export async function getServerSessionStatus(
     ok: true,
     storageMode: getServerSessionStorageMode(),
     pushStorageMode: getPushSubscriptionStorageMode(),
-    session: summary.session,
+    session: publicSession(summary.session),
     scheduledCount: summary.scheduledCount,
     sentCount: summary.sentCount,
     failedCount: summary.failedCount,
@@ -404,7 +444,7 @@ export async function getQStashReadinessDebug() {
   const tokenProbe = await probeQStashToken();
 
   return {
-    ok: qstash.ok,
+    ok: qstash.ok && tokenProbe.ok,
     missing: qstash.missing,
     qstashUrlPresent: qstash.hasQStashUrl,
     qstashTokenPresent: qstash.hasQStashToken,
@@ -426,11 +466,11 @@ export async function runSessionWatchdog() {
 
   for (const session of sessions) {
     if (session.expiresAt <= now) {
-      await store.updateSession(session.sessionId, (current) => ({
+      await store.updateSession(session.sessionId, (current) => current.status === "active" ? {
         ...current,
         status: "expired",
         updatedAt: now
-      }));
+      } : current);
       finished += 1;
       continue;
     }
@@ -461,11 +501,7 @@ export async function runSessionWatchdog() {
         ["sent", "skipped", "cancelled"].includes(event.status)
       )
     ) {
-      await store.updateSession(refreshed.sessionId, (current) => ({
-        ...current,
-        status: "finished",
-        updatedAt: now
-      }));
+      await finishSessionIfComplete(refreshed.sessionId);
       finished += 1;
     }
   }
@@ -509,7 +545,7 @@ async function getLevel2ReadinessWithSubscription(auth: {
   const subscription = await pushStore.getByOwner(auth.installId, auth.deviceId);
   const hasActiveSubscription = Boolean(
     subscription &&
-      subscription.status === "active" &&
+      isActiveSubscription(subscription) &&
       assertOwnsSubscription(subscription.secretHash, auth.installSecretHash)
   );
 
@@ -523,9 +559,14 @@ async function getLevel2ReadinessWithSubscription(auth: {
   };
 }
 
+function publicSession(session: ServerFuelingSession) {
+  const { ownerHash, ...visible } = session;
+  return visible;
+}
+
 async function loadOwnedSession(
   sessionId: string,
-  auth: { installId: string; deviceId: string }
+  auth: { installId: string; deviceId: string; installSecretHash: string }
 ): Promise<
   | { ok: true; session: ServerFuelingSession }
   | { ok: false; result: ActionResult<SessionStatusResponse> }
@@ -553,6 +594,13 @@ async function loadOwnedSession(
     };
   }
 
+  // New plans remain cancellable after the browser unsubscribes. Legacy
+  // plans use the existing device subscription to verify their owner.
+  const hash = session.ownerHash ??
+    (await getPushSubscriptionStore().getByOwner(auth.installId, auth.deviceId))?.secretHash;
+  if (!hash || !assertOwnsSubscription(hash, auth.installSecretHash)) {
+    return { ok: false, result: jsonResult(403, { ok: false, error: "Forbidden" }) };
+  }
   return { ok: true, session };
 }
 
@@ -564,7 +612,8 @@ async function markEventSent(sessionId: string, eventId: string) {
     ...session,
     updatedAt: now,
     events: session.events.map((event) => {
-      if (event.eventId !== eventId) {
+      if (event.eventId !== eventId || session.status !== "active" ||
+          !["scheduled", "failed", "sending"].includes(event.status)) {
         return event;
       }
 
@@ -591,7 +640,8 @@ async function markEventFailed(sessionId: string, eventId: string, lastError: st
     ...session,
     updatedAt: now,
     events: session.events.map((event) => {
-      if (event.eventId !== eventId) {
+      if (event.eventId !== eventId || session.status !== "active" ||
+          !["scheduled", "failed", "sending"].includes(event.status)) {
         return event;
       }
 
@@ -652,8 +702,9 @@ function parseTimeline(body: unknown): SessionTimelineInputEvent[] {
       ? candidate.triggers
       : [];
 
-  return source
-    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+  if (source.some(item => !item || typeof item !== "object" || Array.isArray(item) ||
+      (item.eventType !== undefined && item.eventType !== "carb"))) return [];
+  return (source as Record<string, unknown>[])
     .map((item) => ({
       minute: typeof item.minute === "number" ? item.minute : undefined,
       delaySeconds: typeof item.delaySeconds === "number" ? item.delaySeconds : undefined,
