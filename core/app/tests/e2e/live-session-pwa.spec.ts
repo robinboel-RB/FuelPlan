@@ -161,6 +161,8 @@ test("the 320px running view keeps recording accessible, and dismissing finish l
   await end.click();
   const dialog = page.getByRole("dialog", {name:"Training afronden?"});
   await expect(dialog).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  expect(Math.abs(box.y + box.height / 2 - 340)).toBeLessThan(2);
   await dialog.getByRole("button", {name:"Annuleren"}).click();
   await expect(pause).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("fuelplan.history.v1"))).toBeNull();
