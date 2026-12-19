@@ -87,3 +87,15 @@ test("time labels stay on one line and large text keeps both main actions above 
   await nav.getByRole("link",{name:"Horloges"}).click();
   await checkAction("Verder naar meldingen");
 });
+
+test("the header makes room for larger labels on a tablet", async ({page}) => {
+  await page.setViewportSize({width:900,height:1000});
+  await page.goto("/");
+  await page.addStyleTag({content:"html {font-size:125% !important}"});
+  await expect(page.getByRole("link",{name:"Installeren",exact:true})).toBeVisible();
+  const brand = (await page.getByRole("link",{name:"FuelPlan",exact:true}).boundingBox())!;
+  const nav = (await page.getByRole("navigation").boundingBox())!;
+  expect(brand.height).toBeLessThan(56);
+  expect(nav.y).toBeGreaterThanOrEqual(brand.y + brand.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(900);
+});

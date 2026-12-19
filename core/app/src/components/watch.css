@@ -10,7 +10,7 @@
 }
 .wrist-progress {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: .8fr 1.3fr 1fr 1fr;
   gap: .3rem;
   margin-top: -.25rem;
   font-size: clamp(.65rem, 2.85vw, .8rem);
@@ -163,6 +163,7 @@
   .wrist-stage { gap: .7rem; }
   .wrist-list { gap: .56rem; padding: .68rem; }
   .wrist-picker button { padding-block: .48rem; }
+  .wrist-picker svg:first-child { width: 30px; height: 32px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wrist-count circle:last-child { transition: stroke-dashoffset .35s ease-out; }

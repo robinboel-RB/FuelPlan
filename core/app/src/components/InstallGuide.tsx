@@ -70,7 +70,7 @@ function Steps({ device }: { device: ReturnType<typeof platform> }) {
   ] : device === "android" ? [
     <>Tik in <strong>Chrome</strong> op <strong aria-label="Meer">⋮</strong></>,
     <>Kies <strong>Installeren en snelkoppeling maken</strong> of <strong>Toevoegen aan startscherm</strong>.</>,
-    <>Tik op <strong>Installeren</strong>. Open FuelPlan en kies <strong>Horloges</strong>.</>
+    <>Tik op <strong>Installeren</strong>. Open FuelPlan → <strong>Horloges</strong>.</>
   ] : [
     <>Open in <strong>Chrome</strong> het menu <strong aria-label="Meer">⋮</strong> rechtsboven.</>,
     <>Kies <strong>Casten, opslaan en delen</strong> en daarna <strong>Pagina installeren als app</strong>.</>
@@ -88,7 +88,7 @@ export function InstallGuide({ onContinue }: { onContinue: () => void }) {
   const iosNeedsInstall = device === "ios" && status !== "standalone";
   const canPrompt = device !== "ios" && (status === "ready" || status === "waiting");
   return <section aria-label="Installatie" className="wrist-stage">
-    <h3>{installed ? "FuelPlan is geïnstalleerd" : device === "desktop" ? "Neem je telefoon erbij" : "FuelPlan op je beginscherm"}</h3>
+    <h3>{installed ? "FuelPlan is geïnstalleerd" : device === "desktop" ? "Neem je telefoon erbij" : "App installeren"}</h3>
     {device === "desktop" && <p className="fp-copy">Voor meldingen op je pols open je deze pagina op de telefoon die gekoppeld is aan je horloge.</p>}
     <div role="status" className="fp-copy">
       {status === "standalone" ? "Je gebruikt FuelPlan al als app. Je kan meteen verder." :
@@ -99,7 +99,7 @@ export function InstallGuide({ onContinue }: { onContinue: () => void }) {
         iosNeedsInstall ? "Op iPhone en iPad werken meldingen pas als je FuelPlan opent via het beginscherm." :
         device === "desktop" ? "" :
         canPrompt ? "Installeer FuelPlan op je telefoon. Je hoeft niets op je horloge te installeren." :
-        "Installeren is optioneel op Android."}
+        "Dit kan ook later."}
     </div>
     {canPrompt && <button type="button" className="fp-primary" disabled={status === "waiting"} onClick={install}>
       {status === "waiting" ? "Bevestig in je browser…" : "FuelPlan installeren"}

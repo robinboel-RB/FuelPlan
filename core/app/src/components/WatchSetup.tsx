@@ -10,7 +10,7 @@ const autoKey = "fuelplan.autoPush.v1";
 const stepKey = (name: Device) => "fuelplan.setup.v1." + brands[name];
 const verifiedKey = (name: Device) => "fuelplan.verified.v1." + brands[name];
 const devices = Object.keys(brands) as Device[];
-const labels = ["Installatie", "Meldingen", "Horloge", "Polstest"];
+const labels = ["Start", "Meldingen", "Horloge", "Polstest"];
 const settings = {
   "Galaxy Watch": {
     app: "Galaxy Wearable",
