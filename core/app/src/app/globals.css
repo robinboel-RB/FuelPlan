@@ -408,3 +408,39 @@ button, a { overflow-wrap:anywhere; }
 .fp-sport svg { color: var(--accent); }
 .fp-sport select { inset: 0; width: 100%; height: 100%; position: absolute; opacity: 0; cursor: pointer; }
 .fp-sport:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: .45rem; }
+
+/* Compact, large-type layouts. Use the actual space after safe-area padding. */
+.fp-details, .fp-details > summary { overflow-wrap:anywhere; hyphens:auto; }
+.fp-shell { container:phone / inline-size; }
+@container phone (max-width:14rem) {
+  .fp-header { flex-wrap:wrap; gap:.3rem; padding-block:.3rem; }
+  .fp-header h1 { max-width:100%; }
+  .fp-brand { font-size:min(1.26rem,10cqi); }
+  .fp-brand svg { width:1.28em; }
+  .fp-install { font-size:min(.845rem,7.3cqi); padding:.48rem .7rem; }
+  .fp-install::before { inset:0; }
+  .fp-content { --pad:min(.85rem,5cqi); overflow-wrap:anywhere; }
+  .fp-cover .fp-kicker { font-size:min(.65rem,6.1cqi); letter-spacing:.075em; }
+  .fp-cover .fp-title { font-size:min(1.9rem,15cqi); }
+  .fp-cover > a { font-size:min(.9rem,8cqi); }
+  .fp-row-title h3 { font-size:min(.94rem,9cqi); }
+  .fp-rhythm select { font-size:min(.9rem,7.6cqi); padding-inline-end:25px; }
+  .fp-fuel-heading { flex-wrap:wrap; gap:.4rem; }
+  .fp-fuel-icon { width:48px; height:48px; }
+  .fp-fuel h3 { font-size:min(1.05rem,9.5cqi); }
+  .fp-entry, .fp-open .fp-primary { border-radius:1rem; gap:.38rem; padding:.62rem var(--pad); }
+  .fp-entry > svg:first-child, .fp-open .fp-primary > svg:last-child, .fp-advice svg { display:none; }
+  .fp-open .fp-primary { font-size:min(1.07rem,9cqi); }
+  .fp-advice { padding-inline:0; }
+  .fp-advice > summary { gap:.4rem; }
+  .fp-nav { grid-template-columns:repeat(2,minmax(0,1fr)); padding:5px; inset-inline:7px; border-radius:1.2rem; }
+  .fp-nav a { flex-direction:row; min-height:48px; font-size:min(.75rem,7.2cqi); gap:.2rem; }
+  .fp-nav svg { width:18px; }
+  .wrist-picker { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .wrist-mode { border-radius:1.3rem; grid-template-columns:1fr; }
+  .wrist-mode button { padding:.35rem; }
+}
+@container phone (max-width:12rem) {
+  .fp-presets { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .fp-nav svg { display:none; }
+}

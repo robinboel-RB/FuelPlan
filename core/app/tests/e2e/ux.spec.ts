@@ -29,8 +29,12 @@ test("mobile home keeps the main action clear of the dock and supports custom mi
   await expect(page.getByText("2 × 30 g koolhydraten")).toBeVisible();
   await page.addStyleTag({ content: "html {font-size:200% !important}" });
   await duration.fill("4320");
-  expect(await duration.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const family of ["system-ui", "DejaVu Sans", "Roboto"]) {
+    await page.evaluate(f => { document.body.style.fontFamily = f; }, family);
+    expect(await duration.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect(await page.locator(".fp-advice summary").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
   expect(await page.evaluate(() => localStorage.getItem("fuelplan.timer.v1"))).toBeNull();
 });
 
