@@ -109,6 +109,7 @@ public class PhoneTest {
     }
 
     private boolean tap(View root, String text) {
+        if (root.getVisibility() != View.VISIBLE) return false;
         if (root instanceof Button && ((Button)root).getText().toString().equals(text)) {
             assertTrue(root.isEnabled());
             return root.performClick();
@@ -262,18 +263,6 @@ public class PhoneTest {
         assertTrue(PhoneAlarm.start(c,offer("garmin").replace("interval=30","interval=0")));
     }
 
-    @Test public void demoCannotTouchTheRealTimerOrWriteHistory() {
-        LinearLayout parent = new LinearLayout(c);
-        Demo demo = new Demo(parent,new PhonePlan(120,32,30));
-        assertTrue(tap(parent,"Start simulatie"));
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(30));
-        assertTrue(tap(parent,"Simuleer 30 g"));
-        demo.pause();
-        assertNull(PhoneAlarm.current(c));
-        assertTrue(alarms.getScheduledAlarms().isEmpty());
-        assertEquals(0,notifications.size());
-        assertTrue(history().getAll().isEmpty());
-    }
 
     private EditText input(View root) {
         if (root instanceof EditText) return (EditText) root;
@@ -288,8 +277,8 @@ public class PhoneTest {
     }
 
     @Test public void roundTripFromWatchPickerToVerificationAndNewRun() {
-        String[] names = {"Garmin", "COROS", "Galaxy Watch"};
-        String[] ids = {"garmin","coros","galaxy"};
+        String[] names = {"Garmin", "COROS", "Galaxy Watch", "Ander horloge"};
+        String[] ids = {"garmin","coros","galaxy","other"};
         for (int i=0; i<ids.length; i++) {
             c.getSharedPreferences("phone-profile-v1", Context.MODE_PRIVATE).edit().clear().putInt("age",35).apply();
             PhoneAlarm.store(c).edit().clear().apply();
@@ -297,6 +286,7 @@ public class PhoneTest {
                 HomeActivity a = start.get();
                 View root = a.findViewById(android.R.id.content);
                 assertTrue(names[i],tap(root,names[i]));
+                if (!ids[i].equals("other")) assertTrue(tap(root, "Via telefoon"));
                 assertTrue(tap(root,"Test op mijn horloge"));
                 Intent opened = shadowOf(a).getNextStartedActivity();
                 assertEquals(AlertsActivity.class.getName(),opened.getComponent().getClassName());

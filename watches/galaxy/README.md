@@ -2,23 +2,29 @@
 
 ## Eén download op je telefoon
 
-De zelfstandige Android-app 0.5.0 bevat de Wear OS-app. Voor de installatie op het horloge gebruik je tijdelijk de Android-app [Wear Installer 2 van Malcolm Bryant](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2). Gebruik hiervoor je eigen vertrouwde wifi. De telefoon en het horloge horen op hetzelfde netwerk te zitten. Voor oudere Tizen-horloges is de Wear OS-app niet geschikt.
+De zelfstandige Android-app 0.6.0 bevat de Wear OS-app. Voor de installatie op het horloge gebruik je tijdelijk de Android-app [Wear Installer 2 van Malcolm Bryant](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2). Gebruik hiervoor je eigen vertrouwde wifi. De telefoon en het horloge horen op hetzelfde netwerk te zitten. Voor oudere Tizen-horloges is de Wear OS-app niet geschikt.
 
 1. Open op je telefoon [FuelPlan installeren](https://app-phi-flame-83.vercel.app/install) en kies **Download voor Android**. Tik op het bestand in Downloads en kies **Installeren** of **Bijwerken**. Beperk eventuele toestemming voor deze bron tot de installatie. Laat Play Protect aan.
 2. Open FuelPlan en kies **Galaxy Watch installeren → Bewaar in Downloads**. Het horlogebestand wordt lokaal uit de getekende telefoonapp gehaald. Installeer dat bestand niet op je telefoon. Heb je enkel de horlogeapp nodig, download ze dan rechtstreeks via **Alleen de Galaxy Watch installeren**.
 3. Volg de vier schermen in FuelPlan. Ga op je horloge naar **Instellingen → Info horloge → Software-info** en tik vijf keer op **Softwareversie**. Zet bij Ontwikkelaarsopties ADB-foutopsporing en Draadloze foutopsporing aan. Zo kan het hulpprogramma je horloge beheren.
 4. Vul in Wear Installer 2 het IP-adres van de Watch in en kies **Done**. Kies op Wear OS 4 of hoger **Pair with watch → Enable** en op je horloge **Nieuw apparaat koppelen**. Vul in de installatiehulp de code, een spatie en de koppelpoort in. Deel deze gegevens nooit met anderen. FuelPlan vraagt ze niet.
-5. Na **Pairing successful** ga je op je horloge één scherm terug. Gebruik nu de verbindingspoort van dat scherm bij het IP-adres in Wear Installer 2. Kies **Custom APK → Downloads → FuelPlan-Galaxy-Watch-0.5.0.apk → Install**.
+5. Na **Pairing successful** ga je op je horloge één scherm terug. Gebruik nu de verbindingspoort van dat scherm bij het IP-adres in Wear Installer 2. Kies **Custom APK → Downloads → FuelPlan-Galaxy-Watch-0.6.0.apk → Install**.
 6. Schakel beide opties voor foutopsporing meteen weer uit, ook bij een fout. Je kan de koppeling voor foutopsporing vergeten en de installatiehulp verwijderen. Open FuelPlan op je horloge en kies op je telefoon **Controleer verbinding**. Dat controleert of er één horloge met de juiste FuelPlan-functie in de buurt is. Het is geen bewijs dat een seintje je pols bereikt.
 
 [Samsung toont de schermen op het horloge](https://developer.samsung.com/health/sensor/guide/connect-watch.html). De [uitleg van Wear Installer 2](https://freepoc.org/wear-installer-2-help-page/) licht de twee poorten toe. Een webpagina kan de bevestiging op je toestel niet overnemen. Er is geen publieke Play Store-versie van FuelPlan.
 
 ## Trainen zonder browser
 
-* **Home** bewaart je loop- en fietsinstellingen apart. Vul je leeftijd in voor eet- en drinkmeldingen. Controleer je duur, het ritme en de tijdstippen. De stille timer en de simulatie werken ook zonder horloge.
-* **Horloges** biedt de plancode en een rechtstreekse overdracht via bluetooth. Start voor je training maar één timer. Bij een zelfstandige horlogetraining laat je de timer op de telefoon uit.
+* **Home** bewaart je loop- en fietsinstellingen apart. Vul je leeftijd in voor eet- en drinkmeldingen. Controleer je duur, het ritme en de tijdstippen. Je kan ook de stille timer op je telefoon gebruiken.
+* **Horloges → Galaxy Watch → Op horloge** biedt de plancode en de overdracht via Google Play-services. Start voor je training maar één timer. Bij een zelfstandige horlogetraining laat je de timer op de telefoon uit.
 * **Historiek** bewaart resultaten lokaal. Na afloop kies je op het horloge **Deel resultaat** en in de Android-app **Horloges → Galaxy Watch → Resultaat van horloge halen → Haal resultaat op**. Controleer de samenvatting en kies **Bewaar in Historiek**.
 * Wil je een bestaand plan uit de webapp overnemen? Kies daar **Horloges → Zonder telefoon trainen → Galaxy Watch → Plan naar de Android-app**. Bevestig het voorstel op je telefoon. Profiel en eerdere webtrainingen blijven in de browser. Een link kan geen training starten of je horloge aanpassen.
+
+## Een ander horloge op Android
+
+Bij **Garmin** en **COROS** kies je **Op horloge** om je plan vooraf klaar te zetten. De Android-app kiest de instructies voor een vast ritme of voor een volledige training met tijdsblokken. Je kan de blokken en de geplande porties kopiëren. Garmin biedt ook een lokale FIT-export. Volg de handleiding voor [Garmin](../garmin/README.md) of [COROS](../../docs/COROS.md). De knop op Home gebruikt je bewaarde route voor het gekozen merk.
+
+Kies **Via telefoon** voor doorgestuurde meldingen. Bij **Ander horloge** is dat de enige optie. Gebruik **Test op mijn horloge** om de ontvangst te controleren. Deze route vereist dat je je telefoon bij je houdt. Er wordt geen app op het horloge geïnstalleerd.
 
 ## Autostart op de Galaxy Watch
 
@@ -40,7 +46,7 @@ De doeltoestellen zijn [Galaxy Watch4 en latere Galaxy Watches met Wear OS](http
 
 ### Plan overdragen met twee apps
 
-1. Koppel je horloge aan je telefoon en zet bluetooth en automatische tijd aan. Installeer op beide toestellen de bijbehorende testapp uit dezelfde build van versie 0.5.0. De telefoonapp bevat het horlogebestand.
+1. Koppel je horloge aan je telefoon en zet bluetooth en automatische tijd aan. Installeer op beide toestellen de bijbehorende testapp uit dezelfde build van versie 0.6.0. De telefoonapp bevat het horlogebestand.
 2. Open de Android-app. Maak op Home je plan van 15 tot 720 hele minuten. Als volwassene kan je voor een training langer dan 75 minuten 30 g om de 30 of 60 minuten kiezen. Drinkmeldingen kan je apart instellen op 15, 20, 30 of 60 minuten. Kies een dorstcheck of je eigen vooraf geteste portie. De app laat voor dit schema maximaal 600 ml per uur toe. Dit is een softwaregrens.
 3. Kies **Horloges → Galaxy Watch → Plan naar Galaxy Watch**. Laat de telefoontimer uit. Op je horloge kies je **Van telefoon**. Laat dat scherm open. Controleer het voorstel op de telefoon en kies binnen 60 seconden **Stuur naar mijn horloge**.
 4. Ontvangst betekent dat je horloge het voorstel toont. Alleen **Overnemen** op het horloge vervangt je instellingen. Tik binnen 60 seconden of kies **Annuleren**. Een lopende of gepauzeerde sessie blokkeert de overdracht.
@@ -57,7 +63,7 @@ De doeltoestellen zijn [Galaxy Watch4 en latere Galaxy Watches met Wear OS](http
 
 ### Timing en manuele bediening
 
-Je kan ook rechtstreeks op het horloge een timer starten. **Seintjes uit** is standaard en is de stand voor wie jonger is dan 18. Volwassenen met een eigen plan kunnen **Voorgrond** of **Ook achtergrond** kiezen en hun intervallen manueel instellen. Op de pols kan je een dorstcheck om de 30 minuten kiezen. Voor andere drinkritmes neem je de plancode over of stuur je het schema vanuit de Android-app.
+Je kan ook rechtstreeks op het horloge een timer starten. **Stille timer** is standaard en is de stand voor wie jonger is dan 18. Volwassenen met een eigen plan kunnen **Voorgrond** of **Ook achtergrond** kiezen en hun intervallen manueel instellen. Op de pols kan je een dorstcheck om de 30 minuten kiezen. Voor andere drinkritmes neem je de plancode over of stuur je het schema vanuit de Android-app.
 
 * Op de [voorgrond](https://developer.android.com/training/wearables/always-on) probeert de app één korte trilling te geven zodra een moment begint. Een verlopen seintje wordt niet opnieuw afgespeeld.
 * Op de achtergrond gebruikt de app [lokale Android-alarmen](https://developer.android.com/develop/background-work/services/alarms). Met toestemming gebruikt ze een exact alarm. Bij ontbrekende speciale toegang plant ze een minder precies alarm en toont ze een waarschuwing. Bij geweigerde [meldingen](https://developer.android.com/develop/ui/compose/notifications/notification-permission) blijft alleen de voorgrondstand beschikbaar. Controleer het kanaal **Plancontrole**.
@@ -79,8 +85,8 @@ De directe download en de Play Store vereisen aparte builds. De publieke testdow
 ```sh
 gradle :assembleRelease
 mkdir -p phone/build/pairedAssets build/paired
-watch=phone/build/pairedAssets/FuelPlan-Galaxy-Watch-0.5.0.apk
-phone=build/paired/FuelPlan-Android-0.5.0.apk
+watch=phone/build/pairedAssets/FuelPlan-Galaxy-Watch-0.6.0.apk
+phone=build/paired/FuelPlan-Android-0.6.0.apk
 tools="$ANDROID_HOME/build-tools/35.0.0"
 "$tools/apksigner" sign --ks "$KEYSTORE" --out "$watch" build/outputs/apk/release/*-unsigned.apk
 gradle :phone:assembleRelease

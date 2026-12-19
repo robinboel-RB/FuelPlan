@@ -1,6 +1,6 @@
 # FuelPlan op Apple Watch
 
-Kies in **Horloges → Apple Watch** één route. Eenzelfde portie kan anders twee keer gemeld worden. Een seintje registreert nooit een inname. Eten en drinken die samenvallen, leveren één seintje op.
+Gebruik één route per training. In de webapp vind je de beschikbare opties onder **Horloges → Apple Watch**. Eenzelfde portie kan anders twee keer gemeld worden. Een seintje registreert nooit een inname. Eten en drinken die samenvallen, leveren één seintje op.
 
 ## Start alleen op je horloge
 
@@ -11,30 +11,40 @@ Je hebt drie mogelijkheden. De eerste werkt met de bestaande webapp. De twee and
 | Route | Vóór de training | Bij vertrek |
 | --- | --- | --- |
 | Manueel | Neem het intervalschema eenmaal over in Work-out. | Open de bewaarde training op de Watch en start. |
-| iPhone-bèta | Maak je plan in de webapp en kies **Zet klaar op Apple Watch** in de bèta. Wacht tot het zichtbaar is op je horloge. | Kies de ingeplande FuelPlan-training in Work-out op je Watch. |
-| Zelfstandige watchOS-bèta | Kies je plan op de Watch. De instellingen blijven lokaal bewaard. | Tik in FuelPlan op je Watch op **Open in Work-out** en start daar. Je hebt hiervoor geen iPhone-app nodig. |
+| iPhone-bèta | Maak in de app je plan of neem je code over. Kies **Zet klaar op Apple Watch**. Wacht tot het zichtbaar is op je horloge. | Kies de ingeplande FuelPlan-training in Work-out op je Watch. |
+| Zelfstandige watchOS-bèta | Kies je sport op de Watch. Maak een plan of neem je plancode over. | Tik in FuelPlan op je Watch op **Open in Work-out** en start daar. Je hebt hiervoor geen iPhone-app nodig. |
 
-**Eerst testen**. Probeer in de bèta de optie **Test van 2 min**. Open **FuelPlan TEST 2 min** in Work-out. Pauzeer na 30 seconden en wacht langer dan een minuut. Controleer dat er tijdens de pauze geen wissel komt. Hervat. Na nog 30 actieve seconden verwacht je de stap **TEST · seintje**. Kijk of je de tekst ziet en de trilling voelt met je scherm in rust. Stop na twee actieve minuten. De test bevat geen eet- of drinkopdracht. Work-out kan de test als echte activiteit registreren.
+Probeer voor je eerste training in de bèta **Seintje testen → Test van 2 min**. Open **FuelPlan TEST 2 min** in Work-out. Pauzeer na 30 seconden en wacht langer dan een minuut. Controleer dat er tijdens de pauze geen wissel komt. Hervat. Na nog 30 actieve seconden verwacht je de stap **TEST · seintje**. Kijk of je de tekst ziet en de trilling voelt met je scherm in rust. Stop na twee actieve minuten. De test bevat geen eet- of drinkopdracht. Work-out kan de test als echte activiteit registreren.
 
-Controleer bij een echte training de labels, het geluid en de trillingen van Work-out op je eigen horloge. Bij een lange naam kan de weergave verschillen per toestel. Na de laatste stap stop je de activiteit zelf. Als je een interval handmatig overslaat, verschuift het schema mee. De app rekent met actieve trainingstijd. De agendafunctie verderop is enkel geschikt voor vaste kloktijden.
+Controleer bij een echte training de labels, het geluid en de trillingen van Work-out op je eigen horloge. Bij een lange naam kan de weergave verschillen per toestel. Na de laatste stap stop je de activiteit zelf. Als je een interval handmatig overslaat, verschuift het schema mee. De app rekent met actieve trainingstijd. Agenda is enkel geschikt voor vaste kloktijden.
+
+## Een plan maken op iPhone of Apple Watch
+
+De twee apps werken afzonderlijk. Vanaf de bèta 0.6.0 heb je op geen van beide toestellen een browser nodig om een plan te maken.
+
+1. Kies **Lopen** of **Fietsen** op je eigen toestel. Beide sporten zijn voor buiten. Je kan voor elke sport één plan bewaren.
+2. Heb je al een code van de webapp of iPhone? Kies **Plancode**, vul de zeven of acht cijfers in en tik op **Bekijk plan**. Controleer je sport, duur, eerste seintje en de lijst onder **Alle momenten**. Bevestig dat je minstens 18 bent en kies **Overnemen**. De sport staat niet in de code. Een code verandert geen ingeplande training.
+3. Heb je geen code? Kies **Maak je plan**, bevestig dat je minstens 18 bent en kies een duur tussen 15 en 720 minuten. Je kan op de minuut nauwkeurig plannen. Zet je eet- en drinkmomenten aan. Die staan standaard uit. Tot en met 75 minuten staat eten vast uit. De softwaregrens voor drinkporties is 600 ml per uur. Dit is geen drinkdoel. Controleer je seintjes en kies **Bewaar plan**.
+4. De startpagina toont je sport, duur, aantal meldingen en het eerste moment. Start de training op één toestel zoals hieronder. Wil je alleen de lokale plannen en je leeftijdsbevestiging verwijderen? Kies **Plannen wissen** op de Watch of **Lokale plannen wissen** op de iPhone. Je trainingen in Work-out blijven behouden.
+
+Voorbeeld voor een controle zonder eetopdracht. De code `2001028` maakt een plan van 20 minuten met één dorstcheck na 15 minuten. De code bevat geen account- of sensorgegevens en kan nooit uit zichzelf een timer starten. Plannen zonder seintjes of buiten het ondersteunde tijdsbereik geven geen geldige code.
 
 ## Voor testers met Xcode
 
-Genereer op een Mac met Xcode 16 of hoger het project via `cd watches/apple && xcodegen generate`. Installeer zo nodig XcodeGen met `brew install xcodegen`. Open `FuelPlan.xcodeproj`, kies je ontwikkelteam en een beschikbare bundel-ID per app. Voor de iPhone-app heb je ook de HealthKit-capability nodig. Een simulatorbuild is niet ondertekend voor toestelinstallatie. Er is geen publieke App Store-versie.
+Genereer op een Mac met Xcode 16 of hoger het project via `cd watches/apple && xcodegen generate`. Installeer zo nodig XcodeGen met `brew install xcodegen`. Open `FuelPlan.xcodeproj`, kies je ontwikkelteam en een beschikbare bundel-ID per app. Voor de iPhone-app heb je ook de HealthKit-capability nodig. De testbuild uit GitHub Actions is niet ondertekend voor toestelinstallatie. Er is geen publieke App Store-versie.
 
 ### Zelfstandige watchOS-app
 
 1. Kies het doel `FuelPlanWatch` en installeer op een Apple Watch met watchOS 11 of hoger. Voor deze route volstaat de watchOS-app.
-2. Kies **Test van 2 min** of bevestig dat je minstens 18 bent om je eigen eet- en drinkplan te kiezen. De app bewaart die keuze en je instellingen op de Watch. Je iPhone-profiel wordt niet uitgelezen.
-3. Kies buiten lopen of fietsen en 15 tot 720 minuten in stappen van vijf minuten. Eet- en drinkmomenten staan standaard uit. Tot en met 75 minuten staat eten vast uit. De softwaregrens voor drinkporties is 600 ml per uur. Dit is geen drinkdoel.
-4. Controleer **Alle momenten**. Tik op **Open in Work-out**. Work-out toont je plan en laat je de training starten. De overgedragen intervallen volgen Work-out ook als je FuelPlan niet meer voor je hebt. Er worden geen aparte telefoonmeldingen gepland.
-5. Bij een volgende training toont de app je bewaarde ritme. Controleer de duur en kies opnieuw **Open in Work-out**.
+2. Kies je sport en maak een plan of neem de plancode over zoals hierboven.
+3. Tik op **Open in Work-out**. Work-out toont je plan en laat je de training starten. De overgedragen intervallen volgen Work-out ook als je FuelPlan niet meer voor je hebt. Er worden geen aparte telefoonmeldingen gepland.
+4. Bij een volgende training toont de app je bewaarde ritme. Controleer de duur en kies opnieuw **Open in Work-out**.
 
 ### iPhone-app met planning
 
 1. Kies het doel `FuelPlan` voor een gekoppelde iPhone met iOS 18 en een Apple Watch met watchOS 11 of hoger.
-2. Open via de app de [webpagina voor testers](https://app-phi-flame-83.vercel.app/?workoutkit=1#log). Controleer profiel en duur opnieuw als je in Safari andere lokale gegevens hebt dan op je beginscherm. Kies **Apple Watch → Zonder telefoon trainen**, kies lopen of fietsen en tik op **Open met FuelPlan Work-out**. De parameter maakt de testknop zichtbaar en bewijst geen installatie.
-3. De link `fuelplanworkout://v1/run/120/30/20/150` bevat enkel sport, duur, eetinterval, drinkinterval en volume. Controleer het plan en de dag. Tik op **Zet klaar op Apple Watch** en geef toestemming voor planning via WorkoutKit. De iPhone controleert of het plan in de planning staat. Alleen op je Watch zie je of de synchronisatie echt klaar is.
+2. Maak je plan in de iPhone-app of kies **Open een plan uit de webapp** voor de [webversie](https://app-phi-flame-83.vercel.app/?workoutkit=1&start=watch#log). Controleer profiel en duur opnieuw als je in Safari andere lokale gegevens hebt dan op je beginscherm. Kies **Apple Watch → Zonder telefoon trainen**, kies lopen of fietsen en tik op **Open met FuelPlan Work-out**. De parameter maakt de testknop zichtbaar en bewijst geen installatie.
+3. De link `fuelplanworkout://v1/run/120/30/20/150` bevat enkel sport, duur, eetinterval, drinkinterval en volume. Controleer het voorstel en kies **Overnemen**. Controleer je trainingsdag in de app. Tik op **Zet klaar op Apple Watch** en geef toestemming voor planning via WorkoutKit. De iPhone controleert of het plan in de planning staat. Alleen op je Watch zie je of de synchronisatie echt klaar is.
 4. Bij een eerdere openstaande FuelPlan-training voor dezelfde dag en sport voegt de app geen tweede plan via de planner toe. Bekijk de bestaande training. Als plannen niet lukt, kan je via **Bekijk in Work-out** de training zelf toevoegen. Gebruik één route.
 5. Start op je Watch de training **FuelPlan 120 min**. Bij het voorbeeld hierboven zijn de wissels op 20, 30, 40, 60, 80, 90 en 100 minuten. Op minuut 60 horen 30 g en 150 ml bij dorst samen. Er is geen nieuw voedingsmoment op minuut 120. De webapp leest geen hartslag of pauzes van de Watch. Een verzonden plan geldt niet als afgewerkte training.
 

@@ -6,7 +6,6 @@ import { ACTIVE_SESSION_INPUT_KEY, useFuelingSession } from "@/state/useFuelingS
 import { TrainingLog } from "@/components/TrainingLog";
 import { drinkPlan, nutrition, plannedMoments } from "@/engine/nutrition";
 import type { CoachInput } from "@/engine/fuelingEngine";
-import { GuidancePanel } from "@/ui/GuidancePanel";
 import { Navigation, pages, useWatchState, type Page } from "@/ui/Navigation";
 import { RunPlan } from "@/ui/RunPlan";
 import { restoreProfile, savePreferences, SetupPanel, validPlan } from "@/ui/SetupPanel";
@@ -29,7 +28,11 @@ export default function HomePage() {
   useEffect(() => {
     function navigate() {
       const route = window.location.hash.slice(1);
-      setPage(Object.hasOwn(pages, route) ? route as Page : "home");
+      if (Object.hasOwn(pages, route)) setPage(route as Page);
+      else {
+        if (route) history.replaceState(history.state, "", "#home");
+        setPage("home");
+      }
     }
     function restoreStatus() {
       try {
@@ -111,7 +114,7 @@ export default function HomePage() {
         </aside>}
         {active && (page === "home" || !active.input ? <section className="fp-card fp-resume">
           <div className="fp-cover">
-            <p className="fp-kicker">Echte training{active.input ? " · " + active.input.segmentDurationMin + " min" : ""}</p>
+            <p className="fp-kicker">Training{active.input ? " · " + active.input.segmentDurationMin + " min" : ""}</p>
             <h2 className="fp-title">{!active.input ? "Controleer je sessie" : active.paused ? "Training gepauzeerd" : "Training bezig"}</h2>
           </div>
           <a href="/live-session" className="fp-primary">Terug naar livecoach</a>
@@ -131,8 +134,6 @@ export default function HomePage() {
           setSaved(true);
           setWarning("");
         }}/>}
-        {page === "simulation" && (active ? <p className="fp-notice">Rond eerst je echte training af om de simulatie te testen.</p> :
-          <GuidancePanel duration={input.segmentDurationMin} moments={moments}/>)}
       </>}
     </main>
   </div>;

@@ -11,7 +11,7 @@ async function openPlan(page: Page) {
   await page.getByRole("button", { name: "Open livecoach" }).click();
   await page.getByText("Meldingen beheren", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Plan meldingen" })).toBeDisabled();
-  await page.getByRole("button", { name: "Start echte training" }).click();
+  await page.getByRole("button", { name: "Start training" }).click();
   await expect(page.getByRole("button", { name: "Pauzeer" })).toBeVisible();
 }
 

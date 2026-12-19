@@ -7,7 +7,7 @@ public class PhonePlanTest {
     public static void main(String[] args) {
         int cases = 0;
         long min = 60_000L;
-        for (String watch : new String[]{"garmin","coros","galaxy"}) {
+        for (String watch : new String[]{"garmin","coros","galaxy","other"}) {
             AlertPlan test = AlertPlan.parse("fuelplan://alerts/v1?watch=" + watch);
             check(test != null && test.plan == null && test.next(0) == -1);
             for (int d=15; d<=720; d++) for (int age : new int[]{16,17,18,35,90})
@@ -33,7 +33,7 @@ public class PhonePlanTest {
                     cases++;
                 }
         }
-        for (String invalid : new String[]{"watch=other","watch=coros&start=1","duration=75&interval=30&watch=garmin",
+        for (String invalid : new String[]{"watch=unknown","watch=coros&start=1","duration=75&interval=30&watch=garmin",
                 "duration=721&interval=30&watch=galaxy","duration=90&interval=15&watch=coros","watch=garmin&watch=coros"})
             check(AlertPlan.parse("fuelplan://alerts/v1?"+invalid)==null);
         check(AlertPlan.testVisible(30000,30000) && !AlertPlan.testVisible(60000,30000));

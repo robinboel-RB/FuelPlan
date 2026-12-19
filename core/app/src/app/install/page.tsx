@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Installeer de zelfstandige FuelPlan-testapp op je Android-telefoon en Galaxy Watch zonder computer."
 };
 
-const version = "0.5.0";
+const version = "0.6.0";
 const phone = "FuelPlan-Android-" + version + ".apk";
 const watch = "FuelPlan-Galaxy-Watch-" + version + ".apk";
 const helper = "https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2";
@@ -82,13 +82,24 @@ export default function AndroidInstall() {
           <a className="fp-secondary" href="/?start=watch#log">Naar mijn plancode<Icon name="arrow" size={17}/></a>
         </details>
         <details className="fp-details">
+          <summary>Garmin, COROS of een ander horloge</summary>
+          <p>Kies in de Android-app <strong>Horloges</strong> en je merk. Bij Garmin en COROS zet je een alarm of een training klaar. Daarna kan je zonder telefoon starten.</p>
+          <p>Gebruik bij andere modellen <strong>Ander horloge</strong> en controleer met de polstest of de meldingen van je telefoon aankomen.</p>
+          <a className="fp-secondary" href="/?start=watch#log">Bekijk de stappen per merk</a>
+        </details>
+        <details className="fp-details">
+          <summary>Apple Watch met iPhone</summary>
+          <p>Stel je training in met de app Work-out op je Apple Watch. Kies in FuelPlan <strong>Apple Watch</strong> voor de juiste tijdsblokken. De aparte FuelPlan-app voor Apple is nog niet in de App Store beschikbaar.</p>
+          <a className="fp-secondary" href="/?start=watch#log">Horloges openen</a>
+        </details>
+        <details className="fp-details">
           <summary>Android blokkeert de installatie</summary>
           <p>Controleer eerst of je het bestand hier hebt gedownload. Vraagt Android toestemming voor deze bron? Geef die alleen voor deze installatie en zet ze daarna weer uit. Laat Play Protect aan.</p>
           <p>Kan je niet bijwerken? Verwijder je vorige app niet zomaar. Daarmee kan je lokale trainingen verliezen. Je kan de webapp blijven gebruiken.</p>
         </details>
         <details className="fp-details">
           <summary>Mijn bestaande plan overnemen</summary>
-          <p>Ga na installatie in de webapp naar <a href="/?start=watch#log">Horloges</a>. Kies <strong>Galaxy Watch → Plan naar de Android-app</strong> en bevestig in de app. Je historiek en profiel uit de webapp blijven in deze browser.</p>
+          <p>Ga na installatie in de webapp naar <a href="/?start=watch#log">Horloges</a>. Kies bij Galaxy Watch <strong>Plan naar de Android-app</strong> of bij Garmin en COROS <strong>Verder in de Android-app</strong>. Controleer je plan en bevestig in de app. Je historiek en profiel uit de webapp blijven in deze browser.</p>
           <p>Rond een lopende webtraining af voor je een andere timer start. Gebruik één bron voor je meldingen.</p>
         </details>
       </section>

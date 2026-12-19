@@ -63,7 +63,7 @@ export function restoreProfile() {
         cumulativeTimeMin: input.cumulativeTimeMin, plannedCarbsPerHour: null }));
       saved = true;
     }
-  } catch { warnings.push("Profiel niet geladen. Controleer de voorbeeldwaarden."); }
+  } catch { warnings.push("Profiel niet geladen. Controleer de standaardwaarden."); }
   try {
     const raw = localStorage.getItem(PREFERENCES);
     if (raw) {
@@ -215,9 +215,9 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
     <div>
       <div className="account-topline">
         <h2 className="fp-title">Profiel</h2>
-        <span className="account-chip">{dirty ? "Niet bewaard" : saved ? "Op dit toestel" : "Voorbeeld"}</span>
+        <span className="account-chip">{dirty ? "Niet bewaard" : saved ? "Op dit toestel" : "Standaard"}</span>
       </div>
-      <p className="fp-copy">{!saved && !dirty && "Vervang de voorbeeldwaarden. "}Je leeftijd bepaalt mee of je eetmeldingen krijgt.</p>
+      <p className="fp-copy">{!saved && !dirty && "Vul je eigen gegevens in. "}Je leeftijd bepaalt mee of je eetmeldingen krijgt.</p>
     </div>
     <div className="fp-fields account-grid">
       {field(basic[0])}
@@ -242,7 +242,7 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
         {issue("pace") && <p className="account-error" id="error-pace">{issue("pace")}</p>}
       </div>
     </div>
-    {!errors.age && next.age < 18 && <p className="fp-notice">Voor lopers jonger dan 18 jaar staan eet- en drinkmeldingen uit.</p>}
+    {!errors.age && next.age < 18 && <p className="fp-notice">Voor sporters jonger dan 18 jaar staan eet- en drinkmeldingen uit.</p>}
     <details ref={advancedPanel} className="fp-details account-advanced">
       <summary>Geavanceerde instellingen</summary>
       <fieldset>

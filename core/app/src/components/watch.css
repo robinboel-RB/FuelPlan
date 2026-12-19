@@ -194,3 +194,45 @@
   .wrist[data-step="1"] .wrist-list { gap: 8px; padding: 10px; }
   .wrist[data-step="1"] .wrist-list li { gap: 8px; line-height: 1.4; }
 }
+
+/* The selected watch and the next setup action remain distinct on small screens. */
+.wrist { --wrist-panel:#13221f; --wrist-line:#314640; --wrist-soft:#29442f; }
+.wrist-mode { border-radius:2rem; background:#0b1916; }
+.wrist-mode button { border-radius:1.75rem; }
+.wrist-picker button { border-radius:1.35rem; background:linear-gradient(155deg,#233832,#152521); border-color:transparent; }
+.wrist .wrist-picker button[aria-pressed=true] {
+  background:linear-gradient(150deg,#365238,#203727);
+  box-shadow:inset 0 0 0 1px #cdff7512;
+}
+.wrist .watch-code, .wrist-status, .wrist-list, .wrist-summary { border-radius:1.3rem; }
+.wrist .watch-code, .wrist-summary { background:linear-gradient(125deg,#294838,#162924); border:0; }
+.wrist-summary { padding:.95rem; }
+.wrist-summary h3 { margin-bottom:.35rem; }
+.wrist-guide {
+  position:relative;
+  min-width:0;
+  padding:clamp(.85rem,3.8vw,1.3rem);
+  border-radius:1.6rem;
+  background:radial-gradient(ellipse at 108% -12%,#355843 0%,transparent 64%),#10211d;
+  border:1px solid #33473e;
+  scroll-margin-top:1rem;
+  overflow-wrap:anywhere;
+}
+.guide-head, .guide-actions { display:flex; align-items:center; justify-content:space-between; gap:.55rem; }
+.guide-position { font-size:.8rem; color:var(--ink,#f7fff5); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.guide-dashes { display:flex; gap:.32rem; margin:.42rem 0 1rem; }
+.guide-dashes span { flex:1; background:#425c4e; height:.25rem; border-radius:1rem; }
+.guide-dashes .on { background:var(--accent); }
+.wrist-guide h4 { font-size:1.14rem; letter-spacing:-.03em; color:white; line-height:1.22; font-weight:740; margin:0 0 .45rem; }
+.wrist-guide h4:focus { outline:0; }
+.guide-copy { color:#c6d6d1; font-size:.94rem; line-height:1.5; }
+.guide-copy strong, .wrist-blocks strong { color:#fff; font-weight:650; }
+.guide-actions { margin-top:.85rem; flex-wrap:wrap; }
+.guide-actions button { min-width:0; max-width:100%; min-height:44px; font-size:.88rem; line-height:1.25; }
+.guide-actions :is(.fp-secondary,.fp-primary) { width:auto; flex:1 1 7rem; padding:.7rem; }
+.guide-actions .fp-text-link { flex:0 1 auto; padding:.4rem; }
+.guide-intervals { margin-top:.7rem; }
+.wrist-blocks { max-height:12.5rem; overflow-y:auto; padding:.25rem; border-radius:1.2rem; background:#091714; scrollbar-width:thin; }
+.wrist-blocks li { padding:.55rem .7rem; line-height:1.4; font-size:.86rem; font-variant-numeric:tabular-nums; border-radius:1rem; }
+.wrist-blocks [aria-current] { background:#29442f; }
+.wrist-blocks [aria-current] strong { color:var(--accent); }

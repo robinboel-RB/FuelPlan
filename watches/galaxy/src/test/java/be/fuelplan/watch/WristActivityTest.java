@@ -1,6 +1,7 @@
 package be.fuelplan.watch;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
@@ -14,6 +15,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.LooperMode;
 
 import static org.junit.Assert.*;
@@ -28,6 +30,7 @@ public class WristActivityTest {
         context = RuntimeEnvironment.getApplication();
         Settings.Global.putInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, 7);
         context.getSharedPreferences("timer", Context.MODE_PRIVATE).edit().clear().commit();
+        context.getSharedPreferences("auto", Context.MODE_PRIVATE).edit().clear().commit();
     }
 
     private static Button find(View v, String name) {
@@ -54,6 +57,53 @@ public class WristActivityTest {
         Plan p = new Plan();
         Reminder.restore(context, p);
         return p;
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers="w192dp-h192dp-round-xhdpi")
+    @Test public void setupActionsAreVisibleOnTheFirstRoundScreen() {
+        try (ActivityController<MainActivity> app = Robolectric.buildActivity(MainActivity.class).setup()) {
+            ViewGroup root = app.get().findViewById(android.R.id.content);
+            int side = WristUi.dp(context, 192);
+            int spec = View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY);
+            root.measure(spec, spec);
+            root.layout(0, 0, side, side);
+            for (String action : new String[]{"Van telefoon", "Plancode"}) {
+                Button button = find(root, action);
+                assertNotNull(button);
+                Rect bounds = new Rect();
+                button.getDrawingRect(bounds);
+                root.offsetDescendantRectToMyCoords(button, bounds);
+                assertTrue(action, bounds.height() >= WristUi.dp(context, 48));
+                assertTrue(action + " " + bounds, bounds.top > 0 && bounds.bottom < side);
+            }
+            assertNull(find(root, "Drinkritme"));
+        }
+    }
+
+    @Test public void manualPlanNeedsAnExplicitReminderChoiceAndStart() {
+        try (ActivityController<MainActivity> app = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View root = app.get().findViewById(android.R.id.content);
+            tap(root, "Zelf instellen");
+            tap(root, "Drinkritme");
+            tap(root, "Om de 20 min");
+            assertEquals(20, snapshot().drink);
+            assertEquals(Plan.OFF, snapshot().mode);
+            tap(root, "Klaar");
+            tap(root, "Voorgrond");
+            assertEquals(Plan.VISIBLE, snapshot().mode);
+            assertTrue(snapshot().idle());
+            tap(root, "Autostart");
+            tap(root, "Lopen");
+            assertNotNull(find(root, "18+ · Inschakelen"));
+            app.get().onBackPressed();
+            assertNotNull(find(root, "Fietsen"));
+            tap(root, "Terug");
+            assertNull(AutoStart.sport(context));
+            tap(root, "Start");
+            assertTrue(snapshot().running());
+            assertNull(find(root, "Plancode"));
+        }
     }
 
     @Test public void combinedReminderSurvivesReopeningWithoutDoubleLogging() {

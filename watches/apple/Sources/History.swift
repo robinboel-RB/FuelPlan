@@ -22,14 +22,15 @@ struct History: View {
 
     var body: some View {
         List {
-            Section("Optioneel") {
-                Text("Geef alleen leestoegang tot work-outs. Je ziet maximaal tien recente trainingen. Je kan de toestemming later intrekken in Gezondheid.")
-                Text("Kies één training om sport, start, duur en eventuele afstand te bewaren. Geen gps of hartslag. Kies ‘Op mijn iPhone’ om het bestand lokaal te houden.")
+            Section("Recente trainingen") {
+                Text("Bekijk maximaal tien trainingen. Je kiest zelf of je leestoegang geeft tot work-outs in Gezondheid.").foregroundStyle(Fuel.secondary)
+                Text("Exporteer één samenvatting naar ‘Op mijn iPhone’. Je route en hartslag blijven privé.").font(.footnote)
                 Button(loading ? "Ophalen…" : "Lees trainingen uit Gezondheid") {
                     Task { await load() }
-                }.disabled(loading)
-                if !status.isEmpty { Text(status) }
+                }.buttonStyle(FuelButton(primary: true)).disabled(loading)
+                if !status.isEmpty { Text(status).foregroundStyle(Fuel.aqua) }
             }
+            .listRowBackground(Fuel.panel)
             ForEach(choices) { summary in
                 Button {
                     selected = TCXFile(summary)
@@ -37,12 +38,14 @@ struct History: View {
                 } label: {
                     VStack(alignment: .leading) {
                         Text(summary.start.formatted(date: .abbreviated, time: .shortened))
-                        Text(label(summary)).font(.subheadline)
+                        Text(label(summary)).font(.subheadline).foregroundStyle(Fuel.aqua)
                     }
                 }
             }
         }
-        .navigationTitle("Naar Historiek")
+        .scrollContentBackground(.hidden)
+        .background(Fuel.wash.ignoresSafeArea())
+        .navigationTitle("Historiek")
         .fileExporter(isPresented: $saving, document: selected, contentType: TCXFile.tcx,
                       defaultFilename: "FuelPlan") { result in
             selected = nil

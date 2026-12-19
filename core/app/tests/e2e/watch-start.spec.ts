@@ -30,7 +30,7 @@ async function observePhone(page: Page) {
       name => localStorage.getItem("fuelplan." + name + ".v1")
     ))).toEqual([null, null, null, null]);
     await expect(page.getByRole("progressbar", { name: "Voortgang simulatie" })).toHaveCount(0);
-    await expect(button(page, "Start echte training")).toHaveCount(0);
+    await expect(button(page, "Start training")).toHaveCount(0);
   };
 }
 

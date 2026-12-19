@@ -36,3 +36,6 @@
   .download-head h1 { font-size:1.5rem; }
   .download-shell .fp-primary, .download-shell .fp-secondary { font-size:.96rem; padding-inline:.65rem; }
 }
+.download-shell .fp-card { border-radius:1.85rem; }
+.download-shell .download-intro { background:radial-gradient(ellipse at 98% -8%, #355943, transparent 62%),#152721; }
+.download-steps strong { overflow-wrap:anywhere; }

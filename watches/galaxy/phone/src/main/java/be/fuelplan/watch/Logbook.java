@@ -1,7 +1,6 @@
 package be.fuelplan.watch;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -214,6 +213,7 @@ final class Logbook {
             case "coros": return "COROS";
             case "garmin": return "Garmin";
             case "galaxy": return "Galaxy Watch";
+            case "other": return "Ander horloge";
             default: return "Telefoon";
         }
     }
@@ -240,7 +240,7 @@ final class Logbook {
     }
 
     private static void editFeedback(Activity a, String key, JSONObject data, Button label) {
-        new AlertDialog.Builder(a).setTitle("Hoe voelde het?").setItems(FEEDBACK, (dialog, index) -> {
+        Kit.dialog(a).setTitle("Hoe voelde het?").setItems(FEEDBACK, (dialog, index) -> {
             SharedPreferences prefs = store(a);
             if (!prefs.contains(key)) return;
             try {
@@ -254,7 +254,7 @@ final class Logbook {
     }
 
     private static void remove(Activity a, LinearLayout list, String key) {
-        new AlertDialog.Builder(a).setTitle("Training wissen?")
+        Kit.dialog(a).setTitle("Training wissen?")
             .setMessage("Je wist deze training, je inname en je feedback op deze telefoon.")
             .setNegativeButton("Annuleren", null)
             .setPositiveButton("Wissen", (dialog, which) -> {
@@ -274,7 +274,7 @@ final class Logbook {
     }
 
     static void render(Activity a, LinearLayout parent) {
-        Kit.text(parent, "Je laatste 50 trainingen op deze telefoon. Simulaties en tests tellen niet mee.", 14, Kit.MUTED);
+        Kit.text(parent, "Je laatste 50 trainingen op deze telefoon. Polstests tellen niet mee.", 14, Kit.MUTED);
         LinearLayout list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
         parent.addView(list, -1, -2);
@@ -285,8 +285,23 @@ final class Logbook {
         SharedPreferences prefs = store(a);
         List<Long> sessions = ids(prefs);
         if (sessions.isEmpty()) {
-            Kit.text(Kit.card(list), "Nog geen trainingen bewaard.", 17, Kit.INK);
+            LinearLayout empty = Kit.hero(list);
+            Kit.text(empty, "Nog geen trainingen bewaard.", 20, Kit.INK);
+            Kit.text(empty, "Na je eerste training zie je hier je actieve tijd en bevestigde innames.", 15, Kit.MUTED);
             return;
+        }
+        long totalMs = 0;
+        int valid = 0;
+        for (long start : sessions) {
+            try {
+                long millis = new JSONObject(prefs.getString(RUN + start, "{}")).getLong("elapsed");
+                if (millis >= 0 && millis <= 720 * AlertPlan.MIN) { totalMs += millis; valid++; }
+            } catch (JSONException ignored) { /* Keep damaged entries available below. */ }
+        }
+        if (valid > 0) {
+            LinearLayout total = Kit.hero(list);
+            Kit.kicker(total, valid == 1 ? "1 training" : valid + " trainingen", Kit.MUTED);
+            Kit.text(total, time(totalMs) + " actief", 25, Kit.ACCENT);
         }
         for (long start : sessions) {
             String key = RUN + start;

@@ -107,8 +107,6 @@ export interface CoachPlan {
   nextActionMinute: number;
   nextActionLabel: string;
   progressPct: number;
-  simulatedClockLabel: string;
-  simulatedDistanceKm: number;
   status: CoachStatus;
   urgency: WatchUrgency;
   watchTitle: string;
@@ -152,13 +150,9 @@ export const DEFAULT_COACH_INPUT: CoachInput = {
   terrainFactor: 1.05
 };
 
-export const SIMULATION_STEP_MIN = 1;
-
 const KJ_PER_KCAL = 4.184;
 const MIN_RER = 0.7;
 const PRE_ALERT_WINDOW_MIN = 3;
-const SESSION_START_HOUR = 8;
-const SESSION_START_MINUTE = 0;
 
 export function sanitizeCoachInput(input: CoachInput): CoachInput {
   return {
@@ -394,14 +388,12 @@ export function calculateSessionSummary(
   };
 }
 
+// Intake timestamps follow active training time, including multiday plans.
 export function formatClockLabel(elapsedMinute: number): string {
-  const totalMinutes =
-    SESSION_START_HOUR * 60 + SESSION_START_MINUTE + Math.floor(elapsedMinute);
-  const hours = Math.floor(totalMinutes / 60) % 24;
+  const totalMinutes = Math.floor(elapsedMinute);
+  const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  return `${hours.toString().padStart(2, "0")}:${minutes
-    .toString()
-    .padStart(2, "0")}`;
+  return String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0");
 }
 
 export function createFuelPlanWatchOutput(
@@ -500,8 +492,6 @@ function createPendingCoachPlan(
       0,
       100
     ),
-    simulatedClockLabel: formatClockLabel(boundedElapsedMinute),
-    simulatedDistanceKm: calculateDistanceKm(input, boundedElapsedMinute),
     status: isCompleted ? "complete" : isRunning ? "steady" : "ready",
     urgency: isCompleted ? "complete" : isRunning ? "steady" : "ready",
     watchTitle: isRunning ? "Calculating" : "Ready",
@@ -573,10 +563,6 @@ function calculateHrIntensityFraction(input: CoachInput, hrBpm: number): number 
     0,
     1
   );
-}
-
-function calculateDistanceKm(input: CoachInput, durationMin: number): number {
-  return roundTo((input.speedMPerMin * durationMin) / 1000, 1);
 }
 
 function calculateEngineGapPct(keytelKjMin: number, minettiKjMin: number): number {

@@ -64,3 +64,35 @@ precondition(Plan.matchesDay(date, DateComponents(year: 2027, month: 1, day: 1, 
 precondition(!Plan.matchesDay(date, DateComponents(year: 2027, month: 1, day: 2)))
 precondition(!Plan.matchesDay(DateComponents(), DateComponents()))
 print("Apple wrist presets, test activity and day selection passed")
+
+// Decimal transfer is a passive preview. Entering a plan never infers a sport.
+precondition(!watch.isCheck && watch.link == prefix + "run/120/30/20/150")
+precondition(check.link == nil && check.code == nil && ultra.code == nil)
+precondition(Plan(code: "2001028", cycling: false)?.steps.last?.start == 15)
+precondition(Plan(code: "12020017", cycling: true)?.sport == "Fietsen")
+precondition(Plan(code: "12020017", cycling: false)?.sport == "Lopen")
+precondition(Plan(code: "12020017", cycling: false)?.countLabel == "1 seintje")
+for badCode in ["2001029", "02001028", " 2001028", "0000000", "+2001028", "1.2", "123456789", "-2001028"] {
+    precondition(Plan(code: badCode, cycling: false) == nil)
+}
+for payload in [14010, 721010, 120300, 120050, 120014, 120013, 75110, 120000, 120101] {
+    precondition(Plan(code: String(payload * 100 + payload % 97), cycling: true) == nil)
+}
+var roundTrips = 0
+for duration in 15...720 {
+    for food in [0, 30, 60] {
+        for drink in [0, 15, 20, 30, 60] {
+            for volume in [0, 100, 150, 200] {
+                guard let p = decode(prefix + "run/\(duration)/\(food)/\(drink)/\(volume)") else { continue }
+                let encoded = p.code!
+                let restored = Plan(code: encoded, cycling: false)!
+                precondition(restored.link == p.link)
+                precondition(restored.steps.map(\.start) == p.steps.map(\.start))
+                precondition(restored.steps.map(\.label) == p.steps.map(\.label))
+                roundTrips += 1
+            }
+        }
+    }
+}
+precondition(roundTrips == 30955)
+print("Apple Watch decimal round trips including exact 92-minute plans:", roundTrips)

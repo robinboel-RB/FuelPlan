@@ -28,15 +28,14 @@ import static be.fuelplan.watch.Kit.*;
 
 /** Native Android entry point. The alarm receiver owns real sessions, never the UI clock. */
 public final class HomeActivity extends Activity {
-    private static final String[] TABS = {"Home","Historiek","Horloges","Profiel","Simulatie"};
-    private static final int HOME = 0, LOG = 1, WATCH = 2, PROFILE = 3, DEMO = 4;
+    private static final String[] TABS = {"Home","Historiek","Horloges","Profiel"};
+    private static final int HOME = 0, LOG = 1, WATCH = 2, PROFILE = 3;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private LinearLayout body, tabs;
     private ScrollView scroll;
     private int page;
     private boolean first;
-    private Demo demo;
     private String pending;
     private PlanOffer offer;
     private String notice;
@@ -50,12 +49,13 @@ public final class HomeActivity extends Activity {
         first = !prefs.getBoolean("introduced",false);
         page = first && PhoneAlarm.current(this) == null ? WATCH : HOME;
         if (state != null) {
-            page = state.getInt("page", page);
+            int restored = state.getInt("page", page);
+            page = restored >= HOME && restored <= PROFILE ? restored : HOME;
             offer = PlanOffer.parse(state.getString("offer"));
         } else readIntent(getIntent());
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(BG);
+        shell.setBackground(gradient(this,0xff142921,BG,0));
         scroll = new ScrollView(this);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -66,7 +66,7 @@ public final class HomeActivity extends Activity {
         scroll.setFillViewport(true);
         shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         tabs = new LinearLayout(this);
-        tabs.setBackgroundColor(PANEL);
+        tabs.setBackground(gradient(this,0xff1a3028,0xff142420,35));
         tabs.setBaselineAligned(false);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setPadding(dp(this,3),dp(this,6),dp(this,3),dp(this,6));
@@ -74,7 +74,9 @@ public final class HomeActivity extends Activity {
         navContainer.setFillViewport(true);
         navContainer.setHorizontalScrollBarEnabled(false);
         navContainer.addView(tabs,-2,-2);
-        shell.addView(navContainer,-1,-2);
+        LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-1,-2);
+        dock.setMargins(dp(this,10),dp(this,5),dp(this,10),dp(this,9));
+        shell.addView(navContainer,dock);
         setContentView(shell);
         insets(shell);
     }
@@ -123,7 +125,6 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onPause() {
         ui.removeCallbacksAndMessages(null);
-        if (demo != null) demo.pause();
         super.onPause();
     }
 
@@ -194,17 +195,33 @@ public final class HomeActivity extends Activity {
 
     private void draw() {
         ui.removeCallbacksAndMessages(null);
-        if (demo != null) { demo.pause(); demo = null; }
         body.removeAllViews();
         tabs.removeAllViews();
         scroll.scrollTo(0,0);
         nav();
-        TextView brand = text(body,"  FuelPlan",22,INK);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0,0,0,dp(this,12));
+        body.addView(head,-1,-2);
+        TextView brand = text(head,"  FuelPlan",22,INK);
+        brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         brand.setGravity(Gravity.CENTER_VERTICAL);
         Drawable logo = getDrawable(R.drawable.ic_fuel);
         logo.setBounds(0,0,dp(this,35),dp(this,35));
         brand.setCompoundDrawablesRelative(logo,null,null,null);
-        brand.setPadding(0,0,0,dp(this,14));
+        brand.setPadding(0,0,0,0);
+        if (page == HOME && !wideText()) {
+            String label = AlertPlan.validWatch(watch()) ? watchName(watch()) : "Horloge kiezen";
+            Button device = button(head,label,false,v -> go(WATCH));
+            device.setContentDescription(label + ", open horloges");
+            device.setTextSize(13);
+            device.setTextColor(ACCENT);
+            device.setCompoundDrawablePadding(dp(this,5));
+            device.setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_watch),null,null,null);
+            device.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+            device.setMinHeight(dp(this,48));
+            device.setMinimumHeight(dp(this,48));
+        }
         PhoneAlarm.Session run = PhoneAlarm.current(this);
         PhonePlan plan = savedPlan(this);
         String test = PhoneAlarm.store(this).getString("testWatch",null);
@@ -235,15 +252,12 @@ public final class HomeActivity extends Activity {
                 String chosen = run != null && AlertPlan.validWatch(run.offer.watch) ? run.offer.watch : watch();
                 Watches.render(this,body,chosen,plan,run != null,
                     choice -> { prefs.edit().putString("watch",choice).apply(); draw(); },
-                    () -> test(chosen));
-                button(body,first ? "Verder zonder horloge" : "Terug naar Home",false,v -> go(HOME));
+                    () -> test(chosen), () -> go(HOME));
+                if (!AlertPlan.validWatch(chosen))
+                    button(body,first ? "Verder zonder horloge" : "Terug naar Home",false,v -> go(HOME));
                 break;
             case PROFILE:
                 profile();
-                break;
-            case DEMO:
-                if (run == null && test == null) demo = new Demo(body,plan);
-                else text(card(body),run==null ? "Rond eerst je polstest af." : "Rond eerst je echte training af.",18,WARN);
                 break;
             default:
                 if (run == null) builder(plan); else live(run);
@@ -252,7 +266,7 @@ public final class HomeActivity extends Activity {
 
     private void nav() {
         boolean narrow = getResources().getConfiguration().screenWidthDp < 360;
-        int cell = Math.max(dp(this,54), (getResources().getDisplayMetrics().widthPixels-dp(this,6))/TABS.length);
+        int cell = Math.max(dp(this,54), (getResources().getDisplayMetrics().widthPixels-dp(this,26))/TABS.length);
         for (int i=0;i<TABS.length;i++) {
             final int tab = i;
             boolean selected = i == page;
@@ -260,7 +274,7 @@ public final class HomeActivity extends Activity {
             b.setTextSize(narrow ? 11 : 12);
             b.setSelected(selected);
             b.setTextColor(selected ? ACCENT : MUTED);
-            b.setBackground(bg(this,selected ? SELECTED : 0,0,14));
+            b.setBackground(bg(this,selected ? SELECTED : 0,0,30));
             int pad = dp(this,8);
             b.setPadding(0,pad,0,pad);
             int needed = Math.round(b.getPaint().measureText(TABS[i])) + dp(this,4);
@@ -273,7 +287,7 @@ public final class HomeActivity extends Activity {
             });
             b.setCompoundDrawablePadding(dp(this,4));
             Drawable icon = getDrawable(new int[]{R.drawable.ic_home,R.drawable.ic_log,R.drawable.ic_watch,
-                R.drawable.ic_person,R.drawable.ic_demo}[i]).mutate();
+                R.drawable.ic_person}[i]).mutate();
             icon.setTint(selected ? ACCENT : MUTED);
             b.setCompoundDrawablesRelativeWithIntrinsicBounds(null,icon,null,null);
         }
@@ -289,11 +303,12 @@ public final class HomeActivity extends Activity {
     private void ongoing() { startActivity(new Intent(this,AlertsActivity.class)); }
 
     private void live(PhoneAlarm.Session run) {
-        LinearLayout card = card(body);
-        kicker(card,"ECHTE TRAINING",ACCENT);
+        LinearLayout card = hero(body);
+        kicker(card,"TRAINING",ACCENT);
         text(card,run.offer.sport() + "  ·  " + run.status(),22,INK);
         TextView clock = text(card,"",36,INK);
-        clock.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+        clock.setTypeface(Typeface.DEFAULT_BOLD);
+        clock.setFontFeatureSettings("tnum");
         TextView next = text(card,"",15,MUTED);
         button(card,"Open training",true,v -> ongoing());
         ui.post(new Runnable() {
@@ -330,100 +345,173 @@ public final class HomeActivity extends Activity {
         update();
     }
 
-    private void installWatch() {
-        if (PhoneAlarm.current(this) != null) { draw(); return; }
-        prefs.edit().putString("watch","galaxy").apply();
-        WatchInstallActivity.open(this);
+    private boolean wideText() {
+        return getResources().getConfiguration().fontScale > 1.15f
+                || getResources().getConfiguration().screenWidthDp < 350;
+    }
+
+    private static String watchName(String id) {
+        if ("garmin".equals(id)) return "Garmin";
+        if ("coros".equals(id)) return "COROS";
+        if ("galaxy".equals(id)) return "Galaxy Watch";
+        return "Ander horloge";
+    }
+
+    private void planner(LinearLayout c, PhonePlan plan) {
+        LinearLayout sport = new LinearLayout(this);
+        sport.setPadding(dp(this,4),dp(this,4),dp(this,4),dp(this,4));
+        sport.setBackground(bg(this,0x66071610,0,32));
+        c.addView(sport,-1,-2);
+        Button run = choice(sport,"Lopen",!plan.cycling,v -> switchSport(false));
+        Button bike = choice(sport,"Fietsen",plan.cycling,v -> switchSport(true));
+        if (!wideText()) {
+            decorate(run,R.drawable.ic_run);
+            decorate(bike,R.drawable.ic_cycle);
+        }
+
+        LinearLayout overview = new LinearLayout(this);
+        overview.setGravity(Gravity.CENTER_VERTICAL);
+        overview.setPadding(0,dp(this,12),0,dp(this,12));
+        c.addView(overview,-1,-2);
+        boolean stack = getResources().getConfiguration().fontScale > 1.25f
+            || getResources().getConfiguration().screenWidthDp < 315;
+        if (stack) {
+            overview.setOrientation(LinearLayout.VERTICAL);
+            overview.setGravity(Gravity.CENTER_HORIZONTAL);
+        }
+        int size = dp(this,wideText() && !stack ? 118 : 142);
+        overview.addView(new PlanStrip(this,plan,v -> number("Trainingsduur in minuten",plan.duration,
+            15,720,this::chooseDuration)),size,size);
+
+        LinearLayout summary = new LinearLayout(this);
+        summary.setOrientation(LinearLayout.VERTICAL);
+        summary.setPadding(stack ? 0 : dp(this,13),0,0,0);
+        overview.addView(summary,stack ? new LinearLayout.LayoutParams(-1,-2)
+            : new LinearLayout.LayoutParams(0,-2,1));
+        if (plan.total()==0) {
+            kicker(summary,"DUUR",MUTED);
+            text(summary,"Stille timer",20,INK);
+            text(summary,"Tik op de tijd om die te wijzigen.",14,MUTED);
+        } else {
+            kicker(summary,"IN JE PLAN",MUTED);
+            if (plan.count()>0) text(summary,plan.count()+" × 30 g",20,ACCENT)
+                .setContentDescription("Eten, "+plan.count()+" keer 30 gram");
+            if (plan.drinks()>0) text(summary,plan.drinks()+" × "
+                +(plan.ml==0 ? "dorstcheck" : plan.ml+" ml"),plan.ml==0 ? 16 : 20,DRINK)
+                .setContentDescription("Drinken, "+plan.drinks()+" keer "
+                    +(plan.ml==0 ? "dorstcheck" : plan.ml+" milliliter bij dorst"));
+            int next = Math.min(plan.interval>0 ? plan.interval : plan.duration,
+                plan.drink>0 ? plan.drink : plan.duration);
+            text(summary,"Eerste seintje na "+next+" min",15,MUTED);
+        }
+        LinearLayout presets = new LinearLayout(this);
+        c.addView(presets,-1,-2);
+        for (int m : new int[]{60,90,120,180}) {
+            Button b = choice(presets,String.valueOf(m),m == plan.duration,v -> chooseDuration(m));
+            b.setContentDescription(m + " minuten");
+        }
+    }
+
+    private void decorate(Button target, int icon) {
+        Drawable mark = getDrawable(icon).mutate();
+        mark.setTint(target.getCurrentTextColor());
+        target.setCompoundDrawablesRelativeWithIntrinsicBounds(mark,null,null,null);
+        target.setCompoundDrawablePadding(dp(this,3));
+        target.setPadding(dp(this,14),dp(this,6),dp(this,14),dp(this,6));
+    }
+
+    private Button setting(LinearLayout parent, String label, int icon, int color, View.OnClickListener action) {
+        Button b = button(parent,label,false,action);
+        Drawable mark = getDrawable(icon).mutate();
+        mark.setTint(color);
+        Drawable right = getDrawable(R.drawable.ic_next).mutate();
+        right.setTint(MUTED);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(mark,null,right,null);
+        b.setCompoundDrawablePadding(dp(this,10));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x33c6e8ca),null,bg(this,INK,0,24)));
+        b.setPadding(dp(this,3),dp(this,8),dp(this,3),dp(this,8));
+        ((LinearLayout.LayoutParams)b.getLayoutParams()).topMargin = 0;
+        return b;
     }
 
     private void builder(PhonePlan plan) {
         String device = watch();
         boolean selected = AlertPlan.validWatch(device);
         boolean galaxy = "galaxy".equals(device);
-        LinearLayout c = card(body);
-        kicker(c,"JE TRAININGSPLAN",ACCENT);
-        LinearLayout sport = new LinearLayout(this);
-        c.addView(sport,-1,-2);
-        choice(sport,"Lopen",!plan.cycling,v -> switchSport(false));
-        choice(sport,"Fietsen",plan.cycling,v -> switchSport(true));
+        boolean viaPhone = Watches.viaPhone(this,device);
+        boolean pendingTest = PhoneAlarm.store(this).contains("testWatch");
 
-        Button duration = button(c,plan.duration + " min",false,v ->
-            number("Trainingsduur in minuten",plan.duration,15,720,this::chooseDuration));
-        duration.setTextSize(28);
-        duration.setTypeface(Typeface.DEFAULT_BOLD);
-        duration.setContentDescription("Trainingsduur wijzigen, " + plan.duration + " minuten");
-        Drawable edit = getDrawable(R.drawable.ic_edit).mutate();
-        edit.setTint(MUTED);
-        duration.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,edit,null);
-        LinearLayout presets = new LinearLayout(this);
-        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1,-2);
-        space.topMargin = dp(this,6);
-        space.bottomMargin = dp(this,8);
-        c.addView(presets,space);
-        for (int m : new int[]{60,90,120,180}) {
-            Button b = choice(presets,String.valueOf(m),m == plan.duration,v -> chooseDuration(m));
-            b.setContentDescription(m + " minuten");
-        }
+        LinearLayout top = hero(body);
+        planner(top,plan);
         if (age()==0) {
-            text(c,"Wil je eet- en drinkmeldingen? Vul eenmalig je leeftijd in. Je kan ook een stille timer gebruiken.",15,MUTED);
-            button(c,"Leeftijd invullen",true,v -> editAge());
+            TextView tip = text(top,"Geef je leeftijd op voor eet- en drinkmeldingen.",15,INK);
+            tip.setPadding(0,dp(this,13),0,0);
+            button(top,"Leeftijd invullen",true,v -> editAge());
         } else if (age()<18) {
-            text(c,"Tot je 18 bent kan je de stille timer gebruiken.",15,MUTED);
+            text(top,"Tot je 18 bent kan je de stille timer gebruiken.",15,MUTED)
+                .setPadding(0,dp(this,14),0,0);
         } else {
-            if (plan.duration<=75) text(c,"Geen eetmeldingen tot en met 75 min.",15,MUTED);
-            else button(c,"Eten  ·  " + modeLabel(),false,v -> rhythm());
-            drinkSettings(c,plan);
+            LinearLayout options = card(body);
+            kicker(options,"JE RITME",MUTED);
+            if (plan.duration<=75) text(options,"Geen eetmeldingen tot en met 75 min.",15,MUTED);
+            else setting(options,"Eten  ·  " + modeLabel(),R.drawable.ic_bolt,ACCENT,v -> rhythm());
+            drinkSettings(options,plan);
             if (plan.total()>0) {
-                c.addView(new PlanStrip(this,plan),-1,dp(this,plan.count()>0 && plan.drinks()>0 ? 44 : 30));
-                if (plan.count()>0) text(c,plan.count()+" × 30 g  ·  om de "+plan.interval+" min",16,ACCENT);
-                if (plan.drinks()>0) text(c,plan.drinks()+" × "
-                    +(plan.ml==0 ? "dorstcheck" : plan.ml+" ml bij dorst")+"  ·  om de "+plan.drink+" min",16,DRINK);
-                button(c,plan.total() + (plan.total()==1 ? " seintje" : " seintjes") + "  ·  Bekijk tijden",false,v -> timing(plan));
+                button(options,plan.total() + (plan.total()==1 ? " seintje" : " seintjes")
+                    + "  ·  Bekijk tijden",false,v -> timing(plan));
             }
         }
-        if (PhoneAlarm.store(this).contains("testWatch")) {
-            text(c,"Rond eerst de polstest af voor je een training start.",15,WARN);
+        if (pendingTest) {
+            text(body,"Rond eerst de polstest af voor je een training start.",15,WARN);
             return;
         }
-
-        if (galaxy || !selected) {
-            LinearLayout wrist = card(body);
-            kicker(wrist,"GALAXY WATCH",ACCENT);
-            if (!selected) {
-                text(wrist,"Train zonder telefoon",21,INK);
-                button(wrist,"Galaxy Watch installeren",true,v -> installWatch());
-                button(wrist,"Ander horloge kiezen",false,v -> go(WATCH));
-            } else {
-                button(wrist,"Plan naar Galaxy Watch",true,v -> Watches.review(this,plan));
-                if (plan.total()>0) {
-                    TextView code = text(wrist,"Plancode  ·  " + plan.code(),21,INK);
-                    code.setPadding(0,dp(this,10),0,dp(this,6));
-                    code.setTextIsSelectable(true);
-                    text(wrist,"Neem de code over of stuur je plan door. Kies daarna Autostart voor " + plan.sport() + " op je horloge.",15,MUTED);
-                } else {
-                    text(wrist,"Stille timer",21,INK).setPadding(0,dp(this,10),0,dp(this,6));
-                    text(wrist,"Voor Autostart heb je minstens één seintje nodig. Zet een vorig schema zelf uit op het horloge.",15,MUTED);
-                }
-                button(wrist,"Galaxy Watch installeren",false,v -> installWatch());
-            }
+        if (!selected) {
+            button(body,"Training op telefoon",age()>0,v -> show(plan.link("phone")));
+            button(body,"Horloge instellen",false,v -> go(WATCH));
+            return;
         }
+        if (viaPhone) phoneControls(plan,device);
+        if (!"other".equals(device)) {
+            String action = plan.total()>0 ? "Plan naar " + watchName(device)
+                : galaxy ? "Stille timer op Galaxy Watch" : watchName(device) + " instellen";
+            button(body,action,!viaPhone && age()>0,v -> {
+                if (PhoneAlarm.current(this)!=null || PhoneAlarm.store(this).contains("testWatch")) { draw(); return; }
+                Watches.viaPhone(this,device,false);
+                if (galaxy) Watches.review(this,plan);
+                else go(WATCH);
+            });
+            if (viaPhone) return;
+            if (galaxy && plan.total()>0) {
+                TextView code = text(body,"Plancode  ·  " + plan.code(),16,INK);
+                code.setGravity(Gravity.CENTER);
+                code.setPadding(0,dp(this,12),0,dp(this,8));
+                code.setTextIsSelectable(true);
+                text(body,"Kies Autostart voor " + plan.sport() + " op je horloge.",14,MUTED).setGravity(Gravity.CENTER);
+            } else if (plan.total()==0) {
+                text(body,"Je plan heeft geen seintjes. Zet eerdere meldingen ook op je horloge uit.",14,WARN)
+                    .setPadding(dp(this,6),dp(this,10),dp(this,6),0);
+            }
+            button(body,"Meldingen via telefoon",false,v -> {
+                Watches.viaPhone(this,device,true);
+                go(WATCH);
+            });
+            button(body,"Enkel op telefoon",false,v -> show(plan.link("phone")));
+        }
+    }
 
+    private void phoneControls(PhonePlan plan, String device) {
         LinearLayout phone = card(body);
         kicker(phone,"VIA JE TELEFOON",MUTED);
-        if (galaxy) text(phone,"Gebruik dit alleen als je timer op je horloge uitstaat.",15,MUTED);
-        if (selected) {
-            boolean checked = PhoneAlarm.confirmedAt(this,device)>0;
-            String name = galaxy ? "Galaxy Watch" : "garmin".equals(device) ? "Garmin" : "COROS";
-            text(phone,name,19,INK);
-            text(phone,!PhoneAlarm.ready(this) && plan.total()>0 ? "Controleer je meldingen en alarmen voor de start." :
-                checked ? "Je hebt de polstest bevestigd." : "Doorgestuurde meldingen nog niet getest.",15,MUTED);
-            button(phone,"Bekijk en start mijn training",!galaxy,v -> show(plan.link(device)));
-            button(phone,"Enkel op telefoon",false,v -> show(plan.link("phone")));
-            button(phone,"Instellingen en polstest",false,v -> go(WATCH));
-        } else {
-            text(phone,"Je kan rechtstreeks op deze telefoon trainen. Je hebt geen horloge nodig.",15,MUTED);
-            button(phone,"Training op telefoon",true,v -> show(plan.link("phone")));
-        }
+        boolean checked = PhoneAlarm.confirmedAt(this,device)>0;
+        text(phone,!PhoneAlarm.ready(this) && plan.total()>0 ? "Controleer je meldingen en alarmen voor de start." :
+            checked ? "Je hebt de polstest bevestigd." : "Doorgestuurde meldingen nog niet getest.",15,MUTED);
+        text(phone,"Hou je telefoon bij je. Laat de voedingstimer op je horloge uit.",14,MUTED);
+        if (!checked) button(phone,"Meldingen instellen",true,v -> go(WATCH));
+        button(phone,"Bekijk en start mijn training",checked,v -> show(plan.link(device)));
+        if (checked) button(phone,"Instellingen en polstest",false,v -> go(WATCH));
+        button(phone,"Enkel op telefoon",false,v -> show(plan.link("phone")));
     }
 
     private void timing(PhonePlan plan) {
@@ -438,14 +526,13 @@ public final class HomeActivity extends Activity {
             if (food && drink) rows.append(" + ");
             if (drink) rows.append(plan.ml>0 ? plan.ml + " ml bij dorst" : "Dorstcheck");
         }
-        new AlertDialog.Builder(this).setTitle("Tijd sinds de start")
-            .setMessage(rows.toString()).setNegativeButton("Sluiten",null)
-            .setPositiveButton("Simuleer",(dialog,index)->go(DEMO)).show();
+        Kit.dialog(this).setTitle("Tijd sinds de start")
+            .setMessage(rows.toString()).setNegativeButton("Sluiten",null).show();
     }
 
     private void drinkSettings(LinearLayout c, PhonePlan plan) {
-        button(c,"Drinken  ·  " + (plan.drink==0 ? "Uit" : "Om de "+plan.drink+" min"),false,v ->
-            new AlertDialog.Builder(this).setTitle("Drinkmomenten")
+        setting(c,"Drinken  ·  " + (plan.drink==0 ? "Uit" : "Om de "+plan.drink+" min"),R.drawable.ic_drop,DRINK,v ->
+            Kit.dialog(this).setTitle("Drinkmomenten")
                 .setItems(new String[]{"Uit","Om de 15 min","Om de 20 min","Om de 30 min","Om de 60 min"},(d,index)-> {
                     int every = new int[]{0,15,20,30,60}[index];
                     // Never silently substitute a different volume when switching interval.
@@ -458,8 +545,8 @@ public final class HomeActivity extends Activity {
             text(c,"De training eindigt vóór of op het eerste drinkmoment.",14,MUTED);
             return;
         }
-        button(c,"Per keer  ·  " + (plan.ml==0 ? "Op dorst" : plan.ml+" ml bij dorst"),false,v ->
-            new AlertDialog.Builder(this).setTitle("Eigen geteste portie")
+        setting(c,"Per keer  ·  " + (plan.ml==0 ? "Op dorst" : plan.ml+" ml bij dorst"),R.drawable.ic_portion,DRINK,v ->
+            Kit.dialog(this).setTitle("Eigen geteste portie")
                 .setItems(plan.drink==15 ? new String[]{"Op dorst","100 ml","150 ml"} :
                         new String[]{"Op dorst","100 ml","150 ml","200 ml"},(d,index)-> {
                     prefs.edit().putInt(key("ml"),new int[]{0,100,150,200}[index]).apply();
@@ -469,7 +556,7 @@ public final class HomeActivity extends Activity {
 
     private String modeLabel() { return mode()==-1 ? "Automatisch" : mode()==0 ? "Uit" : "Om de " + mode() + " min"; }
     private void rhythm() {
-        new AlertDialog.Builder(this).setTitle("Eetmeldingen")
+        Kit.dialog(this).setTitle("Eetmeldingen")
             .setItems(new String[]{"Automatisch","Uit","Om de 60 min","Om de 30 min"},(d,i)-> {
                 prefs.edit().putInt(key("interval"),new int[]{-1,0,60,30}[i]).apply();
                 update();
@@ -480,15 +567,15 @@ public final class HomeActivity extends Activity {
     }
     private void profile() {
         PhonePlan plan = savedPlan(this);
-        LinearLayout c = card(body);
+        LinearLayout c = hero(body);
         text(c,"Profiel",27,INK);
         button(c,age()==0 ? "Leeftijd invullen" : "Leeftijd  ·  " + age() + " jaar",false,v -> editAge());
         button(c,"Horloge wijzigen of testen",false,v -> go(WATCH));
         LinearLayout info = card(body);
-        text(info,"Je volgende training",20,INK);
-        text(info,"Lopen en fietsen hebben elk een eigen plan. Op Home kies je de sport. Wijzigingen zet je zelf opnieuw op je horloge.",15,MUTED);
+        text(info,plan.sport() + "  ·  " + plan.duration + " min",20,INK);
+        text(info,"Wijzigingen gelden voor deze sport. Kies op Home een andere sport of zet je plan opnieuw op je horloge.",15,MUTED);
         if (age()>=18) {
-            button(info,plan.sport()+"  ·  Eten  ·  " + modeLabel(),false,v -> rhythm());
+            setting(info,"Eten  ·  " + modeLabel(),R.drawable.ic_bolt,ACCENT,v -> rhythm());
             drinkSettings(info,plan);
         }
         LinearLayout about = card(body);
@@ -510,9 +597,8 @@ public final class HomeActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setPadding(dp(this,24),dp(this,8),dp(this,24),dp(this,6));
         box.addView(field,-1,-2);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(box)
-            .setPositiveButton("Bewaren",null).setNegativeButton("Annuleren",null).create();
-        dialog.show();
+        AlertDialog dialog = Kit.dialog(this).setTitle(title).setView(box)
+            .setPositiveButton("Bewaren",null).setNegativeButton("Annuleren",null).show();
         field.requestFocus();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             int value;

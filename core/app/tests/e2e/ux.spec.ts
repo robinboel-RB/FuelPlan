@@ -27,6 +27,10 @@ test("mobile home keeps the main action clear of the dock and supports custom mi
   await expect(duration).toHaveValue("155");
   await expect(page.getByLabel("Meldingsritme")).toHaveValue("30");
   await expect(page.getByText("2 × 30 g koolhydraten")).toBeVisible();
+  await page.addStyleTag({ content: "html {font-size:200% !important}" });
+  await duration.fill("4320");
+  expect(await duration.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => localStorage.getItem("fuelplan.timer.v1"))).toBeNull();
 });
 
@@ -53,16 +57,19 @@ test("a draft survives a tab change, then validates and saves decimal input and 
   await expect(tempo).toHaveValue("06:05");
 });
 
-test("jumping through the simulation requires no waiting and creates no real session", async ({page}) => {
-  await page.goto("/#simulation");
-  await page.getByRole("button",{name:"Naar volgende testmelding"}).click();
-  await expect(page.getByText("Testmelding · 30 g op minuut 60")).toBeVisible();
-  await page.getByRole("button",{name:"Genomen", exact:true}).click();
-  await page.getByRole("button",{name:"Naar de finish"}).click();
-  await expect(page.getByText("Simulatie afgerond")).toBeVisible();
-  await expect(page.getByText("Gesimuleerde inname · 30 g")).toBeVisible();
-  await page.getByRole("button",{name:"Opnieuw simuleren"}).click();
-  await expect(page.getByText("Gesimuleerde inname · 0 g")).toBeVisible();
+test("the planner includes drinks in a single schedule, even with food disabled", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Meldingsritme").selectOption("0");
+  await page.getByLabel("Drinkmomenten", { exact: true }).selectOption("30");
+  await page.getByLabel("Per drinkmoment").selectOption("150");
+  await expect(page.getByRole("heading", { name: "3 drinkmomenten" })).toBeVisible();
+  await page.getByText("3 seintjes · eerste na 30 min").click();
+  const cues = page.getByRole("list", { name: "Alle geplande meldingen" }).getByRole("listitem");
+  await expect(cues).toHaveCount(3);
+  await expect(cues.last()).toContainText(/1:30.*150 ml bij dorst/);
+  await page.getByLabel("Drinkmomenten", { exact: true }).selectOption("0");
+  await expect(cues).toHaveCount(0);
+  await expect(page.locator(".fp-track")).toHaveCount(0);
   expect(await page.evaluate(() => ["timer","serverPlan","history"].map(
     k => localStorage.getItem("fuelplan." + k + ".v1")
   ))).toEqual([null,null,null]);

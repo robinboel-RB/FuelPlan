@@ -581,9 +581,9 @@ export function LiveSessionClient() {
           <section className="fp-card lc-panel" data-state={session.liveSessionStatus}>
             <div className="lc-status">
               <h1 tabIndex={-1} ref={controls} className="fp-kicker">
-                {finished ? "Training afgerond" : paused ? "Gepauzeerd" : running ? "Echte training" : "Klaar voor de start?"}
+                {finished ? "Training afgerond" : paused ? "Gepauzeerd" : running ? "Training bezig" : "Klaar voor de start?"}
               </h1>
-              <span>{idle ? "Echte training" : duration + " min gepland"}</span>
+              <span>{idle ? sports[sportOf(session.input.sport)] : duration + " min gepland"}</span>
             </div>
             <div className="lc-stopwatch">
               <p className={timer.length > 5 ? "lc-time lc-hours" : "lc-time"} role="timer">{timer}</p>
@@ -612,11 +612,14 @@ export function LiveSessionClient() {
                     <p>{scheduled.length ? "Geen volgende portie gepland" : "Geen eetmomenten gepland"}</p>}
               </div>
               {idle && <>
-                <p className="fp-copy">{scheduled.length > 0 && <strong>{counts} voorzien. </strong>}{session.input.sport === "triathlon" ? "Start pas na het zwemmen. " :
-                  sports[sportOf(session.input.sport)] + " · "}Start je ook een activiteit op je horloge? Doe dat apart.</p>
+                <p className="fp-copy">
+                  {scheduled.length > 0 && <strong>{counts} voorzien. </strong>}
+                  {session.input.sport === "triathlon" && "Start pas na het zwemmen. "}
+                  Registreer je ook op je horloge? Start daar je activiteit.
+                </p>
                 <button className="fp-primary lc-action" onClick={startOrResume}>
                   <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2v16l13-8z" fill="currentColor"/></svg>
-                  Start echte training
+                  Start training
                 </button>
               </>}
               {(running || paused) && <>

@@ -113,7 +113,7 @@ export function TrainingLog({ sport, interval, duration, drinkInterval, drinkMl,
   if (view === "watch") return <section id="log" className="fp-card space-y-4">
     {busy ? <p className="fp-notice">Rond eerst je webtraining af en controleer of je meldingen gestopt zijn. Zo vermijd je dubbele seintjes.</p> : <>
       <WatchSetup device={device} choose={choose}>
-      <div className="fp-offline" key={device + ":" + sport + ":" + duration}>
+      <div className="fp-offline" key={[device, sport, duration, interval, drinkInterval, drinkMl].join(":")}>
         {sport === "triathlon" ?
           <p className="fp-notice">Voor de combinatie van fietsen en lopen gebruik je de livecoach na het zwemmen. Voor een afzonderlijke discipline kies je Lopen of Fietsen op Home.</p> :
           device === "Garmin" ? <GarminTransfer {...transfer}/> :
@@ -253,7 +253,7 @@ export function TrainingLog({ sport, interval, duration, drinkInterval, drinkMl,
           </article>
         </div>;
       })}
-      <p className="account-caption">Alleen de laatste 50 trainingen blijven in deze browser. Simulaties tellen niet mee.</p>
+      <p className="account-caption">Alleen de laatste 50 trainingen blijven in deze browser.</p>
     </section>
   );
 }

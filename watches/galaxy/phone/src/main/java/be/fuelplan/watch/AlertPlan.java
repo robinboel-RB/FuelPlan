@@ -8,10 +8,10 @@ final class AlertPlan {
     static final long MIN = 60_000L;
     static final long TEST_WINDOW = 30_000L;
     private static final Pattern LINK = Pattern.compile(
-        "fuelplan://alerts/v1[?](?:(duration=[0-9]{2,3}&interval=[0-9]{1,2})&)?watch=(garmin|coros|galaxy)");
+        "fuelplan://alerts/v1[?](?:(duration=[0-9]{2,3}&interval=[0-9]{1,2})&)?watch=(garmin|coros|galaxy|other)");
     private static final Pattern MIXED = Pattern.compile(
         "fuelplan://alerts/v2[?](duration=[0-9]{2,3}&interval=[0-9]{1,2}&drink=[0-9]{1,2}&ml=[0-9]{1,3})"
-        + "&sport=(running|cycling)&watch=(phone|garmin|coros|galaxy)");
+        + "&sport=(running|cycling)&watch=(phone|garmin|coros|galaxy|other)");
 
     final String watch;
     final Transfer plan; // absent if the user only wants to test
@@ -24,7 +24,7 @@ final class AlertPlan {
     }
 
     static boolean validWatch(String watch) {
-        return "garmin".equals(watch) || "coros".equals(watch) || "galaxy".equals(watch);
+        return "garmin".equals(watch) || "coros".equals(watch) || "galaxy".equals(watch) || "other".equals(watch);
     }
 
     static AlertPlan parse(String link) {

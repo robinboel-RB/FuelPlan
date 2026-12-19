@@ -1,5 +1,6 @@
 "use client";
 
+import { WristGuide } from "./WristGuide";
 import { useState } from "react";
 import { galaxyIntent, galaxyResult, phonePlanIntent, type GalaxyPlan } from "@/integrations/watch/galaxy";
 import { recordActivity } from "@/state/history";
@@ -34,7 +35,7 @@ export function GalaxyTransfer(props: GalaxyPlan & { sport?: Sport; onImport?: (
   }
   return <section aria-label="Galaxy Watch zonder telefoon" className="space-y-3 text-sm leading-6">
     <h3>Autostart op je Galaxy Watch</h3>
-    <p className="fp-copy">Installeer FuelPlan voor Android en Wear OS via je telefoon. Je hebt geen computer nodig.</p>
+    <p className="fp-copy">Voor Wear OS. Je installeert beide apps vanaf je Android-telefoon.</p>
     <a className="fp-secondary" href="/install">Galaxy Watch installeren</a>
     {!link || !codeForWatch ? <p className="fp-notice">Kies op Home een duur van 15 tot 720 hele minuten voor je horloge.</p> : <>
       {!count ? <p className="fp-notice">{chosenSport} · {duration} min zonder seintjes. Zet een vorig schema op je horloge uit via Autostart. Je horloge neemt wijzigingen hier niet vanzelf over.</p> : <>
@@ -56,12 +57,14 @@ export function GalaxyTransfer(props: GalaxyPlan & { sport?: Sport; onImport?: (
           <button type="button" className="fp-text-link" onClick={() => setOffer(false)}>Annuleren</button>
         </div>)}
       {count > 0 && <>
-        <ol className="wrist-list">
-          <li><div>Open FuelPlan op je horloge. Tik op <strong>Plancode</strong>, vul de cijfers in en kies <strong>Bekijk plan → Overnemen</strong>.</div></li>
-          <li><div>Kies <strong>Autostart → {chosenSport} → 18+ · Inschakelen</strong>. Geef toegang tot fysieke activiteit en meldingen.</div></li>
-          <li><div>Start je training op je horloge. Controleer of <strong>FuelPlan gestart</strong> verschijnt. Je eerste seintje volgt na {alerts[0].minute} min.</div></li>
-        </ol>
-        <p className="fp-copy">Kies één sport, Lopen of Fietsen. Het schema blijft op je horloge. Bij een gewijzigd plan neem je de nieuwe code over en zet je Autostart opnieuw aan.</p>
+        <p>Je eerste seintje volgt na {alerts[0].minute} min.</p>
+        <WristGuide brand="Galaxy Watch" plan={{duration,interval,drinkInterval,drinkMl,sport:chosenSport === "Fietsen" ? "cycling" : "running"}}
+          method="Autostart" steps={[
+            {title:"Neem je plan over", content:<>Tik op je horloge op <strong>Plancode</strong>. Vul {codeForWatch} in en kies <strong>Bekijk plan → Overnemen</strong>. Controleer de duur en het ritme.</>},
+            {title:"Zet Autostart aan", content:<>Kies <strong>Autostart → {chosenSport} → 18+ · Inschakelen</strong>. Geef toegang tot activiteit en meldingen. Herhaal deze stap na een wijziging.</>},
+            {title:"Start op je horloge", content:<>Begin een training in je sportapp. Kijk of <strong>FuelPlan gestart</strong> verschijnt. Zo niet, kijk eerst of de timer al loopt. Start hem zo nodig op je horloge. Pauzeer en hervat ook in FuelPlan.</>}
+          ]}/>
+        <p className="fp-copy">Kies één sport, Lopen of Fietsen. Laat je telefoontimer uit. Controleer eerst of je sportapp de training doorgeeft.</p>
         <details className="fp-details">
           <summary>Test eerst met je sportapp</summary>
           <p>Start een korte activiteit. FuelPlan reageert alleen als Wear OS de training doorgeeft. Dit kan bij Samsung Health verschillen per toestel. Controleer bij het stoppen of de timer ook stopt.</p>

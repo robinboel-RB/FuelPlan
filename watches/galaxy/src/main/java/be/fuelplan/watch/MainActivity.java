@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -30,14 +30,20 @@ import com.google.android.gms.wearable.Wearable;
 
 import java.util.Locale;
 
+import static be.fuelplan.watch.WristUi.*;
+
 public final class MainActivity extends Activity {
     private Plan plan = new Plan();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean resumed;
     private ScrollView scroll;
     private LinearLayout column;
-    private TextView clock, status, duration, interval, summary;
-    private Button toggle, skip, less, more, food, water, dismiss;
+    private Dial dial;
+    private Runnable back;
+    private boolean editing;
+    private TextView clock, status, context;
+    private int lastAction;
+    private Button toggle, skip, food, water, dismiss;
     private TextView totals;
     private int shownMinute;
 
@@ -47,15 +53,24 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Herstart. Controleer de bewaarde tijd.", Toast.LENGTH_LONG).show();
         }
 
+        dial = new Dial(this);
         scroll = new ScrollView(this);
-        column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.CENTER_HORIZONTAL);
-        int width = getResources().getDisplayMetrics().widthPixels;
-        column.setPadding(width / 8, width / 6, width / 8, width / 5);
-        scroll.addView(column);
-        setContentView(scroll);
-        render();
+        column = content(scroll);
+        dial.addView(scroll, -1, -1);
+        setContentView(dial);
+    }
+
+    private void screen(Runnable previous) {
+        back = previous;
+        editing = false;
+        dial.progress(-1, LIME);
+        column.removeAllViews();
+        scroll.scrollTo(0, 0);
+    }
+
+    @Override public void onBackPressed() {
+        if (back == null) super.onBackPressed();
+        else back.run();
     }
 
     private void save() {
@@ -71,8 +86,8 @@ public final class MainActivity extends Activity {
         if (mode != Plan.LOCAL && AutoStart.sport(this) != null)
             AutoStart.disable(getApplicationContext(), "Autostart uit. Vereist achtergrondmeldingen.");
         plan.mode = mode;
-        settings();
-        scroll.scrollTo(0, 0);
+        save();
+        render();
     }
 
     private void requestLocal() {
@@ -86,7 +101,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
         super.onRequestPermissionsResult(request, permissions, result);
-        if (request == 1 && plan.idle()) choose(Plan.LOCAL);
+        if (request == 1 && plan.idle() && AutoStart.sport(this) == null) choose(Plan.LOCAL);
         if ((request == 2 || request == 3) && pendingSport != null && plan.idle()) {
             if (result.length > 0 && result[0] == PackageManager.PERMISSION_GRANTED) {
                 authorize(pendingSport);
@@ -137,59 +152,63 @@ public final class MainActivity extends Activity {
     }
 
     private TextView label(String value, int size) {
-        TextView text = new TextView(this);
-        text.setGravity(Gravity.CENTER);
-        text.setTextColor(Color.WHITE);
-        text.setTextSize(size);
-        text.setText(value);
-        column.addView(text, -1, -2);
+        return addText(column, value, size, size >= 16 ? INK : MUTED);
+    }
+
+    private TextView title(String value) {
+        return addText(column, value, 19, INK);
+    }
+
+    private TextView caption(String value) {
+        TextView text = addText(column, value, 13, LIME);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
         return text;
     }
 
     private Button button(String value, Runnable action) {
-        Button button = new Button(this);
-        button.setAllCaps(false);
-        button.setText(value);
-        button.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
-        button.setOnClickListener(v -> action.run());
-        column.addView(button, -1, -2);
-        return button;
+        return addButton(column, value, PANEL, action);
+    }
+
+    private Button primary(String value, Runnable action) {
+        return addButton(column, value, LIME, action);
     }
 
     private String pendingSport;
     private String selectedReport;
 
     private void showAutoStart() {
-        column.removeAllViews();
-        scroll.scrollTo(0, 0);
-        label("Autostart", 19);
+        screen(this::render);
+        title("Autostart");
         if (AutoStart.sport(this) != null) {
-            label(AutoStart.sport(this) + " · " + details(), 15);
-            label("Start de sport op je horloge. Wacht op ‘FuelPlan gestart’. Pauzeer en hervat apart in FuelPlan.", 14);
+            caption(AutoStart.sport(this));
+            label("Start je training in je sportapp. Wacht op ‘FuelPlan gestart’.", 14);
+            primary("Naar mijn plan", this::render);
+            label(details(), 14);
+            label("Pauzeer en hervat ook in FuelPlan.", 14);
             button("Autostart uitzetten", this::disableAuto);
         } else {
-            label("Volg mijn volgende trainingen op dit horloge.", 14);
-            button("Lopen", () -> reviewAuto(AutoStart.RUN));
+            label("Voor welke sport?", 14);
+            primary("Lopen", () -> reviewAuto(AutoStart.RUN));
             button("Fietsen", () -> reviewAuto(AutoStart.BIKE));
+            button("Terug", this::render);
         }
-        button("Terug", this::render);
     }
 
     private void reviewAuto(String sport) {
-        column.removeAllViews();
-        scroll.scrollTo(0, 0);
-        label(sport, 18);
+        screen(this::showAutoStart);
+        title(sport);
         Plan proposal = AutoStart.fresh(plan);
         proposal.mode = Plan.LOCAL;
         if (proposal.next(0) < 0) {
-            label("Er zijn geen seintjes. Pas je duur of intervallen aan.", 15);
+            label("Geen seintjes. Pas je plan aan.", 15);
+            primary("Plan wijzigen", this::settings);
         } else {
             label(describe(proposal), 15);
-            label("Start bij elke gemelde training van deze sport. Zet telefoonseintjes uit.", 14);
+            label("Bij elke gemelde training.", 14);
+            primary("18+ · Inschakelen", () -> authorize(sport));
             label("Geef toegang tot activiteit en meldingen. We lezen enkel sport en status.", 13);
-            button("18+ · Inschakelen", () -> authorize(sport));
-            label("Geen startmelding? Je sportapp deelt de training mogelijk niet. Start FuelPlan dan zelf.", 13);
-            label("Pauzeer en hervat ook in FuelPlan. De laatste 10 afgeronde resultaten blijven op je horloge.", 13);
+            label("Laat de telefoontimer uit. Controleer bij de start of FuelPlan loopt.", 13);
+            label("Pauzeer en hervat ook in FuelPlan. De laatste 10 resultaten blijven op je horloge.", 13);
         }
         button("Terug", this::showAutoStart);
     }
@@ -224,9 +243,8 @@ public final class MainActivity extends Activity {
     }
 
     private void previous() {
-        column.removeAllViews();
-        scroll.scrollTo(0, 0);
-        label("Vorige trainingen", 17);
+        screen(this::render);
+        caption("Historiek");
         label("Kies een resultaat om te delen.", 14);
         java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("dd/MM HH:mm", Locale.ROOT);
         for (String report : AutoStart.history(this)) {
@@ -262,17 +280,148 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void home() {
+        String sport = AutoStart.sport(this);
+        boolean fresh = plan.mode == Plan.OFF && sport == null;
+        if (fresh) {
+            caption("FuelPlan");
+            title("Kies je plan");
+            primary("Van telefoon", () -> exchange(false));
+            button("Plancode", this::showCode);
+            button("Zelf instellen", this::settings);
+            label(plan.duration + " min · stille timer", 14);
+            button("Start", this::manual);
+            button("Autostart", this::showAutoStart);
+        } else {
+            if (sport != null) {
+                caption("Autostart aan");
+                title(sport);
+                label("Start je training in je sportapp.", 15);
+                button("Autostart", this::showAutoStart);
+                label("Geen startmelding? Controleer de timer en start zo nodig zelf.", 13);
+            } else {
+                caption("Jouw plan");
+                title(plan.duration + " min");
+                label(modeLabel(), 14);
+                if (plan.next(0) >= 0) primary("Autostart", this::showAutoStart);
+                else label("Geen seintjes in dit plan.", 14);
+            }
+            if (plan.next(0) >= 0) {
+                long first = plan.next(0) / Plan.MIN;
+                label(plan.label(plan.kinds((int)first)) + " na " + first + " min", 14);
+            }
+            button("Start", this::manual);
+            label(details(), 14);
+            if (sport != null) label(modeLabel(), 13);
+            if (plan.mode == Plan.LOCAL && !Reminder.exact(this))
+                button("Exacte alarmen toestaan", this::requestTiming);
+            button("Plan wijzigen", this::settings);
+            button("Van telefoon", () -> exchange(false));
+            button("Plancode", this::showCode);
+        }
+        if (!AutoStart.history(this).isEmpty()) button("Vorige trainingen", this::previous);
+        String note = AutoStart.note(this);
+        if (sport == null && !note.isEmpty()) label(note, 13).setTextColor(AMBER);
+    }
+
+    private void manual() {
+        if (!plan.idle()) return;
+        plan.start(SystemClock.elapsedRealtime());
+        save();
+        render();
+    }
+
     private void settings() {
+        if (!plan.idle()) return;
+        int position = editing ? scroll.getScrollY() : 0;
+        screen(this::render);
+        editing = true;
+        title("Mijn plan");
+        primary("Klaar", () -> {
+            if (plan.mode == Plan.OFF) modes();
+            else render();
+        });
+        caption("Trainingsduur");
+        stepper(plan.duration + " min", plan.duration > 15, plan.duration < 720,
+            () -> plan.duration = Math.max(15, plan.duration - 15),
+            () -> plan.duration = Math.min(720, plan.duration + 15), "15 minuten");
+        caption("Eten");
+        if (plan.duration > 75) {
+            label(plan.interval == 0 ? "Uit" : "30 g om de", 14);
+            stepper(plan.interval == 0 ? "Uit" : plan.interval + " min", plan.interval > 30, plan.interval < 120,
+                () -> plan.interval = Math.max(30, plan.interval - 5),
+                () -> plan.interval = Math.max(30, Math.min(120, plan.interval + 5)), "5 minuten");
+            if (plan.interval != 0) button("Eten uit", () -> edit(() -> plan.interval = 0));
+        } else label("Uit tot en met 75 min.", 14);
+        caption("Drinken");
+        if (plan.drink > 0) {
+            label(plan.ml > 0 ? plan.ml + " ml bij dorst" : "Dorstcheck", 14);
+            label(plan.drink < plan.duration ? "Om de " + plan.drink + " min" : "Pas na afloop", 14);
+        }
+        button("Drinkritme", this::drinks);
+        caption("Meldingen");
+        label(modeLabel(), 14);
+        button("Seintjes kiezen", this::modes);
+        button("Terug", this::render);
+        if (position > 0) scroll.post(() -> { if (editing) scroll.scrollTo(0, position); });
+    }
+
+    private void modes() {
+        screen(this::settings);
+        title("Meldingen");
+        label("Onder 18? Kies de stille timer.", 14);
+        button("Stille timer", () -> choose(Plan.OFF));
+        caption("Vanaf 18 jaar");
+        primary("Ook achtergrond", this::requestLocal);
+        button("Voorgrond", () -> choose(Plan.VISIBLE));
+        if (!Reminder.exact(this)) button("Exacte alarmen toestaan", this::requestTiming);
+        label("Meldingen kunnen te laat komen.", 13);
+        button("Terug", this::settings);
+    }
+
+    private void stepper(String value, boolean minus, boolean plus, Runnable decrease, Runnable increase,
+                         String amount) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
+        column.addView(row, -1, -2);
+        Button less = addButton(row, "−", PANEL, () -> edit(decrease));
+        TextView duration = addText(row, value, 14, INK);
+        Button more = addButton(row, "+", PANEL, () -> edit(increase));
+        int size = dp(this, 48);
+        less.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        more.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        duration.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        less.setContentDescription(amount + " minder");
+        more.setContentDescription(amount + " meer");
+        less.setEnabled(minus);
+        less.setAlpha(minus ? 1f : .45f);
+        more.setEnabled(plus);
+        more.setAlpha(plus ? 1f : .45f);
+    }
+
+    private void drinks() {
+        screen(this::settings);
+        title("Dorstcheck");
+        label("Kies je ritme", 14);
+        for (int minutes : new int[]{15,20,30,60}) {
+            if (minutes >= plan.duration) continue;
+            button("Om de " + minutes + " min", () -> edit(() -> {
+                plan.drink = minutes;
+                plan.ml = 0;
+            }));
+        }
+        if (plan.duration <= 15) label("Verleng eerst je training.", 14);
+        button("Drinken uit", () -> edit(() -> plan.drink = plan.ml = 0));
+        button("Terug", this::settings);
+    }
+
+    private void edit(Runnable apply) {
+        if (!plan.idle()) return;
+        apply.run();
         if (AutoStart.sport(this) != null && plan.next(0) < 0)
             AutoStart.disable(getApplicationContext(), "Autostart uit. Geen seintjes meer.");
-        summary.setText(details());
-        duration.setText("Duur " + plan.duration + " min");
-        interval.setText(plan.mode == Plan.OFF || plan.interval == 0 || plan.duration <= 75 ? "Eten uit" : "30 g om de " + plan.interval + " min");
-        less.setEnabled(plan.mode != Plan.OFF && plan.interval > 30);
-        more.setEnabled(plan.mode != Plan.OFF && plan.duration > 75 && plan.interval < 120);
-        String auto = AutoStart.sport(this) == null ? AutoStart.note(this) : "Autostart · " + AutoStart.sport(this);
-        status.setText((auto.isEmpty() ? "" : auto + "\n") + modeLabel() + (plan.mode != Plan.OFF && plan.next(0) < 0 ? " · geen momenten" : ""));
         save();
+        settings();
     }
 
     private final Transfer.Window transfer = new Transfer.Window();
@@ -306,17 +455,16 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(expire);
         handler.postDelayed(expire, Transfer.WINDOW_MS);
         scroll.setKeepScreenOn(true);
-        column.removeAllViews();
-        scroll.scrollTo(0, 0);
+        screen(() -> closeTransfer(null));
         Transfer pending = transfer.preview();
         if (pending == null) {
-            label("Van telefoon", 17);
+            title("Van telefoon");
             label("Stuur je plan binnen 60 seconden via de Android-app.", 15);
         } else {
-            label(receiver == null ? "Plancode" : "Van telefoon", 15);
+            caption(receiver == null ? "Plancode" : "Van telefoon");
             label(pending.summary(), 17);
-            if (pending.interval != 0 || pending.drink != 0) label("18+ · enkel voorgrond. Zet telefoonseintjes uit.", 14);
-            button("Overnemen", () -> {
+            if (pending.interval != 0 || pending.drink != 0) label("18+ · eerst enkel op het scherm", 13);
+            primary("Overnemen", () -> {
                 Transfer selected = transfer.accept(SystemClock.elapsedRealtime(), canReceive());
                 if (selected == null) {
                     closeTransfer("Geen geldig plan meer.");
@@ -332,7 +480,7 @@ public final class MainActivity extends Activity {
                     plan.mode = Plan.VISIBLE;
                 }
                 save();
-                closeTransfer("Plan klaar. Kies Autostart of Start.");
+                closeTransfer(null);
             });
         }
         button("Annuleren", () -> closeTransfer(null));
@@ -343,8 +491,7 @@ public final class MainActivity extends Activity {
         if (receiver != null || !resumed || (share ? report == null : !canReceive())) return;
         transfer.open(SystemClock.elapsedRealtime());
         if (share) {
-            column.removeAllViews();
-            scroll.scrollTo(0, 0);
+            screen(() -> closeTransfer(null));
             scroll.setKeepScreenOn(true);
             label("Deel resultaat", 17);
             label("Tik binnen 60 s op ‘Haal resultaat op’ op je telefoon.", 14);
@@ -385,8 +532,7 @@ public final class MainActivity extends Activity {
 
     private void render() {
         handler.removeCallbacks(tick);
-        column.removeAllViews();
-        scroll.scrollTo(0, 0);
+        screen(null);
         if (plan.idle()) {
             if (AutoStart.registering()) {
                 label("Autostart instellen…", 16);
@@ -394,42 +540,19 @@ public final class MainActivity extends Activity {
                 button("Annuleren", this::disableAuto);
                 return;
             }
-            summary = label("", 15);
-            status = label("", 13);
-            button("Start", () -> {
-                plan.start(SystemClock.elapsedRealtime());
-                save();
-                render();
-            });
-            button("Autostart", this::showAutoStart);
-            button("Plancode", this::showCode);
-            button("Van telefoon", () -> exchange(false));
-            if (!AutoStart.history(this).isEmpty()) button("Vorige trainingen", this::previous);
-            label("Jonger dan 18? Kies enkel de timer.", 13);
-            button("Seintjes uit", () -> choose(Plan.OFF));
-            label("18+ · eigen plan", 13);
-            button("Voorgrond", () -> choose(Plan.VISIBLE));
-            label("Lokale meldingen kunnen te laat komen of wegvallen.", 13);
-            button("Ook achtergrond", this::requestLocal);
-            if (!Reminder.exact(this)) button("Exacte alarmen toestaan", this::requestTiming);
-            duration = label("", 16);
-            button("Duur +15 min", () -> { plan.duration = Math.min(720, plan.duration + 15); settings(); });
-            button("Duur −15 min", () -> { plan.duration = Math.max(15, plan.duration - 15); settings(); });
-            interval = label("", 16);
-            more = button("Interval +5 min", () -> { plan.interval = Math.max(30, Math.min(120, plan.interval + 5)); settings(); });
-            less = button("Interval −5 min", () -> { plan.interval = Math.max(30, plan.interval - 5); settings(); });
-            button("Eten uit", () -> { plan.interval = 0; settings(); });
-            button("Dorst om de 30 min", () -> { plan.drink = 30; plan.ml = 0; settings(); });
-            button("Drinken uit", () -> { plan.drink = plan.ml = 0; settings(); });
-            label("Geen live sync. Tot en met 75 min geen eetmeldingen.", 13);
-            settings();
+            home();
             return;
         }
-        clock = label("", 23);
-        clock.setTextColor(Color.rgb(126, 238, 193));
-        status = label("", 15);
-        food = button("30 g genomen", () -> confirm(Plan.FOOD));
-        water = button(plan.ml > 0 ? plan.ml + " ml op" : "Gedronken", () -> confirm(Plan.WATER));
+        lastAction = 0;
+        context = caption("");
+        clock = title("");
+        clock.setTextSize(28);
+        clock.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        clock.setFontFeatureSettings("tnum");
+        status = label("", 14);
+        food = primary("30 g genomen", () -> confirm(Plan.FOOD));
+        water = addButton(column, plan.ml > 0 ? plan.ml + " ml op" : "Gedronken", SKY,
+            () -> confirm(Plan.WATER));
         dismiss = button("Overslaan", () -> {
             if (shownMinute == plan.seen) { plan.pending = 0; save(); update(); }
         });
@@ -440,8 +563,12 @@ public final class MainActivity extends Activity {
             save();
             render();
         });
+        if (!plan.running()) style(toggle, LIME);
         totals = label(intake(), 15);
+        if (plan.finished && plan.report() != null) primary("Deel resultaat", () -> exchange(true));
         if (plan.automatic) label(plan.finished ? "Sessie via Autostart" : "FuelPlan gestart · " + AutoStart.sport(this), 14);
+        if (!plan.running() && !plan.finished && plan.saved >= 1000)
+            button("Afronden", this::finishTraining);
         label(modeLabel(), 13);
         label(details(), 13);
         skip = null;
@@ -484,16 +611,6 @@ public final class MainActivity extends Activity {
                     render();
                 });
             }
-            if (plan.report() != null) button("Deel resultaat", () -> exchange(true));
-            else if (!plan.finished && plan.saved >= 1000) button("Afronden", () ->
-                new AlertDialog.Builder(this).setTitle("Training afronden?")
-                    .setMessage("Je kan hierna je resultaat delen.")
-                    .setNegativeButton("Terug", null)
-                    .setPositiveButton("Afronden", (dialog, which) -> {
-                        plan.finished = true;
-                        save();
-                        render();
-                    }).show());
             if (!AutoStart.history(this).isEmpty()) button("Vorige trainingen", this::previous);
             button("Reset", () -> new AlertDialog.Builder(this)
                 .setTitle("Training wissen?")
@@ -510,9 +627,23 @@ public final class MainActivity extends Activity {
         if (plan.running() && resumed) handler.post(tick);
     }
 
+    private void finishTraining() {
+        new AlertDialog.Builder(this).setTitle("Training afronden?")
+            .setMessage("Je kan hierna je resultaat delen.")
+            .setNegativeButton("Terug", null)
+            .setPositiveButton("Afronden", (dialog, which) -> {
+                if (plan.idle() || plan.running() || plan.finished) return;
+                plan.finished = true;
+                save();
+                if (plan.automatic) AutoStart.archive(this, plan);
+                render();
+            }).show();
+    }
+
     private static String time(long millis) {
         long seconds = millis / 1000;
-        return String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        return seconds < 3600 ? String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+            : String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
     }
 
     private void update() {
@@ -522,7 +653,14 @@ public final class MainActivity extends Activity {
         food.setVisibility((pending & Plan.FOOD) == 0 ? View.GONE : View.VISIBLE);
         water.setVisibility((pending & Plan.WATER) == 0 ? View.GONE : View.VISIBLE);
         dismiss.setVisibility(pending == 0 ? View.GONE : View.VISIBLE);
+        boolean changing = lastAction != pending;
+        lastAction = pending;
         totals.setText(intake());
+        int color = pending == Plan.WATER ? SKY : LIME;
+        dial.progress((float) elapsed / plan.end(), color);
+        context.setTextColor(color);
+        clock.setTextColor(INK);
+        status.setVisibility(View.VISIBLE);
         if (plan.finished || elapsed == plan.end()) {
             if (plan.running()) {
                 plan.pause(SystemClock.elapsedRealtime());
@@ -531,23 +669,43 @@ public final class MainActivity extends Activity {
                 return;
             }
             toggle.setVisibility(View.GONE);
-            status.setText("Training klaar");
+            context.setText("Training klaar");
+            clock.setText(time(elapsed));
+            status.setVisibility(View.GONE);
         } else if (!plan.running()) {
-            status.setText("Gepauzeerd");
-        } else if (plan.mode == Plan.OFF) {
+            context.setText("Gepauzeerd");
+            context.setTextColor(AMBER);
+            clock.setText(time(elapsed));
             status.setText("Nog " + time(plan.end() - elapsed + 999));
         } else if (pending != 0) {
-            status.setText(plan.label(pending));
+            context.setText("Nu · " + time(elapsed));
+            clock.setText(plan.label(pending));
+            clock.setTextColor(color);
+            int length = plan.label(pending).length();
+            clock.setTextSize(length > 17 ? 14 : length > 10 ? 17 : 23);
+            status.setVisibility(View.GONE);
         } else {
             long next = plan.next(elapsed);
-            status.setText(next < 0 ? "Geen seintjes meer" : plan.label(plan.kinds((int) (next / Plan.MIN))) + " over " + time(next - elapsed + 999));
+            boolean more = next >= 0;
+            context.setText(more ? "Volgende over" : "Nog te gaan");
+            clock.setText(time((more ? next : plan.end()) - elapsed + 999));
+            if (more) {
+                int upcoming = plan.kinds((int) (next / Plan.MIN));
+                status.setText(plan.label(upcoming));
+                status.setTextColor(upcoming == Plan.WATER ? SKY : LIME);
+            } else {
+                status.setText(plan.mode == Plan.OFF ? "Stille timer" : "Geen seintjes meer");
+                status.setTextColor(MUTED);
+            }
+            if (changing) scroll.scrollTo(0,0);
         }
+        if (pending == 0) clock.setTextSize(28);
         if (skip != null) {
             boolean available = plan.next(elapsed) >= 0
                 && plan.seen <= elapsed / Plan.MIN && pending == 0;
             skip.setVisibility(available ? View.VISIBLE : View.GONE);
         }
-        clock.setText(time(elapsed));
+        if (plan.running() && pending == 0) totals.setText("Actief  " + time(elapsed) + "\n" + intake());
     }
 
     private final Runnable tick = new Runnable() {

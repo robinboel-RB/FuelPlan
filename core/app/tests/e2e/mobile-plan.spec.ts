@@ -11,7 +11,7 @@ test("mobile training can pause, reload, resume and save actual intake", async (
   await page.getByRole("button", {name: "180 min", exact: true}).click();
   await expect(page.getByText("5 × 30 g koolhydraten")).toBeVisible();
   await page.getByRole("button", {name: "Open livecoach"}).click();
-  await page.getByRole("button", {name: "Start echte training"}).click();
+  await page.getByRole("button", {name: "Start training"}).click();
   await expect(page.getByText(/Volgende portie van 30 g over (30:00|29:5[0-9])/)).toBeVisible();
   await page.getByRole("button", {name: "Noteer 15 g"}).click();
   await expect(page.getByText("15 g genoteerd", {exact:true})).toBeVisible();

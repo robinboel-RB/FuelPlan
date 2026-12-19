@@ -108,7 +108,7 @@ test("a mixed plan schedules one alert per moment and resumes on active time aft
   await preparePlan(page);
   await page.evaluate(() => localStorage.setItem("fuelplan.autoPush.v1", "on"));
   await button(page, "Open livecoach").click();
-  await button(page, "Start echte training").click();
+  await button(page, "Start training").click();
   await expect(page.getByText("Meldingen ingepland")).toBeVisible();
   expect(starts).toHaveLength(1);
   const tags = ["drink-20", "carb-30", "drink-40", "both-60", "drink-80", "carb-90",
@@ -149,19 +149,18 @@ test("a mixed plan schedules one alert per moment and resumes on active time aft
   expect(history).toMatchObject([{ carbs: 15, planned: 60, plannedDrinks: 3, drinks: 1, waterMl: 150 }]);
 });
 
-test("a three-hour rehearsal shows the first drink, leaves no training, and sends nothing", async ({ page }) => {
+test("the three-hour plan combines simultaneous reminders without sending or starting anything", async ({ page }) => {
   const sends: string[] = [];
   await page.route(/\/api\/(session|push)\//, route => {
     sends.push(route.request().url());
     return route.abort();
   });
   await preparePlan(page);
-  await page.getByRole("link", { name: "Simulatie", exact: true }).click();
-  await button(page, "Naar volgende testmelding").click();
-  const progress = page.getByRole("progressbar", { name: "Voortgang simulatie" });
-  await expect(progress).toHaveAttribute("aria-valuemax", "180");
-  await expect(progress).toHaveAttribute("aria-valuenow", "20");
-  await expect(page.getByRole("main")).toContainText(/150\s*ml/);
+  await page.getByText("11 seintjes · eerste na 20 min", { exact: true }).click();
+  const cues = page.getByRole("list", {name: "Alle geplande meldingen"}).getByRole("listitem");
+  await expect(cues).toHaveCount(11);
+  await expect(cues.first()).toContainText(/0:20.*150 ml/);
+  await expect(cues.nth(3)).toContainText(/1:00.*30 g \+ 150 ml/);
   await page.getByRole("link", { name: "Historiek", exact: true }).click();
   await expect(page.getByText("Nog geen trainingen bewaard.")).toBeVisible();
   expect(sends).toEqual([]);
@@ -212,7 +211,7 @@ test("turning off push leaves a drink-only timer usable and does not invent an i
   await page.getByLabel("Meldingsritme").selectOption("0");
   await page.evaluate(() => localStorage.setItem("fuelplan.autoPush.v1", "on"));
   await button(page, "Open livecoach").click();
-  await button(page, "Start echte training").click();
+  await button(page, "Start training").click();
   await expect(page.getByText("Meldingen ingepland")).toBeVisible();
   expect(starts[0].timeline.map(e => e.eventType)).toEqual(Array(8).fill("drink"));
   await page.getByText("Meldingen beheren", { exact: true }).click();
@@ -239,7 +238,7 @@ test("one tap on a combined alert leaves the other action available and skip nev
   await page.clock.install();
   await preparePlan(page);
   await button(page, "Open livecoach").click();
-  await button(page, "Start echte training").click();
+  await button(page, "Start training").click();
   await expect(button(page, "Pauzeer")).toBeVisible();
   await page.clock.fastForward(60 * 60_000);
   const due = page.getByRole("status").filter({ hasText: "Nu gepland" });
@@ -264,7 +263,7 @@ test("explicit background answers survive closing the page, are merged once and 
   const { starts } = await mockScheduling(page);
   await page.evaluate(() => localStorage.setItem("fuelplan.autoPush.v1", "on"));
   await button(page, "Open livecoach").click();
-  await button(page, "Start echte training").click();
+  await button(page, "Start training").click();
   await expect(page.getByText("Meldingen ingepland")).toBeVisible();
   await page.goto("/#home");
   await page.clock.fastForward(61 * 60_000);
@@ -302,7 +301,7 @@ test("cycling and the bike/run leg use active time without sending a running ene
   await page.getByLabel("Sport", { exact:true }).selectOption("triathlon");
   await button(page,"Open livecoach").click();
   await expect(page.getByText(/Start pas na het zwemmen/)).toBeVisible();
-  await button(page,"Start echte training").click();
+  await button(page,"Start training").click();
   await button(page,"Afronden en bewaren").click();
   await button(page,"Ja, bewaar training").click();
   await page.getByRole("link",{name:"Bekijk historiek"}).click();

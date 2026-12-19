@@ -58,9 +58,19 @@ public final class WatchInstallActivity extends Activity {
 
     private void render() {
         body.removeAllViews();
-        text(body, "FUELPLAN    /    GALAXY WATCH", 13, ACCENT);
+        kicker(body, "Galaxy Watch", ACCENT);
         text(body, "Stap " + step + " van 4", 15, MUTED);
-        LinearLayout box = card(body);
+        LinearLayout steps = new LinearLayout(this);
+        steps.setPadding(0, dp(this, 8), 0, dp(this, 4));
+        body.addView(steps, -1, -2);
+        for (int i = 1; i <= 4; i++) {
+            android.view.View segment = new android.view.View(this);
+            segment.setBackground(bg(this, i <= step ? ACCENT : 0xff3d534b, 0, 4));
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, dp(this, 5), 1f);
+            if (i > 1) size.setMarginStart(dp(this, 6));
+            steps.addView(segment, size);
+        }
+        LinearLayout box = hero(body);
         if (saving) {
             text(box, "Horlogeapp bewaren…", 22, INK);
             return;
@@ -68,9 +78,9 @@ public final class WatchInstallActivity extends Activity {
         if (!error.isEmpty()) text(box, error, 15, WARN);
         if (step == 1) {
             text(box, "Zet je horlogeapp klaar", 24, INK);
-            text(box, "Voor Galaxy Watch met Wear OS. Gebruik voor deze eenmalige installatie je telefoon en je horloge op dezelfde vertrouwde wifi.", 16, MUTED);
+            text(box, "Voor Galaxy Watch met Wear OS. Verbind je telefoon en je horloge met hetzelfde vertrouwde wifinetwerk.", 16, MUTED);
             if (WatchPackage.included(this)) {
-                text(box, "Je hebt de horlogeapp al meegekregen. Bewaar ze in Downloads. Open dit bestand straks in Wear Installer 2.", 16, INK);
+                text(box, "De horlogeapp zit al in FuelPlan. Bewaar ze nu. Straks open je het bestand in Wear Installer 2.", 16, INK);
                 button(box, "Bewaar in Downloads", true, v -> {
                     if (Build.VERSION.SDK_INT >= 29) save(null);
                     else chooseDestination();

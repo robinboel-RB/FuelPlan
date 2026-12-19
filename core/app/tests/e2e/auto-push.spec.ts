@@ -38,7 +38,7 @@ test("one plan per explicit start or resume, waiting for the previous stop", asy
   });
   await openCoach(page);
   expect(starts).toHaveLength(0);
-  await page.getByRole("button", { name: "Start echte training" }).click();
+  await page.getByRole("button", { name: "Start training" }).click();
   await expect(page.getByText("Meldingen ingepland")).toBeVisible();
   expect(starts).toHaveLength(1);
   expect(starts[0].timeline).toHaveLength(5);
@@ -72,7 +72,7 @@ test("a partial plan stays visible after reload and opting out cancels it", asyn
     return route.fulfill({ json: { ok: true } });
   });
   await openCoach(page);
-  await page.getByRole("button", { name: "Start echte training" }).click();
+  await page.getByRole("button", { name: "Start training" }).click();
   await expect(page.getByText(/Enkele meldingen ontbreken/)).toBeVisible();
   await page.reload();
   await expect(page.getByText(/Enkele meldingen ontbreken/)).toBeVisible();
@@ -98,7 +98,7 @@ test("a rejected plan is not retried on timer updates or reload, manual retry st
     return route.fulfill({ json: { ok: true, sessionId: mobilePlanId, scheduledEventCount: timeline.length } });
   });
   await openCoach(page);
-  await page.getByRole("button", { name: "Start echte training" }).click();
+  await page.getByRole("button", { name: "Start training" }).click();
   await expect(page.getByText(/Geen meldingen ingepland/)).toBeVisible();
   await page.getByRole("button", { name: "Noteer 15 g" }).click();
   await expect(page.getByText("15 g genoteerd")).toBeVisible();

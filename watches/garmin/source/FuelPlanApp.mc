@@ -25,14 +25,16 @@ class FuelPlanApp extends Application.AppBase {
     }
 }
 
-class FuelPlanField extends WatchUi.SimpleDataField {
+class FuelPlanField extends WatchUi.DataField {
     private var _timer;
     private var _profile;
     private var _receipt;
+    private var _message = "--";
+    private var _face;
 
     function initialize() {
-        SimpleDataField.initialize();
-        label = "FuelPlan";
+        DataField.initialize();
+        _face = new PlanFace();
         _timer = new PlanTimer();
         try {
             _receipt = Application.Storage.getValue("LastFuelCue");
@@ -48,6 +50,7 @@ class FuelPlanField extends WatchUi.SimpleDataField {
     }
 
     function loadPlan() {
+        _message = "--";
         _profile = sport();
         _timer.configureSport(_profile,
             Application.Properties.getValue("PlanCode"),
@@ -61,11 +64,12 @@ class FuelPlanField extends WatchUi.SimpleDataField {
         _timer.resume();
     }
 
-    function onTimerPause() { _timer.suspend(); }
-    function onTimerStop() { _timer.suspend(); }
+    function onTimerPause() { _timer.suspend(); _message = "Pauze"; }
+    function onTimerStop() { _timer.suspend(); _message = "Pauze"; }
     function onTimerResume() { _timer.resume(); }
 
     function onTimerReset() {
+        _message = "--";
         _timer.reset();
         _timer.suspend();
         _receipt = null;
@@ -76,15 +80,20 @@ class FuelPlanField extends WatchUi.SimpleDataField {
         if (info.timerState == Activity.TIMER_STATE_ON && info.startTime != null) {
             _timer.identify(info.startTime.value(), _receipt);
         }
-        var message = _timer.update(info.timerTime, info.timerState);
+        _message = _timer.update(info.timerTime, info.timerState);
         if (_timer.notifyNow) {
             try {
-                showAlert(new PlanAlert(message, _timer));
+                showAlert(new PlanAlert(_message, _timer, _face));
             } catch (e) {
                 _timer.retry();
             }
         }
-        return message;
+    }
+
+    // A redraw can arrive before the first compute or just after a pause.
+    function onUpdate(dc) {
+        var current = _message.equals("--") || _message.equals("Pauze") ? null : _timer;
+        _face.draw(dc, getBackgroundColor(), getObscurityFlags(), _message, current);
     }
 }
 
@@ -95,9 +104,11 @@ class PlanAlert extends WatchUi.DataFieldAlert {
     private var _timer;
     private var _ticket;
     private var _shown = false;
+    private var _face;
 
-    function initialize(message, timer) {
+    function initialize(message, timer, face) {
         DataFieldAlert.initialize();
+        _face = face;
         _message = message;
         _timer = timer;
         _ticket = timer.ticket;
@@ -108,18 +119,7 @@ class PlanAlert extends WatchUi.DataFieldAlert {
         var id = info.startTime == null ? null : info.startTime.value();
         var valid = _timer.isCurrent(_ticket, info.timerTime, info.timerState, id);
         var text = valid ? _message : "Vervallen";
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var align = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        var font = Graphics.FONT_MEDIUM;
-        if (dc.getTextWidthInPixels(text, font) > w * 9 / 10) {
-            font = Graphics.FONT_SMALL;
-        }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.clear();
-        dc.drawText(w / 2, h / 3, Graphics.FONT_SMALL, "FuelPlan", align);
-        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_BLACK);
-        dc.drawText(w / 2, h * 3 / 5, font, text, align);
+        _face.draw(dc, Graphics.COLOR_BLACK, 0, text, valid ? _timer : null);
         if (valid && !_shown) {
             _shown = true;
             var receipt = _timer.displayed();
@@ -142,7 +142,7 @@ class PlanAlert extends WatchUi.DataFieldAlert {
 }
 
 // Decode the setting emitted by garminCode.ts. There is no device identifier,
-// network request or health profile in the code. 0 disables, 1 rehearses.
+// network request or health profile in the code. 1 checks a real device alert.
 class PlanTimer {
     private var _duration = 0;
     private var _food = 0;
@@ -158,6 +158,15 @@ class PlanTimer {
     private var _failureMinute = -1;
     var notifyNow = false;
     var ticket = 0;
+
+    // UI snapshot. Active seconds only; no wall-clock or extra timer.
+    // 1 food, 2 thirst check, 3 both, 4 real notification test.
+    var kind = 0;
+    var seconds = 0;
+    var percent = 0;
+    function volume() {
+        return _volume;
+    }
 
     function initialize() {}
 
@@ -270,6 +279,9 @@ class PlanTimer {
 
     function update(ms, state) {
         notifyNow = false;
+        kind = 0;
+        seconds = 0;
+        percent = 0;
         if (_duration < 0) { return "Code?"; }
         if (!_test && _food == 0 && _drink == 0) { return "Uit"; }
         if (ms == null || ms < 0 || state == null) { return "--"; }
@@ -280,13 +292,15 @@ class PlanTimer {
             cancelAlert();
             return state == Activity.TIMER_STATE_OFF ? "Start" : "Pauze";
         }
-        if (minute >= _duration) { return "Einde"; }
+        if (minute >= _duration) { percent = 100; return "Einde"; }
+        percent = ms / (_duration * 600);
 
         // A combined event occupies one active minute. Never look back to
         // earlier windows, and never re-alert after a pause or Auto Pause.
         var food = _food > 0 && minute > 0 && minute % _food == 0;
         var drink = _drink > 0 && minute > 0 && minute % _drink == 0;
         if (food || drink || (_test && minute == 1)) {
+            kind = _test ? 4 : (food ? 1 : 0) + (drink ? 2 : 0);
             if (_last < minute && _queued != minute && _failures < 3) {
                 ticket++;
                 _queued = minute;
@@ -297,7 +311,12 @@ class PlanTimer {
             var water = _volume == 0 ? "Dorst?" : _volume.toString() + " ml?";
             return food ? "30 g + " + water : water;
         }
-        if (_test) { return "Test 1m"; }
+        var elapsedSeconds = ms / 1000;
+        if (_test) {
+            kind = 4;
+            seconds = 60 - elapsedSeconds;
+            return "Test 1m";
+        }
         var next = _duration - minute;
         if (_food > 0) {
             var f = _food - minute % _food;
@@ -308,6 +327,10 @@ class PlanTimer {
             if (d < next) { next = d; }
         }
         if (minute + next >= _duration) { return "Klaar"; }
+        var due = minute + next;
+        kind = (_food > 0 && due % _food == 0 ? 1 : 0) +
+            (_drink > 0 && due % _drink == 0 ? 2 : 0);
+        seconds = due * 60 - elapsedSeconds;
         return next.toString() + " min";
     }
 }

@@ -19,7 +19,7 @@
 .lc-progress span { height: 100%; display: block; background: var(--accent); border-radius: inherit; }
 .lc-progress i { position: absolute; top: 50%; transform: translate(-50%,-50%); height: .88rem; width: .88rem; background: #c3d0cd; border: 2px solid #151e1e; border-radius: 50%; }
 .lc-progress i.passed { background: var(--accent); }
-.lc-next { gap: .35rem; padding: .8rem .85rem; background: #0c1514; color: #dae5e1; border-radius: 1rem; font-size: .875rem; font-weight: 580; }
+.lc-next { gap: .35rem; padding: .8rem .85rem; background: #0c1817; color: #dae5e1; border-radius: 1.4rem; font-size: .875rem; font-weight: 580; }
 .lc-next svg, .lc-action svg, .lc-undo svg, .lc-channel svg { height: 1.25rem; width: 1.25rem; flex-shrink: 0; }
 .lc-next svg, .lc-channel svg { color: var(--accent); }
 .lc-next p { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: .45rem; line-height: 1.35; }
@@ -31,7 +31,7 @@
 .lc-undo { color: var(--accent); font-size: .8rem; }
 .lc-undo svg { height: 1rem; width: 1rem; }
 .lc-portions, .lc-total { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .65rem; }
-.fp-live .lc-portions button { font-size: 1.35rem; min-height: 3.8rem; font-weight: 740; color: var(--accent); background: #243126; border: 1px solid #586f3c; }
+.fp-live .lc-portions button { font-size: 1.35rem; min-height: 3.8rem; font-weight: 740; color: var(--accent); background: #cefa6a16; border: 1px solid #cefa6a45; }
 .lc-note { margin-top: -.25rem; }
 .fp-live .lc-action { min-height: 3.55rem; }
 .lc-end { margin: -.25rem auto -.55rem; padding-inline: 1rem; color: var(--muted); }
@@ -51,7 +51,7 @@
 .lc-list li span + span { color: var(--muted); }
 /* Override the page stack margins for the modal in the top layer. */
 .fp-live dialog.lc-confirm:modal { inset: 0; margin: auto; }
-.lc-confirm { max-width: min(calc(100vw - 2rem), 25rem); width: 100%; max-height: 90dvh; padding: 1.35rem; color: var(--ink); background: #151e1e; border: 1px solid #455351; border-radius: 1.5rem; }
+.lc-confirm { max-width: min(calc(100vw - 2rem), 25rem); width: 100%; max-height: 90dvh; padding: 1.35rem; color: var(--ink); background: #151e1e; border: 1px solid #455351; border-radius: var(--curve); }
 .lc-confirm::backdrop { background: #030807bb; backdrop-filter: blur(5px); }
 .lc-confirm > * + * { margin-top: .8rem; }
 .fp-live .lc-confirm .fp-title { font-size: 1.55rem; }

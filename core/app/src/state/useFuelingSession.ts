@@ -26,7 +26,6 @@ export const ACTIVE_FUELING_PLAN_KEY = "fuelplan.activeFuelingPlan.v2";
 
 export type CalculationStatus = "idle" | "calculating" | "ready" | "error";
 export type LiveSessionStatus = "idle" | "running" | "paused" | "finished";
-export type CoachScreen = "setup" | "guidance";
 
 interface FuelingCalculateResponse {
   ok: boolean;
@@ -42,7 +41,6 @@ interface UseFuelingSessionOptions {
 export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   const mode = options.mode ?? "dashboard";
   const calculateEnabled = options.calculateEnabled ?? true;
-  const [screen, setScreen] = useState<CoachScreen>("setup");
   const [input, setInput] = useState<CoachInput>(DEFAULT_COACH_INPUT);
   const [calculatedFuelingPlan, setCalculatedFuelingPlan] =
     useState<SessionPlan | null>(null);
@@ -178,42 +176,21 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   }, [calculatedFuelingPlan, mode, liveSessionStatus, elapsedSeconds, intakeEvents, firedTriggerMinutes, sessionEndMinute]);
 
   useEffect(() => {
-    if (!isRunning) {
-      return;
-    }
+    if (mode !== "live" || !isRunning) return;
 
     const timerId = window.setInterval(() => {
-      if (mode === "live") {
-        if (liveStartedAtMsRef.current === null) {
-          liveStartedAtMsRef.current = Date.now() - elapsedSeconds * 1000;
-        }
-
-        const nextElapsedSeconds = Math.floor(
-          (Date.now() - liveStartedAtMsRef.current) / 1000
-        );
-        const nextElapsedMinute = Math.floor(nextElapsedSeconds / 60);
-
-        setElapsedSeconds(Math.max(0, Math.min(nextElapsedSeconds, sessionEndMinute * 60)));
-        setElapsedMinute(Math.min(nextElapsedMinute, sessionEndMinute));
-
-        if (nextElapsedMinute >= sessionEndMinute) {
-          setLiveSessionStatus("finished");
-          liveStartedAtMsRef.current = null;
-        }
-
-        return;
+      if (liveStartedAtMsRef.current === null) {
+        liveStartedAtMsRef.current = Date.now() - elapsedSeconds * 1000;
       }
+      const elapsed = Math.floor((Date.now() - liveStartedAtMsRef.current) / 1000);
+      const seconds = Math.min(sessionEndMinute * 60, Math.max(elapsedSeconds, elapsed));
+      setElapsedSeconds(seconds);
+      setElapsedMinute(Math.floor(seconds / 60));
 
-      setElapsedMinute((previous) => {
-        const next = Math.min(previous + 1, sessionEndMinute);
-        setElapsedSeconds(next * 60);
-
-        if (next >= sessionEndMinute) {
-          setLiveSessionStatus("finished");
-        }
-
-        return next;
-      });
+      if (seconds >= sessionEndMinute * 60) {
+        setLiveSessionStatus("finished");
+        liveStartedAtMsRef.current = null;
+      }
     }, 1000);
 
     return () => window.clearInterval(timerId);
@@ -255,17 +232,17 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   );
 
   const startSession = () => {
-    if (mode === "live" && readPending()) {
+    if (mode !== "live") return;
+    if (readPending()) {
       setStorageError("Rond je polstest eerst af bij Horloges. De training is nog niet gestart.");
       return;
     }
-    if (mode === "live") started.current = Date.now();
-    setScreen("guidance");
+    started.current = Date.now();
     setElapsedMinute(0);
     setElapsedSeconds(0);
     setFiredTriggerMinutes([]);
     setIntakeEvents([]);
-    liveStartedAtMsRef.current = mode === "live" ? Date.now() : null;
+    liveStartedAtMsRef.current = started.current;
     setLiveSessionStatus("running");
   };
 
@@ -284,9 +261,8 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   };
 
   const resumeSession = () => {
-    if (!isCompleted) {
-      liveStartedAtMsRef.current =
-        mode === "live" ? Date.now() - elapsedSeconds * 1000 : null;
+    if (mode === "live" && !isCompleted) {
+      liveStartedAtMsRef.current = Date.now() - elapsedSeconds * 1000;
       setLiveSessionStatus("running");
     }
   };
@@ -302,12 +278,6 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     setFiredTriggerMinutes([]);
     setLiveSessionStatus("idle");
     liveStartedAtMsRef.current = null;
-  };
-
-  const backToSetup = () => {
-    setScreen("setup");
-    resetSession();
-    setIntakeEvents([]);
   };
 
   const appendEvent = (event: IntakeEvent) => {
@@ -361,7 +331,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
 
   const startLiveSession = () => {
     if (!calculatedFuelingPlan || calculationStatus !== "ready") {
-      setCalculationError("Fueling plan is nog niet klaar.");
+      setCalculationError("Je plan is nog niet klaar.");
       return;
     }
 
@@ -422,7 +392,6 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
   }
 
   return {
-    screen,
     storageError,
     offlinePlan: Boolean(calculatedFuelingPlan && "clockOnly" in calculatedFuelingPlan),
     finishSession: () => { syncElapsed(); liveStartedAtMsRef.current = null; setLiveSessionStatus("finished"); },
@@ -449,7 +418,6 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     pauseSession,
     resumeSession,
     resetSession,
-    backToSetup,
     takeCarbs: () => logPortion(30),
     logPortion,
     logDrink,

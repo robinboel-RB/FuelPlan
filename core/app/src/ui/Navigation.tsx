@@ -9,18 +9,16 @@ export const pages = {
   history: ["Historiek", "M3.3 10a9 9 0 1 1 1.3 7M3 5v5h5M12 7v5l4 2"],
   log: ["Horloges", "M7 6l1-4h8l1 4M7 18l1 4h8l1-4M20 10v3M5 10q0-4 4-4h6q4 0 4 4v4q0 4-4 4H9q-4 0-4-4ZM12 9v3l2 1"],
   settings: ["Profiel", "M16.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"],
-  simulation: ["Simulatie", "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM10 8v8l6-4Z"],
 } as const;
 export type Page = keyof typeof pages;
 
 const icons = {
-  watch: pages.log[1], profile: pages.settings[1], play: pages.simulation[1],
+  watch: pages.log[1], profile: pages.settings[1],
   chevron: "m9 6 6 6-6 6", back: "M20 12H4m7-7-7 7 7 7", arrow: "M4 12h16m-7-7 7 7-7 7",
   down: "m6 9 6 6 6-6", plus: "M5 12h14M12 5v14", minus: "M5 12h14",
   install: "M12 2v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
   time: "M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 8v5l3 2M10 1h4m4 5 2-2",
   bell: "M18 10a6 6 0 0 0-12 0c0 6-3 5-3 8h18c0-3-3-2-3-8Zm-8 11q2 2 4 0M12 2v2",
-  forward: "M5 5v14l11-7zM19 5v14",
   route: "M5 11a3 3 0 1 1 0-6 3 3 0 1 1 0 6ZM19 19a3 3 0 1 1 0-6 3 3 0 1 1 0 6ZM8 8h8q2 0 2-2M16 16H8a2 2 0 1 1 0-4h4",
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1-1.5 2.4m0 3v.1",
   water: "M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0C19 10 14 6 12 2ZM9 15a3 3 0 0 0 3 3",

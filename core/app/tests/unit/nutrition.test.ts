@@ -3,7 +3,7 @@ import { nutrition, drinkPlan, plannedMoments, timeline } from "@/engine/nutriti
 import { clockPlan, clockSummary } from "@/engine/clockPlan";
 import {
   DEFAULT_COACH_INPUT, buildFuelingCoreInput, calculateSessionSummary,
-  createCoachPlanFromFuelingCore, createFuelPlanWatchOutput, type IntakeEvent
+  createCoachPlanFromFuelingCore, createFuelPlanWatchOutput, formatClockLabel, type IntakeEvent
 } from "@/engine/fuelingEngine";
 import { parseFuelingCoreInput, runFuelingCore } from "@/lib/fueling/coreApi";
 
@@ -13,6 +13,7 @@ it("keeps reminders off for short runs, minors, unsupported rates and invalid in
   for (const r of [0, -30, 90, 160, NaN]) expect(nutrition(180, 28, r).rate).toBe(0);
 });
 it("spaces portions using active minutes, never on the finish line", () => {
+  expect([0, 60, 1505].map(formatClockLabel)).toEqual(["00:00", "01:00", "25:05"]);
   expect(nutrition(76, 18).schedule).toEqual([60]);
   expect(nutrition(150, 33).schedule).toEqual([60, 120]);
   expect(nutrition(151, 33).schedule).toEqual([30,60,90,120,150]);

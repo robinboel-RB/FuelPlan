@@ -128,7 +128,7 @@ public final class TransferActivity extends Activity {
             intent.getBooleanExtra("cycling", false) ? "Fietsen" : "Lopen";
         activation = alerts ? "Kies daarna Autostart → " + sport + " en geef de gevraagde rechten."
             : "Dit plan heeft geen seintjes. Autostart blijft uit.";
-        LinearLayout offer = Kit.card(content);
+        LinearLayout offer = Kit.hero(content);
         if (resultOnly) offer.setVisibility(View.GONE);
         Kit.text(offer, "Je plan", 20, Kit.INK);
         Kit.text(offer, proposal.summary(), 17, Kit.ACCENT);
@@ -140,7 +140,7 @@ public final class TransferActivity extends Activity {
         status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
 
-        LinearLayout result = Kit.card(content);
+        LinearLayout result = resultOnly ? Kit.hero(content) : Kit.card(content);
         Kit.text(result, "Na je training", 20, Kit.INK);
         Kit.text(result, "Kies ‘Deel resultaat’ op je horloge en laat het scherm open. Je kan je tijd, schema en bevestigde innames op deze telefoon bewaren.", 15, Kit.MUTED);
         fetch = Kit.button(result, "Haal resultaat op", resultOnly, v -> request(true));

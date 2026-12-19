@@ -2,7 +2,6 @@ package be.fuelplan.watch;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -33,13 +32,14 @@ import java.util.Locale;
 /** Tests use their own alarm and never start a training. A URI can only populate a preview. */
 public final class AlertsActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private static final String[] WATCHES = {"garmin", "coros", "galaxy"};
-    private static final String[] NAMES = {"Garmin", "COROS", "Galaxy Watch"};
+    private static final String[] WATCHES = {"garmin", "coros", "galaxy", "other"};
+    private static final String[] NAMES = {"Garmin", "COROS", "Galaxy Watch", "Ander horloge"};
     private ScrollView scroll;
     private LinearLayout root;
     private SharedPreferences prefs;
     private AlertPlan proposal;
     private PhoneAlarm.Session session;
+    private PlanProgress progress;
     private TextView clock, next, countdown, last;
     private String watch;
     private boolean testing, invalid;
@@ -169,6 +169,7 @@ public final class AlertsActivity extends Activity {
         PhoneAlarm.reconcile(this);
         session = PhoneAlarm.current(this);
         root.removeAllViews();
+        progress = null;
         clock = next = countdown = last = null;
         if (invalid) Kit.text(root, "Deze link is ongeldig. Open een nieuw plan vanuit FuelPlan.", 16, Kit.WARN);
         if (testing) {
@@ -185,7 +186,7 @@ public final class AlertsActivity extends Activity {
     }
 
     private void preview() {
-        LinearLayout card = Kit.card(root);
+        LinearLayout card = Kit.hero(root);
         Kit.text(card, "Nieuwe training", 25, Kit.INK);
         Kit.text(card, proposal.sport() + " · " + label(proposal.watch), 17, Kit.MUTED);
         Kit.text(card, proposal.plan.summary(), 20, Kit.ACCENT);
@@ -226,11 +227,14 @@ public final class AlertsActivity extends Activity {
         }
         String remark = prefs.getString("notice", "");
         if (!remark.isEmpty()) Kit.text(root, remark, 15, Kit.WARN);
-        LinearLayout card = Kit.card(root);
+        LinearLayout card = Kit.hero(root);
         Kit.text(card, s.offer.sport() + " · " + s.status() + " · " + label(s.offer.watch), 18, Kit.INK);
-        clock = Kit.text(card, "", 36, Kit.ACCENT);
+        clock = Kit.text(card, "", 40, Kit.ACCENT);
+        clock.setFontFeatureSettings("tnum");
+        progress = new PlanProgress(this, s.offer);
+        card.addView(progress, -1, Kit.dp(this, 24));
         Kit.text(card, s.offer.plan.summary(), 16, Kit.INK);
-        next = Kit.text(card, "", 16, Kit.MUTED);
+        next = Kit.text(card, "", 18, Kit.DRINK);
         last = Kit.text(card, "", 14, Kit.MUTED);
         boolean blocked = s.offer.next(s.elapsed()) >= 0 && !PhoneAlarm.ready(this);
         if (blocked) permissions();
@@ -239,7 +243,7 @@ public final class AlertsActivity extends Activity {
             else if (!PhoneAlarm.resume(this, s)) toast("Hervatten mislukt. Controleer je toestemmingen.");
             render();
         }), s.running() || !blocked);
-        Kit.button(card, "Stop training", false, v -> new AlertDialog.Builder(this)
+        Kit.button(card, "Stop training", false, v -> Kit.dialog(this)
                 .setTitle("Training afronden?").setMessage("Je timer stopt en je training komt in je historiek.")
                 .setNegativeButton("Terug", null)
                 .setPositiveButton("Stop en bewaar", (dialog, id) -> {
@@ -271,11 +275,11 @@ public final class AlertsActivity extends Activity {
         target = prefs.getLong("test.due", -1);
         enteredCode = PhoneAlarm.canVerify(this);
         if (active != null) watch = active;
-        LinearLayout card = Kit.card(root);
+        LinearLayout card = Kit.hero(root);
         Kit.text(card, "Meldingen testen", 25, Kit.INK);
         Kit.text(card, label(watch), 19, Kit.ACCENT);
         if (active == null) Kit.button(card, "Kies een ander horloge", false, v ->
-            new AlertDialog.Builder(this).setTitle("Je horloge").setItems(NAMES, (dialog, index) -> {
+            Kit.dialog(this).setTitle("Je horloge").setItems(NAMES, (dialog, index) -> {
                 watch = WATCHES[index];
                 render();
             }).show());
@@ -342,7 +346,7 @@ public final class AlertsActivity extends Activity {
     private void help() {
         String app = "garmin".equals(watch) ? "Garmin Connect" :
                 "coros".equals(watch) ? "de COROS-app" : "Galaxy Wearable";
-        new AlertDialog.Builder(this).setTitle("Geen melding?")
+        Kit.dialog(this).setTitle("Geen melding?")
                 .setMessage("1. Controleer op je telefoon of het meldingskanaal ‘Training en test’ aanstaat "
                     + "en mag trillen. Kijk ook naar batterijbeperkingen.\n\n"
                     + "2. Enkel op je telefoon? Controleer Bluetooth, zet Niet storen uit en sta meldingen "
@@ -357,6 +361,7 @@ public final class AlertsActivity extends Activity {
         if (clock != null) {
             long elapsed = session.elapsed(), due = session.offer.next(elapsed);
             clock.setText(time(elapsed));
+            progress.update(elapsed);
             next.setText(due < 0 ? "Resterend · " + time(session.offer.end() - elapsed)
                     : session.offer.cue(due) + " over " + time(due - elapsed + 999));
             last.setText(prefs.getString("last", ""));

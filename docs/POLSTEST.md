@@ -42,7 +42,7 @@ Test één methode tegelijk. Laat de livecoach op de telefoon uit als je horloge
 
 ## Gezamenlijk controlescenario
 
-Dit voorbeeld controleert de software met fictieve waarden. Voor de timing volstaat de simulatie.
+Dit voorbeeld controleert de software met fictieve waarden. Controleer de geplande tijdstippen in het overzicht vóór je start.
 
 Stel **180 minuten** in met een eetmoment om de 30 minuten en een drinkmoment om de 20 minuten van 150 ml.
 
@@ -53,7 +53,7 @@ Stel **180 minuten** in met een eetmoment om de 30 minuten en een drinkmoment om
 | 60 en 120 | Eten en drinken samen in één melding |
 | 180 | Einde zonder nieuwe melding |
 
-Er zijn elf meldingen. De simulatie stuurt er geen naar je horloge en laat je historiek ongemoeid. In een echte sessie telt alleen wat je registreert. Als je na 65 minuten pauzeert, herlaadt en 25 minuten later hervat, valt het eerstvolgende seintje na nog 15 actieve minuten. De geplande pauze telt niet mee. Wacht na het stoppen op de bevestiging. Lukt dat niet, herstel de verbinding en controleer de status voor je opnieuw begint.
+Er zijn elf meldingen. Je plan bekijken stuurt geen meldingen. In een echte sessie telt alleen wat je registreert. Als je na 65 minuten pauzeert, herlaadt en 25 minuten later hervat, valt het eerstvolgende seintje na nog 15 actieve minuten. De geplande pauze telt niet mee. Wacht na het stoppen op de bevestiging. Lukt dat niet, herstel de verbinding en controleer de status voor je opnieuw begint.
 
 ## Bewijs per toestel
 

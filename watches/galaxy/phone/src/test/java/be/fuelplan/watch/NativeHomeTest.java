@@ -1,5 +1,6 @@
 package be.fuelplan.watch;
 
+import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
@@ -9,6 +10,7 @@ import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 import org.junit.Before;
 import org.junit.Test;
@@ -19,6 +21,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.LooperMode;
+import org.robolectric.shadows.ShadowAlertDialog;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -46,6 +49,7 @@ public class NativeHomeTest {
 
     private View find(View v, String value) {
         if (v.getVisibility()!=View.VISIBLE) return null;
+        if (value.equals(v.getContentDescription())) return v;
         if (v instanceof TextView && value.contentEquals(((TextView)v).getText())) return v;
         if (v instanceof ViewGroup) {
             ViewGroup group = (ViewGroup)v;
@@ -136,24 +140,90 @@ public class NativeHomeTest {
         }
     }
 
-    @Test public void offlineSimulationPausesOnMixedCuesAndNeverRecords() {
-        prefs.edit().putString("watch","galaxy").apply();
-        String offer = MIXED.replace("drink=20","drink=30");
-        try (ActivityController<HomeActivity> screen = start(offer)) {
+
+    @Test public void dialRejectsInvalidMinutesAndUpdatesTheSavedPlanOnConfirmation() {
+        prefs.edit().putBoolean("introduced",true).apply();
+        try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
+            View root = screen.get().findViewById(android.R.id.content);
+            View dial = find(root,"Trainingsduur wijzigen, 90 minuten");
+            assertNotNull(dial);
+            assertTrue(dial.performClick());
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            EditText field = (EditText)find(dialog.getWindow().getDecorView(),"90");
+            assertNotNull(field);
+            field.setText("9");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertTrue(dialog.isShowing());
+            assertNotNull(field.getError());
+            assertEquals(90,HomeActivity.savedPlan(app).duration);
+            field.setText("155");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(155,HomeActivity.savedPlan(app).duration);
+            assertNotNull(find(root,"Trainingsduur wijzigen, 155 minuten"));
+            assertNull(PhoneAlarm.current(app));
+        }
+    }
+
+    @Test public void durationAndSportChangesRecalculateWithoutStartingTheTimer() {
+        prefs.edit().putBoolean("introduced",true).putInt("drink",20).putInt("ml",150).apply();
+        try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
             HomeActivity a = screen.get();
             View root = a.findViewById(android.R.id.content);
-            tap(root,"Plan overnemen");
-            tap(root,"Simulatie");
-            tap(root,"Naar volgende testmelding");
-            tap(root,"Simuleer 30 g");
-            assertNull(find(root,"Simuleer 30 g"));
-            tap(root,"Simuleer 150 ml");
-            assertNotNull(find(root,"Gesimuleerde inname · 30 g · 150 ml"));
-            tap(root,"Naar de finish");
-            assertNotNull(find(root,"Simulatie afgerond"));
+            tap(root,"180");
+            PhonePlan longRun = HomeActivity.savedPlan(a);
+            assertEquals(180,longRun.duration);
+            assertEquals(11,longRun.total());
+            tap(root,"60");
+            PhonePlan shortRun = HomeActivity.savedPlan(a);
+            assertEquals(0,shortRun.count());
+            assertEquals(2,shortRun.drinks());
+            tap(root,"Fietsen");
+            assertEquals(120,HomeActivity.savedPlan(a).duration);
+            tap(root,"Lopen");
+            assertEquals(60,HomeActivity.savedPlan(a).duration);
             assertNull(PhoneAlarm.current(a));
             assertNull(shadowOf(a).getNextStartedActivity());
             assertTrue(a.getSharedPreferences("fuelplan.logbook.v1",Context.MODE_PRIVATE).getAll().isEmpty());
+        }
+    }
+
+    @Test public void phoneGuidanceAndNativePlanShortcutsRememberTheRightRoute() {
+        prefs.edit().putString("watch","garmin").putBoolean("introduced",true).apply();
+        try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
+            View root = screen.get().findViewById(android.R.id.content);
+            tap(root,"Meldingen via telefoon");
+            assertTrue(Watches.viaPhone(app,"garmin"));
+            assertNotNull(find(root,"Test op mijn horloge"));
+            tap(root,"Naar mijn plan");
+            assertNotNull(find(root,"Meldingen instellen"));
+            tap(root,"Plan naar Garmin");
+            assertFalse(Watches.viaPhone(app,"garmin"));
+            assertNull(find(root,"Test op mijn horloge"));
+            assertNull(PhoneAlarm.current(app));
+        }
+    }
+
+    @Test public void planActionRoutesToTheSelectedWatchWithoutStartingAPhoneSession() {
+        for (String id : new String[]{"garmin", "coros", "galaxy", "other"}) {
+            prefs.edit().putString("watch",id).putBoolean("introduced",true).apply();
+            try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
+                HomeActivity a = screen.get();
+                View root = a.findViewById(android.R.id.content);
+                String label = id.equals("garmin") ? "Plan naar Garmin" :
+                    id.equals("coros") ? "Plan naar COROS" :
+                    id.equals("galaxy") ? "Plan naar Galaxy Watch" : "Meldingen instellen";
+                tap(root,label);
+                Intent intent = shadowOf(a).getNextStartedActivity();
+                if (id.equals("galaxy")) {
+                    assertEquals(TransferActivity.class.getName(),intent.getComponent().getClassName());
+                    assertEquals(HomeActivity.savedPlan(a).transfer(),intent.getDataString());
+                } else {
+                    assertNull(intent);
+                    assertNull(find(root,"Training op telefoon"));
+                    assertNull(find(root,"Fietsen"));
+                }
+                assertNull(PhoneAlarm.current(a));
+            }
         }
     }
 }

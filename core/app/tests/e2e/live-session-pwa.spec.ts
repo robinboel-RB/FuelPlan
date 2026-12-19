@@ -4,7 +4,7 @@ async function openRealPlan(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open livecoach" }).click();
   await expect(page).toHaveURL(/\/live-session/);
-  await expect(page.getByRole("button", { name: "Start echte training" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start training" })).toBeVisible();
 }
 
 test("installed entry point opens Home and old empty links let users create a plan", async ({ page }) => {
@@ -91,7 +91,7 @@ test("a real plan goes through Next and the Python engine and never starts by it
   expect(result.timeline).toHaveLength(120);
   expect(result.triggers.map((t: {minute:number}) => t.minute)).toEqual([60]);
   await page.getByRole("button", { name: "Open livecoach" }).click();
-  await expect(page.getByRole("button", { name: "Start echte training" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start training" })).toBeVisible();
   await expect(page.getByText("Meldingen uit · alleen het scherm")).toBeVisible();
   await expect(page.getByRole("button", {name:"Pauzeer"})).toHaveCount(0);
   await page.getByText(/Je tijdschema/).click();
@@ -151,7 +151,7 @@ test("the 320px running view keeps recording accessible, and dismissing finish l
   await page.setViewportSize({width:320,height:680});
   await openRealPlan(page);
   await expect(page.getByRole("button", {name:"Plan meldingen"})).toHaveCount(0);
-  await page.getByRole("button", {name:"Start echte training"}).click();
+  await page.getByRole("button", {name:"Start training"}).click();
   const pause = page.getByRole("button", {name:"Pauzeer"});
   await expect(pause).toBeInViewport({ratio: 1});
   await page.getByRole("button", {name:"Noteer 30 g"}).click();

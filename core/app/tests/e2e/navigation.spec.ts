@@ -6,31 +6,18 @@ test.use({
   isMobile: true, hasTouch: true
 });
 
-test("simulation is local, accelerated and cannot create real history or launch a watch", async ({ page }) => {
-  const api: string[] = [];
-  page.on("request", request => { if (request.url().includes("/api/")) api.push(request.url()); });
-  await page.clock.install();
-  await page.goto("/#simulation");
-  const start = page.getByRole("button", { name: "Start simulatie" });
-  await expect(start).toBeVisible();
-  const before = await page.evaluate(() => JSON.stringify(localStorage));
-  await expect(page.getByText("Demo · 60× sneller")).toBeVisible();
+test("retired links return to the planner without starting a session", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", r => { if (/\/api\/(session|push)\//.test(r.url())) calls.push(r.url()); });
+  await page.goto("/?from=bookmark#simulation");
+  await expect(page).toHaveURL(/\?from=bookmark#home$/);
+  const links = page.getByRole("navigation", {name: "Hoofdnavigatie"}).getByRole("link");
+  await expect(links).toHaveText(["Home", "Historiek", "Horloges", "Profiel"]);
+  await expect(page.getByRole("button", {name: "Open livecoach"})).toBeEnabled();
   await expect(page.locator('a[href^="intent:"]')).toHaveCount(0);
-  await start.click();
-  await page.clock.runFor(60_100);
-  await expect(page.getByText("Testmelding · 30 g op minuut 60")).toBeVisible();
-  await page.getByRole("button", { name: "Genomen" }).click();
-  await page.getByRole("button", { name: "Pauzeer" }).click();
-  await expect(page.getByText("Gesimuleerde inname · 30 g")).toBeVisible();
-  await page.getByRole("button", { name: "Hervat" }).click();
-  await page.clock.runFor(60_100);
-  await expect(page.getByText("Simulatie afgerond")).toBeVisible();
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before);
-  expect(api).toEqual([]);
-  await page.getByRole("link", {name:"Historiek", exact:true}).click();
-  await expect(page.getByText("Nog geen trainingen bewaard.")).toBeVisible();
-  await page.getByRole("link", {name:"Simulatie", exact:true}).click();
-  await expect(start).toBeVisible();
+  await expect(page.getByText(/simulat|demo/i)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("fuelplan.timer.v1"))).toBeNull();
+  expect(calls).toEqual([]);
 });
 
 test("mobile tabs focus their destination and a minor's plan stays in the app", async ({page}) => {
@@ -43,14 +30,14 @@ test("mobile tabs focus their destination and a minor's plan stays in the app", 
   await page.reload();
   await expect(page.getByLabel("Leeftijd")).toHaveValue("17");
   const nav = page.getByRole("navigation", { name:"Hoofdnavigatie" });
-  for (const name of ["Home", "Historiek", "Profiel", "Simulatie", "Horloges"]) {
+  for (const name of ["Home", "Historiek", "Profiel", "Horloges"]) {
     const link = nav.getByRole("link", {name,exact:true});
     await link.focus();
     await link.press("Enter");
     await expect(link).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("main", { name, exact:true })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    if (name === "Home") await expect(page.getByText("Uit voor lopers jonger dan 18 jaar.")).toBeVisible();
+    if (name === "Home") await expect(page.getByText("Uit voor sporters jonger dan 18 jaar.")).toBeVisible();
   }
   await expect(page.getByRole("button", {name: "Verder naar meldingen"})).toBeVisible();
   await expect(page.locator("a[href^='intent:'], a[href$='.apk']")).toHaveCount(0);
@@ -67,14 +54,13 @@ test("after one online visit a phone can plan, start, pause, reload and save off
   await page.reload();
   await expect(page.getByText(/Tijdschema op dit toestel/)).toBeVisible();
   await page.getByRole("button", { name: "Open livecoach" }).click();
-  await page.getByRole("button", { name: "Start echte training" }).click();
+  await page.getByRole("button", { name: "Start training" }).click();
   await page.getByRole("button", { name: "Noteer 15 g" }).click();
   await page.getByRole("button", { name: "Pauzeer" }).click();
   await page.reload();
   await page.getByRole("link", {name:/Home/}).click();
-  await page.getByRole("link", {name:"Simulatie",exact:true}).click();
-  await expect(page.getByText(/Rond eerst je echte training af/)).toBeVisible();
-  await expect(page.getByRole("button", { name:"Start simulatie" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Training gepauzeerd" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open livecoach" })).toHaveCount(0);
   await page.getByRole("link", {name:"Terug naar livecoach"}).click();
   await page.getByRole("button", { name: "Hervat" }).click();
   await page.getByRole("button", { name:"Afronden en bewaren" }).click();

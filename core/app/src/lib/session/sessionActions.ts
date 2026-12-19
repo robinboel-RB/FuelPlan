@@ -115,7 +115,7 @@ export async function startServerSession(
 
   const body = await request.json().catch(() => ({}));
   if (isSimulationRequest(body)) {
-    return jsonResult(400, { ok: false, error: "Simulaties gebruiken geen servermeldingen." });
+    return jsonResult(400, { ok: false, error: "Alleen een training kan meldingen plannen." });
   }
   const timeline = parseTimeline(body);
   const delays = timeline.map(event => event.delaySeconds ?? (event.minute ?? 0) * 60);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ToPhone, WristGuide } from "./WristGuide";
 import type { ActivitySummary } from "@/integrations/watch/activityImport";
 import { corosIssuer } from "@/integrations/watch/corosRegions";
 import { corosPlan } from "@/integrations/watch/corosPlan";
@@ -26,7 +27,7 @@ function Workout({ plan, bike, duration }: { plan: Plan; bike: boolean; duration
   }
 
   return <div className="space-y-2">
-    <div className="rounded-xl bg-black/25 p-3">
+    <div className="wrist-summary">
       <h3 className="font-semibold text-white">{title}</h3>
       <p>Neem deze blokduren in volgorde over.</p>
       <ol aria-label="Tijdsblokken voor COROS" className="font-semibold tabular-nums text-[var(--accent)]">
@@ -57,13 +58,14 @@ function Workout({ plan, bike, duration }: { plan: Plan; bike: boolean; duration
 export function CorosTransfer({ duration, interval, drinkInterval, drinkMl, sport }: Props) {
   const plan = corosPlan(duration, interval, drinkInterval, drinkMl);
   const { cadence, steps, everyFood, everyDrink, volume, firstBoth } = plan;
+  const selected = {duration,interval,drinkInterval,drinkMl,sport};
   const bike = sport === "cycling";
   const workout = steps.length > 0 && <Workout key={[sport, duration, everyFood, everyDrink, volume].join("-")}
     plan={plan} bike={bike} duration={duration}/>;
   return (
     <section aria-label="COROS instellen" className="space-y-3 text-sm leading-6 text-[var(--muted)]">
       {!steps.length ? <p className="fp-notice">Je plan bevat geen meldingen vóór de finish. Zet eerdere Nutrition Alerts uit en start je gewone activiteit op je horloge.</p> : <>
-        <div className="rounded-xl bg-black/25 p-3">
+        <div className="wrist-summary">
           <h3 className="text-base font-semibold text-[var(--accent)]">{cadence ? "Stel " + cadence + " min in op je COROS" : "Maak een COROS-training"}</h3>
           <p>{cadence ? "Het alarm begint zodra je die sport start. Je krijgt telkens hetzelfde seintje." :
             "Dit plan wisselt van ritme. Zet de blokken één keer klaar in de COROS-app. Daarna start je op je horloge."}</p>
@@ -74,11 +76,12 @@ export function CorosTransfer({ duration, interval, drinkInterval, drinkMl, spor
           {plan.portions.length > 1 && firstBoth && <p className="mt-1">Eten en drinken vallen om de {firstBoth} min samen. Kijk naar de trainingstijd.</p>}
         </div>
         {cadence ? <>
-          <ol className="list-decimal space-y-1 pl-5 marker:text-[var(--accent)]">
-            <li>Kies op je horloge <strong>{bike ? "Road Bike" : "Run"}</strong> of een andere ondersteunde sport. Zet <strong>Activity Alert → Nutrition Alert</strong> op <strong>{cadence} min</strong>.</li>
-            <li>Druk op <strong>Start</strong> bij dezelfde sport. Het eerste seintje volgt na {cadence} min. Je kan je telefoon thuislaten.</li>
-            <li>Controleer het interval opnieuw bij een andere sport of een gewijzigd plan. FuelPlan kan het alarm niet zelf aanpassen.</li>
-          </ol>
+          <p>Het eerste seintje volgt na {cadence} min. Je kan je telefoon thuislaten.</p>
+          <WristGuide brand="COROS" plan={selected} method="Nutrition Alert" steps={[
+            {title:"Kies je sport", content:<>Open <strong>{bike ? "Road Bike" : "Run"}</strong> op je horloge. Ga vóór de start naar <strong>Activity Alert → Nutrition Alert</strong>.</>},
+            {title:"Stel " + cadence + " min in", content:<>Zet het alarm op <strong>{cadence} min</strong>. Controleer dit bij elke wijziging van je plan of sport. Het alarm op je horloge verandert niet vanzelf.</>},
+            {title:"Start op je COROS", content:<>Druk op <strong>Start</strong> bij dezelfde sport. Check na {cadence} min het eerste signaal. Pauzeer en stop op je horloge. Synchroniseer nadien met de COROS-app.</>}
+          ]}/>
           <details className="fp-details">
             <summary>Geen Nutrition Alert op je horloge?</summary>
             <p>Controleer de sportmodus. COROS vermeldt Run, Trail Run, Track Run, Hike, Road Bike, Gravel Bike, Mountain Bike, Mountain Climb en Hybrid Fitness.</p>
@@ -97,15 +100,16 @@ export function CorosTransfer({ duration, interval, drinkInterval, drinkMl, spor
             </li>)}
           </ol>
         </details>
-        <p>Start, pauzeer en stop op je horloge. Laat de livecoach op je telefoon uit. COROS geeft zelf de seintjes en opent de webapp niet. Sla een seintje aan de finish over.</p>
+        <p>Laat de livecoach op je telefoon uit. Sla een seintje aan de finish over.</p>
         <details className="fp-details">
           <summary>Test eerst op je horloge</summary>
           <p>{cadence ? "Stel het alarm tijdelijk in op 5 min. Start je sport en controleer het signaal. Zet het daarna terug op " + cadence + " min." :
             "Maak een proeftraining met twee blokken van één minuut. Controleer of je het seintje krijgt en het volgende blok vanzelf start."}</p>
           <p>Pauzeer en hervat ook even. Controleer de timing en de trilling op je eigen model. Kies bij een ontbrekend signaal de livecoach met je telefoon.</p>
         </details>
-        <p>Synchroniseer na afloop met de COROS-app. Importeer je activiteit via Historiek. Een seintje telt nooit als inname.</p>
+        <details className="fp-details"><summary>Na je training</summary>Synchroniseer met de COROS-app. Importeer je activiteit via Historiek. Een seintje telt nooit als inname.</details>
       </>}
+      <ToPhone brand="COROS" plan={selected}/>
     </section>
   );
 }

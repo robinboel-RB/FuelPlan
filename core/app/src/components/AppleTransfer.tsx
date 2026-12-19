@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { momentLabel } from "@/engine/nutrition";
+import { WristGuide, WristIntervals } from "./WristGuide";
+import { garminPlanCode as watchPlanCode } from "@/integrations/watch/garminCode";
 import { appleCalendar, appleMoments, localMinute, startTime, workoutLink, type ApplePlan } from "@/integrations/watch/applePlan";
 
 function saveFile(file: File) {
@@ -91,16 +92,29 @@ export function AppleTransfer(plan: ApplePlan) {
   const moments = appleMoments(plan);
   const link = workoutLink({...plan, sport});
   if (!link) return <p className="fp-copy">Geen seintjes vóór de finish. Controleer je plan op Home.</p>;
-  const steps = [0, ...moments.map(m => m.minute), plan.duration];
+  const code = plan.duration >= 15 && plan.duration <= 720 ? watchPlanCode(plan) : null;
   const count = moments.length;
   return <section aria-label="Apple Watch instellen" className="space-y-3 text-sm leading-6 text-[var(--muted)]">
     <h3>Starten in Apple Work-out</h3>
-    <p>Start de voorbereide FuelPlan-training op je horloge. Een vrije training start je schema niet. Je hebt onderweg geen iPhone nodig.</p>
-    <p><strong>{plan.duration} min · {count} {count === 1 ? "seintje" : "seintjes"}</strong><br/>
-      Kies Work-out voor seintjes tijdens je training. Agenda gebruikt vaste kloktijden en volgt je sport niet.</p>
+    <p><strong>{plan.duration} min · {count} {count === 1 ? "seintje" : "seintjes"}</strong> · eerste na {moments[0].minute} min</p>
+    <WristGuide brand="Apple Watch" plan={{...plan,sport}} method="Work-out" steps={[
+      {title:"Maak een eigen work-out", content:<>Kies op je horloge <strong>Work-out → {sport === "cycling" ? "Buiten fietsen" : "Buiten hardlopen"}</strong>. Open de doelen van die sport. Kies <strong>Aangepast</strong> en maak een work-out aan.</>},
+      {title:"Voeg de blokken toe", content:<>Kies per blok <strong>Voeg toe → Inspanning → Tijd</strong>. Gebruik de lijst hieronder. Sla de warming-up en coolingdown over. Controleer of het totaal {plan.duration} min is.</>},
+      {title:"Kies je opgeslagen training", content:<>Geef de training de naam <strong>FuelPlan {plan.duration}m</strong>. Start en pauzeer in Work-out. Controleer de eerste wissel na {moments[0].minute} min. Een vrije training start het schema niet.</>}
+    ]}/>
+    <details className="fp-details">
+      <summary>Train zonder iPhone met Work-out</summary>
+      <p>Neem deze blokduren over in volgorde. Een stapwissel is je seintje. De tekst bij de porties blijft in FuelPlan.</p>
+      <WristIntervals plan={plan} label="Werkintervallen"/>
+      <a className="fp-text-link" target="_blank" rel="noopener noreferrer" href="https://support.apple.com/nl-nl/guide/watch/apd66fcd5c5c/watchos">Hulp bij Work-out</a>
+    </details>
     <details className="fp-details">
       <summary>Ik heb de Apple Watch-bèta</summary>
-      <p>Stel de duur en intervallen eenmalig in op je Watch. Kies <strong>Open in Work-out</strong> en start de FuelPlan-training. Controleer de eerste stapwissel. De testapp is nog niet in de App Store beschikbaar.</p>
+      {code ? <>
+        <div className="watch-code"><span className="fp-kicker">Plancode</span><output aria-label="Plancode Apple Watch">{code}</output></div>
+        <p>Open FuelPlan op je Watch en kies {sport === "cycling" ? "Fietsen" : "Lopen"}. Kies <strong>Plancode → Bekijk plan → Overnemen</strong> en controleer de duur en het ritme.</p>
+      </> : <p>Kies een plan van 15 tot 720 minuten voor een plancode.</p>}
+      <p>Kies <strong>Open in Work-out</strong> en start je training. De bèta vereist een eigen installatie via Xcode. Ze staat nog niet in de App Store.</p>
     </details>
     {bridge && <div className="space-y-2">
       <div role="group" aria-label="Sport op Apple Watch" className="account-switch account-devices">
@@ -111,20 +125,13 @@ export function AppleTransfer(plan: ApplePlan) {
       <p>Enkel voor de geïnstalleerde iPhone-bèta. Controleer je plan en voeg het toe aan je Watch.</p>
     </div>}
     <details className="fp-details">
-      <summary>Train zonder iPhone met Work-out</summary>
-      <p>Open Work-out op je horloge. Kies je sport → Doelen → Aangepast → +. Voeg werkintervallen op tijd toe, zonder opwarming of herstel.</p>
-      <p className="mt-2">Neem de duur van elke stap over. Een wissel is je seintje. De tekst hieronder verschijnt bij manuele invoer niet vanzelf op je horloge.</p>
-      <ol className="my-2 max-h-60 overflow-y-auto rounded-xl bg-black/25 px-3" aria-label="Werkintervallen">
-        {steps.slice(0, -1).map((minute, i) => <li key={minute} className="border-b border-white/10 py-2 last:border-0">
-          <strong>Stap {i + 1} · {steps[i+1] - minute} min</strong>
-          <div>{i === 0 ? "Start" : "Bij minuut " + minute + " · " + momentLabel(moments[i-1])}</div>
-        </li>)}
-      </ol>
-      <p>Test de stapwissel vóór vertrek. Start, pauzeer en stop op je horloge. Je inname komt niet automatisch in FuelPlan.</p>
+      <summary>Controleer de trilling op je horloge</summary>
+      <p>Maak een aparte work-out met twee blokken van één minuut. Start op je horloge en pauzeer even. De eerste wissel hoort na één actieve minuut te komen. Controleer de focusinstellingen en voelbare meldingen als je niets voelt. Dit is een echte activiteit in Work-out.</p>
     </details>
     <details className="fp-details">
       <summary>Plan vaste tijden in Apple Agenda</summary>
       <CalendarExport key={link} plan={plan}/>
     </details>
+    <p>Laat je telefoontimer uit. Je kan de opgenomen activiteit na afloop als FIT of TCX toevoegen in Historiek.</p>
   </section>;
 }

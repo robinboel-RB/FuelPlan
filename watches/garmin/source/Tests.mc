@@ -47,7 +47,7 @@ function hydration(logger) {
 }
 
 (:test)
-function rehearsal(logger) {
+function notificationTest(logger) {
     var timer = new PlanTimer();
     var on = Activity.TIMER_STATE_ON;
     timer.configure(1);
@@ -164,4 +164,36 @@ function boundedRetry(logger) {
     if (timer.notifyNow) { return false; }
     timer.update(2400000, on);
     return timer.notifyNow;
+}
+
+(:test)
+function nextAction(logger) {
+    var timer = new PlanTimer();
+    var on = Activity.TIMER_STATE_ON;
+    timer.configure(12022239);
+    timer.update(0, on);
+    if (timer.kind != 2 || timer.seconds != 1200 || timer.percent != 0 ||
+            timer.volume() != 150 || timer.notifyNow) { return false; }
+    timer.update(1199999, on);
+    if (timer.seconds != 1 || timer.kind != 2) { return false; }
+    timer.update(1200000, on);
+    if (timer.seconds != 0 || !timer.notifyNow || timer.kind != 2) { return false; }
+    timer.displayed();
+    timer.update(3599000, on);
+    if (timer.seconds != 1 || timer.kind != 3 || timer.notifyNow) { return false; }
+    timer.update(3600000, on);
+    if (timer.percent != 50 || timer.kind != 3 || timer.seconds != 0) { return false; }
+    timer.update(3600000, Activity.TIMER_STATE_PAUSED);
+    if (timer.kind != 0 || timer.seconds != 0 || timer.notifyNow) { return false; }
+    timer.update(7200000, on);
+    if (timer.percent != 100 || timer.kind != 0 || timer.seconds != 0) { return false; }
+    timer.configure(12020017);
+    timer.update(1000, on);
+    if (timer.kind != 1 || timer.seconds != 3599) { return false; }
+    timer.configure(1);
+    timer.update(0, on);
+    if (timer.kind != 4 || timer.seconds != 60 || timer.notifyNow) { return false; }
+    timer.configure(0);
+    timer.update(0, on);
+    return timer.kind == 0 && timer.seconds == 0 && !timer.notifyNow;
 }

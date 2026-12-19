@@ -23,20 +23,27 @@ function time(m: number) {
   return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
 }
 
-function Schedule({duration, schedule}: {duration:number; schedule:number[]}) {
-  const crowded = schedule.length > 4 || duration - schedule[schedule.length - 1] < duration * .22;
-  const ultra = schedule.length > 30;
+function Schedule({ duration, moments }: { duration: number; moments: ReturnType<typeof plannedMoments> }) {
+  // On narrow screens the list provides exact times when two marks are too close.
+  const dense = moments.some(({ minute }, index) =>
+    minute - (moments[index - 1]?.minute ?? 0) < duration * .2 || duration - minute < duration * .22);
   return <div className="fp-schedule">
-    <div aria-hidden="true" className={"fp-track" + (ultra ? " fp-ultra" : crowded ? " fp-dense" : "")}>
+    {moments.length <= 30 && <div aria-hidden="true" className={"fp-track" + (dense ? " fp-dense" : "")}>
       <span className="fp-line-start">Start</span>
-      {!ultra && schedule.map(m => <i key={m} style={{left: (m / duration * 100) + "%"}}>{!crowded && <b>{time(m)}</b>}</i>)}
+      {moments.map(m => <i key={m.minute} style={{left: (m.minute / duration * 100) + "%"}}
+        className={m.drink ? (m.carbDoseG ? "fp-both" : "fp-water") : undefined}>
+        {!dense && <b>{time(m.minute)}</b>}
+      </i>)}
       <span className="fp-line-end">{time(duration)}</span>
-    </div>
-    {crowded ? <details className="fp-details">
-      <summary>Alle {schedule.length} eetmomenten</summary>
-      <ol className="fp-stamps">{schedule.map((m,i) =>
-        <li key={m}><span>{i+1}</span> {time(m)} <small>30 g</small></li>)}</ol>
-    </details> : <p className="sr-only">Neem 30 g na {schedule.join(", ")} minuten. Einde na {duration} minuten.</p>}
+    </div>}
+    {dense || moments.length > 1 ? <details className="fp-details">
+      <summary>{moments.length} {moments.length === 1 ? "seintje" : "seintjes"} · eerste na {moments[0].minute} min</summary>
+      <ol className="fp-cues" aria-label="Alle geplande meldingen">{moments.map(m => <li key={m.minute}>
+        <time>{time(m.minute)}</time>
+        <span>{m.carbDoseG > 0 && "30 g"}{m.drink && m.carbDoseG > 0 && " + "}
+          {m.drink && (m.drinkMl ? m.drinkMl + " ml bij dorst" : "Dorstcheck")}</span>
+      </li>)}</ol>
+    </details> : <p className="sr-only">Eerste melding na {moments[0].minute} minuten. Einde na {duration} minuten.</p>}
   </div>;
 }
 
@@ -56,6 +63,8 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
   const { drinkInterval, drinkMl } = drinkPlan(input);
   const moments = plannedMoments(duration, input.age, input.plannedCarbsPerHour, input);
   const drinks = moments.filter(m => m.drink);
+  const drinkOnly = !invalid && !schedule.length && drinks.length > 0;
+  const drinkCount = drinks.length + (drinks.length === 1 ? " drinkmoment" : " drinkmomenten");
   const locked = ageLimited || duration <= 75;
   const onWrist = watch.watchOnly && sport !== "triathlon";
   const readyWatch = watch.device && watch.step === 5;
@@ -65,7 +74,7 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
   return <div className="fp-plan">
     <section className="fp-card fp-builder" aria-labelledby="plan-title">
       <div className="fp-cover">
-        <p className="fp-kicker">{saved ? "Trainingsplan" : "Voorbeeldprofiel"}</p>
+        <p className="fp-kicker">{saved ? "Trainingsplan" : "Standaardprofiel"}</p>
         <h2 className="fp-title fp-sport" id="plan-title">
           <select aria-label="Sport" value={sport} onChange={event => onChange({ ...input, sport: sportOf(event.target.value) })}>
             {Object.entries(sports).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
@@ -110,7 +119,7 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
             onClick={() => choose(m)}>{m} <span>min</span></button>)}
         </div>
         <label className="fp-rhythm">
-          <span><Icon name="bell" size={18}/>Eetmeldingen</span>
+          <span><Icon name="fuel" size={18}/>Eten</span>
           <span className="fp-select">
             <select aria-label="Meldingsritme" value={locked ? "0" : input.plannedCarbsPerHour ?? ""} disabled={locked || invalid}
               onChange={event => onChange({ ...input, plannedCarbsPerHour: event.target.value === "" ? null : Number(event.target.value) })}>
@@ -122,41 +131,8 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
             {!locked && <Icon name="down" size={16}/>}
           </span>
         </label>
-      </div>
-    </section>
-    <section className="fp-card fp-loadout" aria-label="Voeding voor onderweg">
-      <div aria-live="polite" aria-atomic="true" className="fp-fuel">
-        <div className="fp-fuel-heading">
-          <div className="fp-fuel-icon"><Icon name="fuel" size={27}/></div>
-          <div>
-            <p className="fp-kicker">{!invalid && schedule.length > 1 ? "Neem " + schedule.length*30 + " g mee" : "Voor onderweg"}</p>
-            <h3>{invalid ? "Controleer je duur" : schedule.length ? schedule.length + " × 30 g koolhydraten" : "Geen eetmeldingen"}</h3>
-          </div>
-        </div>
-        {!invalid && (schedule.length ? <Schedule key={duration + "-" + schedule.length} duration={duration} schedule={schedule}/> :
-          <p className="fp-copy">{ageLimited ? "Uit voor lopers jonger dan 18 jaar." :
-            duration <= 75 ? "Uit voor trainingen tot en met 75 minuten." : "Je hebt de meldingen uitgezet."}</p>)}
-      </div>
-      <div className="fp-open">
-        {onWrist ?
-          <button type="button" className="fp-primary" disabled={invalid} onClick={() => { location.hash = "log"; }}>
-            <Icon name="watch"/> Plan op je horloge <Icon name="arrow"/>
-          </button> :
-          <button className="fp-primary" disabled={invalid || !ready || watch.pending} onClick={open}>
-            Open livecoach <Icon name="arrow"/>
-          </button>}
-        {error && <p role="alert" className="fp-notice">{error}</p>}
-        <p role="status">{watch.pending ? "Rond eerst je polstest af bij Horloges." : invalid ? "Kies een geldige trainingsduur." : onWrist ? "Start je training op je horloge. Neem wijzigingen eerst over." : !ready && !error ? "Plan berekenen…" :
-          sport === "triathlon" ? "Plan enkel fietsen en lopen. Start de timer na het zwemmen." :
-          sport === "cycling" ? "Tijdschema voor je rit. Je start zelf de timer." :
-          offline ? "Tijdschema op dit toestel. Energieschatting niet beschikbaar." :
-          "De timer start pas als je zelf op start tikt."}</p>
-      </div>
-    </section>
-    <section className="fp-options" aria-label="Je training voorbereiden">
-      <div className="fp-card fp-drinks">
-        <label className="fp-rhythm">
-          <span><Icon name="water" size={18}/>Drinkmomenten</span>
+        <label className="fp-rhythm fp-drinks">
+          <span><Icon name="water" size={18}/>Drinken</span>
           <span className="fp-select">
             <select aria-label="Drinkmomenten" disabled={ageLimited || invalid} value={drinkInterval}
               onChange={event => {
@@ -168,9 +144,9 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
             {!ageLimited && <Icon name="down" size={16}/>}
           </span>
         </label>
-        {drinkInterval > 0 && <>
-          <label className="fp-rhythm">
-            <span>Per drinkmoment</span>
+        {drinkInterval > 0 &&
+          <label className="fp-rhythm fp-drinks">
+            <span>Hoeveelheid</span>
             <span className="fp-select">
               <select aria-label="Per drinkmoment" value={drinkMl} disabled={invalid}
                 onChange={event => onChange({ ...input, drinkMl: Number(event.target.value) })}>
@@ -179,21 +155,48 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
               </select>
               <Icon name="down" size={16}/>
             </span>
-          </label>
-          {!invalid && <p className="fp-copy" role="status">{!drinks.length ? "Je training eindigt vóór het eerste drinkmoment." :
-            drinks.length + (drinks.length === 1 ? " drinkmoment" : " drinkmomenten") +
-            (drinkMl ? " · " + (drinks.length * drinkMl) + " ml voorzien" : " · op dorst") +
-            ". Drink naar behoefte. Haal niets in."}</p>}
-          {!!drinks.length && !invalid && <details className="fp-details">
-            <summary>Eten en drinken · {moments.length} seintjes</summary>
-            <ol className="fp-cues">{moments.map(m => <li key={m.minute}>
-              <time>{time(m.minute)}</time>
-              <span>{m.carbDoseG > 0 && "30 g"}{m.drink && m.carbDoseG > 0 && " + "}
-                {m.drink && (m.drinkMl ? m.drinkMl + " ml bij dorst" : "Dorstcheck")}</span>
-            </li>)}</ol>
-          </details>}
-        </>}
+          </label>}
       </div>
+    </section>
+    <section className="fp-card fp-loadout" aria-label="Voeding voor onderweg">
+      <div aria-live="polite" aria-atomic="true" className="fp-fuel">
+        <div className="fp-fuel-heading">
+          <div className={"fp-fuel-icon" + (drinkOnly ? " fp-water" : "")}>
+            <Icon name={drinkOnly ? "water" : "fuel"} size={27}/>
+          </div>
+          <div>
+            <p className="fp-kicker">{!invalid && schedule.length > 1 ? "Neem " + schedule.length*30 + " g mee" : "Voor onderweg"}</p>
+            <h3>{invalid ? "Controleer je duur" : schedule.length ? schedule.length + " × 30 g koolhydraten" : drinkOnly ? drinkCount : "Geen eetmeldingen"}</h3>
+          </div>
+        </div>
+        {!invalid && !schedule.length && !drinkOnly && <p className="fp-copy">{ageLimited ? "Uit voor sporters jonger dan 18 jaar." :
+          duration <= 75 ? "Uit voor trainingen tot en met 75 minuten." : "Je hebt de eetmeldingen uitgezet."}</p>}
+        {!invalid && drinkInterval > 0 && <p className="fp-copy fp-drink-copy">{!drinks.length ? "Je training eindigt vóór het eerste drinkmoment." :
+          <>
+            {!drinkOnly && drinkCount + " · "}
+            {drinkMl > 0 && drinks.length * drinkMl + " ml voorzien. "}
+            Drink op dorst. Haal niets in.
+          </>}</p>}
+        {!invalid && moments.length > 0 &&
+          <Schedule key={duration + "-" + moments.length} duration={duration} moments={moments}/>}
+      </div>
+      <div className="fp-open">
+        {onWrist ?
+          <button type="button" className="fp-primary" disabled={invalid} onClick={() => { location.hash = "log"; }}>
+            <Icon name="watch"/> Plan op je horloge <Icon name="arrow"/>
+          </button> :
+          <button className="fp-primary" disabled={invalid || !ready || watch.pending} onClick={open}>
+            Open livecoach <Icon name="arrow"/>
+          </button>}
+        {error && <p role="alert" className="fp-notice">{error}</p>}
+        <p role="status">{watch.pending ? "Rond eerst je polstest af bij Horloges." : invalid ? "Kies een geldige trainingsduur." : onWrist ? "Start je training op je horloge. Neem eerst je plan over." : !ready && !error ? "Plan berekenen…" :
+          sport === "triathlon" ? "Plan enkel fietsen en lopen. Start de timer na het zwemmen." :
+          sport === "cycling" ? "Tijdschema voor je rit. Je start zelf de timer." :
+          offline ? "Tijdschema op dit toestel. Energieschatting niet beschikbaar." :
+          "Je start de timer in de volgende stap."}</p>
+      </div>
+    </section>
+    <section className="fp-options" aria-label="Je training voorbereiden">
       <a href="#log" className="fp-entry">
         <Icon name="watch" size={23}/><div>
           <h3>{onWrist ? "Startmethode wijzigen" : watch.pending ? "Bevestig je horlogetest" : readyWatch ? watch.device : watch.step > 1 ? "Verder met instellen" : "Horloge instellen"}</h3>
@@ -201,15 +204,12 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
             watch.step > 1 ? (watch.device || "Horloge") + " · Stap " + watch.step + " van 4" : "Kies je merk en test je meldingen"}</p>
         </div><Icon name="chevron" size={18}/>
       </a>
-      <a href="#simulation" className="fp-entry">
-        <Icon name="play" size={23}/><div><h3>Plan uitproberen</h3><p>Simulatie zonder meldingen</p></div><Icon name="chevron" size={18}/>
-      </a>
     </section>
     <details className="fp-advice fp-details">
       <summary><Icon name="help" size={20}/>Hoe werkt je voedingsplan?</summary>
       <p>Tot en met 75 min en onder 18 jaar staan eetmeldingen uit. Daarna krijg je standaard om de 60 minuten een seintje voor 30 g. Duurt je training langer dan 150 minuten, dan komt het om de 30 minuten. We plannen geen portie op de finish. Bij een training van 120 minuten krijg je dus één eetmelding, na 60 minuten.</p>
       {ready && !offline && !invalid && Number.isFinite(energy) && energy > 0 && <p>
-        Geschat verbruik voor dit {saved ? "profiel" : "voorbeeldprofiel"} · ongeveer {Math.round(energy / 10) * 10} kcal voor de hele training. Dit is een ruwe schatting en bepaalt je inname niet.
+        Geschat verbruik voor dit {saved ? "profiel" : "standaardprofiel"} · ongeveer {Math.round(energy / 10) * 10} kcal voor de hele training. Dit is een ruwe schatting en bepaalt je inname niet.
       </p>}
       <p>De energieschatting geldt alleen voor lopen. Bij fietsen en triatlon gebruiken we je actieve tijd. Voor triatlon start je na het zwemmen en reken je de wissel mee.</p>
       <p>Voor gezonde volwassenen. Drink op dorst en test je porties op training. Ben je minderjarig of heb je diabetes, hart- of nierproblemen of een vochtbeperking? Bespreek je plan met een zorgverlener.</p>

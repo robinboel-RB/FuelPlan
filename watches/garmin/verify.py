@@ -45,15 +45,19 @@ def validate_sources():
                 "Unexpected plan code range")
     source = (ROOT / "source/FuelPlanApp.mc").read_text()
     require(f"class {app.attrib['entry']} extends Application.AppBase" in source, "Unknown entry point")
+    require("class FuelPlanField extends WatchUi.DataField " in source and
+            "getObscurityFlags()" in source and "getBackgroundColor()" in source,
+            "Missing field layout or background handling")
     tests = (ROOT / "source/Tests.mc").read_text()
     names = re.findall(r"\(:test\)\s+function\s+(\w+)\(", tests)
     for event in ("Start", "Resume", "Pause", "Stop", "Reset"):
         require(f"function onTimer{event}()" in source, f"Missing timer callback {event}")
-    require({"boundaries", "inactive", "hydration", "rehearsal", "watchStartAndStop",
+    require({"boundaries", "inactive", "hydration", "notificationTest", "nextAction", "watchStartAndStop",
              "staleOrInterruptedAlert", "fieldReload", "sportSelection", "boundedRetry"}.issubset(names),
             "Missing device tests")
     if shutil.which("node"):
         subprocess.run(["node", str(ROOT / "model-test.mjs")], cwd=ROOT, timeout=30, check=True)
+        subprocess.run(["node", str(ROOT / "layout-test.mjs")], cwd=ROOT, timeout=30, check=True)
     else:
         print("Timer model skipped (requires Node.js 20+).", flush=True)
     print("XML, resource references and device matrix OK (not a native build).", flush=True)

@@ -21,6 +21,7 @@ const source = timer.split("\n").map(line => {
   if (line.startsWith("    function ")) return line.replace("function ", "");
   return line.replace(instance, "this.$1");
 }).join("\n")
+  .replace("ms / (this._duration * 600)", "Math.trunc(ms / (this._duration * 600))")
   .replace(/(code|value|ms) \/ (\d+)/g, "Math.trunc($1 / $2)")
   .replace(/(code|receipt\[1\]) instanceof Lang.Number/g, "Number.isInteger($1)")
   .replace(/receipt instanceof Lang.Array/g, "Array.isArray(receipt)")
@@ -59,6 +60,14 @@ for (const duration of [1, 15, 16, 45, 60, 75, 76, 90, 120, 150, 151, 180, 600, 
         assert.equal(plan.notifyNow, false);
         const label = plan.update(ms, Activity.TIMER_STATE_ON);
         assert.equal(plan.notifyNow, cue);
+        const firstFood = food ? Math.ceil((m || 1) / food) * food : duration;
+        const firstDrink = drink ? Math.ceil((m || 1) / drink) * drink : duration;
+        const first = Math.min(firstFood, firstDrink);
+        const kind = first >= duration ? 0 : (first === firstFood ? 1 : 0) + (first === firstDrink ? 2 : 0);
+        assert.equal(plan.kind, kind);
+        assert.equal(plan.seconds, kind ? (first - m) * 60 : 0);
+        if (drink) assert.equal(plan.volume(), ml);
+        if (food || drink) assert.equal(plan.percent, Math.floor(m * 100 / duration));
         if (cue) {
           assert.equal(label.includes("30 g"), eat);
           assert.equal(label.includes(ml ? ml + " ml?" : "Dorst?"), water);
