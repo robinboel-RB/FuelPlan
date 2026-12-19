@@ -82,7 +82,7 @@ jobs:
           java -cp build/check be.fuelplan.watch.PhonePlanTest
           java -cp build/check be.fuelplan.watch.GarminFitTest
       - name: Build and lint the paired Android and Wear OS apps
-        run: gradle :assembleDebug :phone:assembleDebug :phone:testDebugUnitTest :lintDebug :phone:lintDebug --no-daemon
+        run: gradle :assembleDebug :phone:assembleDebug :testDebugUnitTest :phone:testDebugUnitTest :lintDebug :phone:lintDebug --no-daemon
       - name: Show Android lint errors
         if: failure()
         run: |

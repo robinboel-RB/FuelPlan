@@ -97,7 +97,7 @@ export function AppleTransfer(plan: ApplePlan) {
     <p><strong>{plan.duration} min · {count} {count === 1 ? "seintje" : "seintjes"}</strong><br/>
       Kies één methode. Laat de meldingen van de livecoach uit als je Work-out of Agenda gebruikt.</p>
     {bridge && <div className="space-y-2">
-      <div role="group" aria-label="Sport op Apple Watch" className="account-switch">
+      <div role="group" aria-label="Sport op Apple Watch" className="account-switch account-devices">
         <button type="button" aria-pressed={sport === "running"} onClick={() => choose("running")}>Lopen</button>
         <button type="button" aria-pressed={sport === "cycling"} onClick={() => choose("cycling")}>Fietsen</button>
       </div>

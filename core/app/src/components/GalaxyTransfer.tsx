@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { galaxyIntent, galaxyResult, type GalaxyPlan } from "@/integrations/watch/galaxy";
 import { recordActivity } from "@/state/history";
+import { sports, sportOf, type Sport } from "@/engine/fuelingEngine";
 import { timeline } from "@/engine/nutrition";
 
-export function GalaxyTransfer(props: GalaxyPlan & { onImport?: () => void }) {
+export function GalaxyTransfer(props: GalaxyPlan & { sport?: Sport; onImport?: () => void }) {
   const { duration, interval, drinkInterval, drinkMl } = props;
   const link = galaxyIntent(props);
+  const [discipline, setDiscipline] = useState(sportOf(props.sport));
   const [opened, setOpened] = useState(false);
   const [code, setCode] = useState("");
   const [notice, setNotice] = useState("");
@@ -16,7 +18,7 @@ export function GalaxyTransfer(props: GalaxyPlan & { onImport?: () => void }) {
   function save() {
     if (!entry) return;
     try {
-      const added = recordActivity(entry);
+      const added = recordActivity({ ...entry, sport: sports[discipline] });
       setCode("");
       setNotice(added ? "Training bewaard in Historiek." : "Deze training staat al in Historiek.");
       props.onImport?.();
@@ -51,6 +53,11 @@ export function GalaxyTransfer(props: GalaxyPlan & { onImport?: () => void }) {
       {entry ? <>
         <p>{new Date(entry.startMs).toLocaleString("nl-BE")} · {Math.floor(entry.durationSeconds / 60)} min {entry.durationSeconds % 60} s
           {" · "}{entry.carbs} g · {drinkTotal(entry.drinks, entry.waterMl)}</p>
+        <label className="block my-3">Sport van deze training
+          <select className="block w-full rounded-xl bg-black/30 p-2" value={discipline} onChange={e => setDiscipline(sportOf(e.target.value))}>
+            {Object.entries(sports).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
         <button type="button" className="fp-primary" onClick={save}>Bewaar in Historiek</button>
       </> : code && <p role="alert">Deze code klopt niet. Kopieer de volledige code uit de Android-app en controleer de klok van je horloge.</p>}
       {notice && <p role="status">{notice}</p>}

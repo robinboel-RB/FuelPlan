@@ -66,7 +66,7 @@ describe("closed-app watch test", () => {
     vi.useRealTimers();
   });
 
-  it.each(["garmin", "coros", "galaxy", "apple"])("schedules exactly one %s test and delivers a local code", async watchTest => {
+  it.each(["garmin", "coros", "galaxy", "apple", "mirror"])("schedules exactly one %s test and delivers a local code", async watchTest => {
     const started = Date.now();
     const request = { watchTest, mobilePlanId };
     const result = await startServerSession(post(request));
@@ -256,5 +256,27 @@ describe("watch receipts in the service worker", () => {
     await worker.dispatch("notificationclick", { notification });
     expect(navigate).toHaveBeenCalledWith(origin + "/#log");
     expect(focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("explicit push answers on supported devices", () => {
+  it("only queues an explicit live action, expires it and never opens a second page", async () => {
+    const w = loadWorker();
+    const data = {url:"/live-session", planId:mobilePlanId, tag:"fuelplan-both-60", expiresAt:Date.now()+60_000};
+    await w.push({...data,title:"Eten en drinken",body:"30 g · 150 ml"});
+    expect(w.notify.mock.calls[0][1]).toMatchObject({
+      data, actions:[{action:"taken",title:"Beide genomen"},{action:"skip"}]
+    });
+    expect(w.records.size).toBe(0);
+    const click = (action: string, value: typeof data) =>
+      w.dispatch("notificationclick", {action, notification:{close:vi.fn(), data:value}});
+    await click("taken",{...data,expiresAt:Date.now()-1});
+    await click("taken",{...data,tag:"fuelplan-watch-garmin-"+nonce});
+    expect(w.records.size).toBe(0);
+    await click("taken",data);
+    await click("skip",data);
+    expect(w.records.size).toBe(1);
+    expect(await [...w.records.values()][0].json()).toMatchObject({planId:mobilePlanId,answer:"taken",tag:data.tag});
+    expect(w.clients.openWindow).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,12 @@ Wil je nagaan of de meldingen ook **tijdens het sporten** aankomen? Doe de polst
 
 De telefoon kan vaststellen dat hij een melding heeft getoond. Alleen de drager kan bevestigen dat ze ook op het horloge verscheen. Een geslaagde test geldt voor de gebruikte combinatie van horloge, telefoon, app en instellingen.
 
+## Een reactie of een sensor testen
+
+1. Controleer bij een echte trainingsmelding of je toestel actieknoppen toont. Duid alleen aan wat je genomen hebt. Kies anders **Overslaan**. Open de livecoach opnieuw en controleer of je keuze één keer verschijnt. De testcode op je pols is een aparte controle zonder voedingsregistratie.
+2. Open **Hartslag via bluetooth**. Zet hartslag uitzenden aan op een geschikte sensor en kies **Koppel hartslagsensor**. Vergelijk met de meting op je sensor. Schakel de zender uit en controleer of de oude waarde verdwijnt.
+3. Verbind opnieuw, vergrendel je telefoon en open daarna de livecoach. De meting is gestopt als de pagina verborgen werd. De actieve tijd loopt door en je meldingenschema blijft behouden.
+
 ## Zonder telefoon
 
 Test één methode tegelijk. Laat de livecoach op de telefoon uit als je horloge het plan zelfstandig volgt.

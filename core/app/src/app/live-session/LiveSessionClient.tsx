@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { sports, sportOf } from "@/engine/fuelingEngine";
+import { Pulse } from "@/components/Pulse";
 import { Brand, Icon } from "@/ui/Navigation";
 import "./live.css";
 import { PushNotificationManager } from "@/components/PushNotificationManager";
@@ -542,7 +544,7 @@ export function LiveSessionClient() {
       serverState && serverState !== "active" ? "Geen meldingen meer gepland" :
       binding.partial || serverStatus?.failedCount ? "Enkele meldingen ontbreken. Bekijk je tijdschema." :
       serverMessage === "Meldingen hersteld." ? "Meldingen hersteld." : "Meldingen ingepland") :
-    binding ? (binding.state === "stopping" ? "Meldingen stoppen…" : "Even wachten op de bevestiging…") :
+    binding ? (binding.state === "stopping" ? (stopFailed ? "Stop nog niet bevestigd" : "Meldingen stoppen…") : "Even wachten op de bevestiging…") :
     autoPush && !running ? (paused ? "Automatische meldingen bij het hervatten" : "Automatische meldingen bij de start") :
     localAlerts && browserStatus === "permission-granted" ? "Meldingen aan zolang de app open is" :
     "Meldingen uit · alleen het scherm";
@@ -573,7 +575,7 @@ export function LiveSessionClient() {
           <h1 className="fp-title">Livecoach</h1>
           {session.calculationStatus === "idle" ? <p>Je plan laden…</p> :
           <><p className="fp-copy">{session.calculationError || "Geen actieve sessie."}</p>
-          <a href="/" className="fp-primary">Maak een loopplan op Home</a>
+          <a href="/" className="fp-primary">Maak een trainingsplan op Home</a>
           <a href="/#log" className="fp-text-link">FuelPlan installeren</a></>}
         </section> : <>
           <section className="fp-card lc-panel" data-state={session.liveSessionStatus}>
@@ -610,7 +612,8 @@ export function LiveSessionClient() {
                     <p>{scheduled.length ? "Geen volgende portie gepland" : "Geen eetmomenten gepland"}</p>}
               </div>
               {idle && <>
-                <p className="fp-copy">{scheduled.length > 0 && <strong>{counts} voorzien. </strong>}Start je ook een activiteit op je horloge? Doe dat apart.</p>
+                <p className="fp-copy">{scheduled.length > 0 && <strong>{counts} voorzien. </strong>}{session.input.sport === "triathlon" ? "Start pas na het zwemmen. " :
+                  sports[sportOf(session.input.sport)] + " · "}Start je ook een activiteit op je horloge? Doe dat apart.</p>
                 <button className="fp-primary lc-action" onClick={startOrResume}>
                   <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2v16l13-8z" fill="currentColor"/></svg>
                   Start echte training
@@ -649,6 +652,7 @@ export function LiveSessionClient() {
             {serverMessage && (finished || serverMessage !== channel) && serverMessage !== "Meldingen hersteld." && binding?.state !== "stopping" &&
               <p className="fp-copy" role="status">{serverMessage}</p>}
           </section>
+          {!finished && <Pulse/>}
           {!finished && scheduled.length > 0 && <section className="fp-card lc-settings">
             <div className="lc-channel" role="status">
               <Icon name="bell"/>
@@ -660,6 +664,7 @@ export function LiveSessionClient() {
             {idle && !autoPush && <a href="/#log" className="fp-text-link">Meldingen en horloge instellen</a>}
             <details className="fp-details">
               <summary>Meldingen beheren</summary>
+              <p className="fp-copy mb-3">Op ondersteunde toestellen kan je rechtstreeks in een geplande melding bevestigen of overslaan. Kies bij een dubbel seintje alleen ‘Beide genomen’ als je beide porties nam. Je kan ook apart registreren in de livecoach.</p>
               <div className="space-y-3">
                 {autoPush ? <button className="fp-secondary w-full" onClick={disableAutoPush}>Automatische meldingen uitzetten</button> :
                   <button className="fp-secondary w-full" disabled={!!binding || browserStatus === "unsupported" || browserStatus === "permission-denied"}

@@ -11,6 +11,7 @@ export interface FuelPlanPushPayload {
   badge?: string;
   requireInteraction?: boolean;
   expiresAt?: number;
+  planId?: string;
 }
 
 export interface PushSendSummary {
@@ -145,6 +146,7 @@ function normalizePayload(payload: FuelPlanPushPayload): FuelPlanPushPayload {
     icon: sanitizeUrl(payload.icon) || DEFAULT_PUSH_ICON,
     badge: sanitizeUrl(payload.badge) || DEFAULT_PUSH_BADGE,
     expiresAt: payload.expiresAt,
+    planId: payload.planId && /^mobile_[a-f0-9]{32}$/.test(payload.planId) ? payload.planId : undefined,
     requireInteraction: Boolean(payload.requireInteraction)
   };
 }

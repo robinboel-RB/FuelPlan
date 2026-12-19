@@ -4,7 +4,7 @@
 
 Open [FuelPlan op je telefoon](https://app-phi-flame-83.vercel.app/#log) op de telefoon die gekoppeld is aan je horloge. De webapp in `core/app` bevat het trainingsplan, de livecoach, de installatiegids, de test, je profiel, je historiek en de simulatie. Je hoeft geen apart FuelPlan-bestand op je telefoon of horloge te zetten.
 
-1. Kies **Galaxy Watch**, **Garmin** of **COROS**. Tik op **FuelPlan installeren** als je de knop ziet. De gids toont anders de stappen via het browsermenu. Open het icoon op je beginscherm en ga naar **Horloges**.
+1. Kies **Galaxy Watch**, **Garmin**, **COROS** of **Apple Watch**. Voor andere modellen met doorgestuurde meldingen kies je **Ander horloge**. Tik op **FuelPlan installeren** als je de knop ziet. De gids toont anders de stappen via het browsermenu. Open het icoon op je beginscherm en ga naar **Horloges**.
 2. Tik op **Verder naar meldingen**. Sta meldingen toe en wacht tot je telefoon is aangemeld.
 3. Volg de instellingen voor jouw merk. Je telefoon geeft meldingen van FuelPlan of de browser door. Controleer de instellingen ook tijdens een activiteit. De keuze in de gids bepaalt de uitleg en de bijgehouden test, niet welke verbonden toestellen de melding ontvangen.
 4. Tik op **Start test van 30 seconden**, wacht op de bevestiging, sluit FuelPlan en vergrendel je telefoon. Onthoud de vier cijfers op je pols. Open de melding of ga via **Horloges** terug naar je test. Bevestig de code binnen vijf minuten en kies **Gebruik bij trainingen**. De telefoon kan niet zelf vaststellen of de melding op je horloge verscheen.
@@ -13,7 +13,7 @@ Een test start geen training en maakt geen historiek aan. **Geen melding op je h
 
 ## Starten en stoppen
 
-1. Controleer **Profiel** en kies je duur en meldingsritme op **Home**. Kijk na of er eetmomenten gepland zijn.
+1. Controleer **Profiel**. Tik bovenaan op **Lopen** om van sport te wisselen. Stel op **Home** de duur, eetmeldingen en eventueel drinkmomenten in. Bij fietsen telt de actieve fietstijd. Kies bij triatlon de duur voor fietsen en lopen samen en start na het zwemmen. Alleen bij lopen schat FuelPlan de energie en afstand.
 2. Tik op **Open livecoach → Start echte training**. Wacht bij automatische meldingen tot je **Meldingen ingepland** ziet. Neem je telefoon met internet en bluetooth mee. Gebruik één meldingsbron tegelijk.
 3. Pauzeer en hervat in FuelPlan. Bij hervatten wordt na een bevestigde stop alleen het resterende schema gepland als je automatisch plannen hebt ingeschakeld. Pauzeer een eventuele sportregistratie op je horloge apart.
 4. Noteer je werkelijke inname en kies **Afronden en bewaren → Ja, bewaar training**. Na herladen brengt **Terug naar livecoach** je terug. Onder **Historiek** kan je ook een FIT of TCX lokaal importeren. Gegevens blijven in dezelfde browser op hetzelfde webadres. Een vorige Android-testapp, privévenster of ander webadres heeft aparte lokale gegevens.
@@ -23,6 +23,8 @@ Een test start geen training en maakt geen historiek aan. **Geen melding op je h
 | Galaxy Watch | [Galaxy Wearable](https://www.samsung.com/nl/support/mobile-devices/manage-notifications-on-galaxy-watch/) → Horloge-instellingen → Meldingen → App-meldingen |
 | Garmin | [Garmin Connect](https://support.garmin.com/nl-NL/?faq=jusyWiwXtF4512Rb8jnLOA) → Meer → Instellingen → Meldingen → App-meldingen |
 | COROS | [COROS](https://support.coros.com/hc/en-us/articles/360039841292-Using-Notifications-During-Workouts) → Profiel → horloge → Meldingen. Kies eventueel Other. De originele PACE toont geen meldingen tijdens een activiteit. |
+| Apple Watch | Installeer via Safari op het iPhone-beginscherm. Controleer de meldingen en de focusinstellingen in de Watch-app. Test met je iPhone vergrendeld. |
+| Ander horloge | Laat je gekoppelde telefoon meldingen doorsturen. Test dit ook tijdens de training. |
 
 **Simulatie** is een aparte gele testomgeving. Eén seconde telt voor één minuut.
 De test stuurt geen meldingen, opent geen horloge en bewaart geen echte training.
@@ -81,12 +83,24 @@ voor een lokale integriteitscontrole, timertijd en afstand. Controleer bij
 distributie de eigen licentie van die afhankelijkheid. De FIT-module wordt
 bij het eerste gebruik gedownload. De bestanden zelf blijven op je toestel.
 
-### Optionele alternatieven zonder telefoon
+### Trainen zonder telefoon
 
-Bij Garmin en COROS vind je onder **Zonder telefoon trainen** respectievelijk de [FIT-export](watches/garmin/README.md) en de [manuele instelling op je horloge](docs/COROS.md). De oude experimenten voor Android en Wear OS staan apart in [watches/galaxy](watches/galaxy/README.md) en zijn geen onderdeel van de installatiegids.
+Kies **Horloges → Zonder telefoon trainen**. Volg de [polstest](docs/POLSTEST.md) voor jouw toestel. De beschikbaarheid hangt af van je model en softwareversie.
 
-Geen van de drie routes deelt live sensordata met de webapp. Gebruik één
-meldingsbron tegelijk. Een zelfstandige horlogetimer moet je apart pauzeren.
+| Toestel | Plan op je horloge | Na afloop |
+| --- | --- | --- |
+| [Garmin](watches/garmin/README.md) | Zet de FIT-training op een compatibel toestel. Test eerst de korte proeftraining. | Importeer de geregistreerde activiteit als FIT of TCX. |
+| [Galaxy Watch met Wear OS](watches/galaxy/README.md) | De twee bij elkaar horende testapps sturen je plan naar de zelfstandige timer op het horloge. | Haal je resultaat op in de telefoonapp en bevestig de resultaatcode in de webapp. Samsung Health bedien je apart. |
+| [COROS](docs/COROS.md) | Neem een vast interval manueel over als Nutrition Alert. Gebruik bij wisselende intervallen de telefoon. | Importeer een bestand lokaal of geef eenmalig toegang tot een afgeronde activiteit via je COROS-account. Bij die laatste optie verwerkt de server het bestand tijdelijk. |
+| [Apple Watch](docs/APPLE.md) | Neem stappen over in Work-out of importeer vaste tijdstippen in Agenda. Die schuiven niet mee bij een pauze. | De optionele iPhone-bèta voor WorkoutKit en HealthKit vereist een eigen Xcode-installatie en ondertekening. |
+
+### Hartslag en meldingen
+
+Onder **Hartslag via bluetooth** in de livecoach kan je zelf een sensor kiezen in een [ondersteunde browser](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API). Een horloge of borstband moet de [Bluetooth Heart Rate Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/HRS_v1.0/out/en/index-en.html) uitzenden. De livewaarde blijft op het zichtbare scherm, wordt niet bewaard en past je porties niet aan. Bij een verborgen scherm stopt de meting. De timer loopt verder.
+
+Wanneer je toestel actieknoppen in een webmelding toont, kan je een portie bevestigen of **Overslaan** kiezen. **Beide genomen** bevestigt het volledige gecombineerde moment. Open de livecoach om alleen het eten of alleen het drinken aan te duiden. Gewoon openen van de melding telt nooit als inname. Heropen de livecoach op dezelfde telefoon om je antwoorden te verwerken.
+
+Gebruik één meldingsbron tegelijk. Een zelfstandige horlogetimer moet je apart pauzeren.
 Met **Meldingen beheren → Plan meldingen** neemt Web Push de toekomstige meldingen over
 van een lopende telefoonsessie. Hiervoor heb je een actief abonnement en
 een geconfigureerde server nodig. Aflevering bij een gesloten pagina hangt af van je toestel, toestemming, netwerk en serverconfiguratie.
@@ -197,7 +211,7 @@ De GitHub Actions workflow draait dezelfde hoofdchecks voor pull requests en
 pushes naar `main`. De browserproeven gebruiken synthetische gegevens, een
 lokale productiebuild en de echte Next- en Python-berekening. De externe
 pushdienst wordt in de tests gesimuleerd. De Android-job bouwt en controleert
-beide debug-APK's, ook op overeenkomende app-ID en ondertekening.
+beide debug-APK's, ook op overeenkomende app-ID en ondertekening. De macOS-job test de planoverdracht en bouwt de iPhone-app voor de simulator. Voor Connect IQ controleert de workflow de manifest- en bronverwijzingen. Voor de native Garmin-build heb je de SDK en een ontwikkelaarssleutel nodig.
 
 ## Deployment
 

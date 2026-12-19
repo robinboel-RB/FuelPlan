@@ -22,6 +22,11 @@ const settings = {
     path: "Mijn Watch → Meldingen → Spiegel iPhone-meldingen",
     tip: "Draag je ontgrendelde Watch. Controleer je focus en vergrendel de iPhone voor de test."
   },
+  "Ander horloge": {
+    app: "de app waarmee je horloge gekoppeld is",
+    path: "Meldingen → App-meldingen of Slimme meldingen",
+    tip: "Sta meldingen ook toe tijdens activiteiten. Test dit met je eigen sportprofiel. Zonder ondersteuning voor doorgestuurde meldingen kan je de livecoach op je telefoon volgen."
+  },
   Garmin: {
     app: "Garmin Connect",
     path: "Meer → Instellingen → Meldingen → App-meldingen",
@@ -164,7 +169,7 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
         className={i < step ? "reached" : ""}>{label}</li>)}
     </ol>}
     {step !== 4 && <div role="group" aria-label="Kies je horloge" className="wrist-picker">
-      {devices.map(name => <button key={name} type="button" aria-pressed={name === device}
+      {devices.filter(name => name !== "Ander horloge").map(name => <button key={name} type="button" aria-pressed={name === device}
         onClick={() => changeDevice(name)}>
         <WatchFace name={name}/>
         <span>{name}</span>
@@ -175,16 +180,17 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
       </button>)}
     </div>}
     {step === 4 && <button type="button" aria-pressed="true" disabled className="wrist-locked"><WatchFace name={device}/>{device}</button>}
+    {device === "Ander horloge" && step !== 4 && <p className="wrist-status">Ander horloge · Test of je toestel meldingen van je telefoon toont. Herhaal de test bij elke toestelwissel.</p>}
     {step === 1 && <InstallGuide onContinue={() => go(2)}/>}
     {step === 2 && <PushNotificationManager onContinue={() => go(3)}/>}
     {step === 3 && <section className="wrist-stage">
-      <h3>Stel je {device} in</h3>
+      <h3>{device === "Ander horloge" ? "Meldingen doorgeven" : "Stel je " + device + " in"}</h3>
       <WatchSteps device={device}/>
       <button className="fp-primary" onClick={() => go(4)}>Naar de test</button>
     </section>}
     {step === 4 && <WristTest key={device} device={device} onVerified={verified} onBack={() => go(3)}/>}
     {step === 5 && <section className="wrist-stage">
-      <h3>Getest op je {device}</h3>
+      <h3>{device === "Ander horloge" ? "Getest via je telefoon" : "Getest op je " + device}</h3>
       <p className="fp-copy">Je bevestigde de code op {new Date(confirmed).toLocaleString("nl-BE",{dateStyle:"short", timeStyle:"short"})}.</p>
       <div role="status" className="wrist-status">
         <strong>{automatic ? "Automatische meldingen staan aan" : "Automatische meldingen staan uit"}</strong>
@@ -196,13 +202,15 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
       <a className={automatic ? "fp-primary" : "fp-text-link wrist-centered"} href="#home">Maak mijn trainingsplan</a>
       <details className="fp-details">
         <summary>Test en instellingen</summary>
-        <p className="fp-copy">De test geldt voor dit horloge. Automatische meldingen gelden voor je telefoon. FuelPlan leest geen livegegevens van je horloge.</p>
+        <p className="fp-copy">De test geldt voor dit horloge. Automatische meldingen gelden voor je telefoon. Een hartslagsensor koppel je apart in de livecoach.</p>
         <button className="fp-text-link" onClick={() => go(2)}>Opnieuw testen</button>
         <button className="fp-text-link" onClick={() => go(1)}>Installatie bekijken</button>
         {automatic && <button className="fp-text-link" onClick={toggle}>Automatisch plannen uitzetten</button>}
       </details>
     </section>}
     {(step === 2 || step === 3) && <button className="fp-text-link wrist-back" onClick={() => go(step-1)}>Terug</button>}
+    {step !== 4 && device !== "Ander horloge" &&
+      <button className="fp-text-link wrist-centered" onClick={() => changeDevice("Ander horloge")}>Ander horloge</button>}
     {error && <p role="alert" className="fp-notice">{error}</p>}
   </div>;
 }

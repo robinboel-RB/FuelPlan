@@ -121,7 +121,7 @@ export default function HomePage() {
         {page === "home" && !active && <RunPlan watch={watch} input={input} saved={saved} schedule={schedule} onChange={changePlan}
           ready={latest} offline={session.offlinePlan} energy={session.plan.totalKcal} error={session.calculationError} open={session.startLiveSession}/>}
         {(page === "history" || page === "log") && (watchInput || page === "history" ?
-          <TrainingLog {...drinkPlan(watchInput ?? input)} duration={watchInput?.segmentDurationMin ?? input.segmentDurationMin}
+          <TrainingLog sport={watchInput?.sport} {...drinkPlan(watchInput ?? input)} duration={watchInput?.segmentDurationMin ?? input.segmentDurationMin}
             busy={!!active || !!serverWarning}
             interval={active?.input ? nutrition(active.input.segmentDurationMin, active.input.age, active.input.plannedCarbsPerHour).interval : interval}
             view={page === "history" ? "history" : "watch"}/> :

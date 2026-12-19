@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { drinkPlan } from "@/engine/nutrition";
-import { DEFAULT_COACH_INPUT, sanitizeCoachInput, type CoachInput } from "@/engine/fuelingEngine";
+import { sportOf, DEFAULT_COACH_INPUT, sanitizeCoachInput, type CoachInput } from "@/engine/fuelingEngine";
 import { formatPaceInput, parsePaceToSpeedMPerMin } from "@/utils/format";
 
 import "./account.css";
@@ -70,6 +70,7 @@ export function restoreProfile() {
       const prefs = JSON.parse(raw);
       if (!validPlan({ ...prefs, age: input.age })) throw Error();
       input.segmentDurationMin = input.cumulativeTimeMin = prefs.segmentDurationMin;
+      input.sport = sportOf(prefs.sport);
       input.plannedCarbsPerHour = prefs.plannedCarbsPerHour;
       Object.assign(input, drinkPlan({ ...prefs, age: input.age }));
     }
@@ -77,8 +78,8 @@ export function restoreProfile() {
   return { input, saved, warning: warnings.join(" ") };
 }
 
-export function savePreferences({ segmentDurationMin, plannedCarbsPerHour, drinkInterval, drinkMl }: CoachInput) {
-  localStorage.setItem(PREFERENCES, JSON.stringify({ segmentDurationMin, plannedCarbsPerHour, drinkInterval, drinkMl }));
+export function savePreferences({ segmentDurationMin, sport, plannedCarbsPerHour, drinkInterval, drinkMl }: CoachInput) {
+  localStorage.setItem(PREFERENCES, JSON.stringify({ segmentDurationMin, sport, plannedCarbsPerHour, drinkInterval, drinkMl }));
 }
 
 interface SetupPanelProps {
@@ -175,7 +176,7 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
     if (!validProfile(next)) return setError("Controleer de ingevulde waarden.");
     const clean = sanitizeCoachInput(next);
     try {
-      const { segmentDurationMin, cumulativeTimeMin, plannedCarbsPerHour, drinkInterval, drinkMl, ...profile } = clean;
+      const { segmentDurationMin, cumulativeTimeMin, sport, plannedCarbsPerHour, drinkInterval, drinkMl, ...profile } = clean;
       savePreferences(clean);
       localStorage.setItem(PROFILE, JSON.stringify(profile));
     } catch {

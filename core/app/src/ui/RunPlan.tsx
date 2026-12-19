@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { drinkPlan, DRINK_INTERVALS, DRINK_VOLUMES, plannedMoments } from "@/engine/nutrition";
-import type { CoachInput } from "@/engine/fuelingEngine";
+import { sports, sportOf, type CoachInput } from "@/engine/fuelingEngine";
 import { formatPaceInput } from "@/utils/format";
 import { Icon, type useWatchState } from "./Navigation";
 
@@ -42,6 +42,7 @@ function Schedule({duration, schedule}: {duration:number; schedule:number[]}) {
 
 export function RunPlan({ input, schedule, saved, ready, offline, energy, error, onChange, open, watch }: Props) {
   const duration = input.segmentDurationMin;
+  const sport = sportOf(input.sport);
   const [draft, setDraft] = useState<string | null>(null);
   const invalid = draft !== null && (!/^\d+$/.test(draft) || +draft < 1 || +draft > 4320);
   function choose(minutes: number) {
@@ -63,16 +64,21 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
   return <div className="fp-plan">
     <section className="fp-card fp-builder" aria-labelledby="plan-title">
       <div className="fp-cover">
-        <p className="fp-kicker">{saved ? "Hardlopen" : "Voorbeeldprofiel"}</p>
-        <h2 className="fp-title" id="plan-title">Je loopplan</h2>
-        <a href="#settings" aria-label={"Profiel en tempo wijzigen, " + pace + " per kilometer"}>
+        <p className="fp-kicker">{saved ? "Trainingsplan" : "Voorbeeldprofiel"}</p>
+        <h2 className="fp-title fp-sport" id="plan-title">
+          <select aria-label="Sport" value={sport} onChange={event => onChange({ ...input, sport: sportOf(event.target.value) })}>
+            {Object.entries(sports).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+          {sports[sport]} <Icon name="down" size={23}/>
+        </h2>
+        {sport === "running" ? <a href="#settings" aria-label={"Profiel en tempo wijzigen, " + pace + " per kilometer"}>
           {pace} min/km <Icon name="edit" size={14}/>
-        </a>
+        </a> : <a href="#settings">{sport === "cycling" ? "Op actieve fietstijd" : "Start na het zwemmen"} <Icon name="edit" size={14}/></a>}
       </div>
       <div className="fp-controls">
         <div className="fp-row-title">
           <h3>Trainingsduur</h3>
-          <span>{subtitle}{!invalid && <span> · ± {distance} km</span>}</span>
+          <span>{subtitle}{!invalid && sport === "running" && <span> · ± {distance} km</span>}</span>
         </div>
         <div className="fp-stepper">
           <button type="button" onClick={() => choose(duration - 5)} aria-label="5 minuten korter" disabled={duration === 1 && !invalid}>
@@ -136,6 +142,8 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
         </button>
         {error && <p role="alert" className="fp-notice">{error}</p>}
         <p role="status">{watch.pending ? "Rond eerst je polstest af bij Horloges." : invalid ? "Kies een geldige trainingsduur." : !ready && !error ? "Plan berekenen…" :
+          sport === "triathlon" ? "Plan enkel fietsen en lopen. Start de timer na het zwemmen." :
+          sport === "cycling" ? "Tijdschema voor je rit. Je start zelf de timer." :
           offline ? "Tijdschema op dit toestel. Energieschatting niet beschikbaar." :
           "De timer start pas als je zelf op start tikt."}</p>
       </div>
@@ -185,7 +193,7 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
         <Icon name="watch" size={23}/><div>
           <h3>{watch.pending ? "Bevestig je horlogetest" : readyWatch ? watch.device : watch.step > 1 ? "Verder met instellen" : "Horloge instellen"}</h3>
           <p>{watch.pending ? "Vul de code van je pols in" : readyWatch ? watch.automatic ? "Automatische meldingen aan" : "Automatische meldingen uit" :
-            watch.step > 1 ? (watch.device || "Horloge") + " · Stap " + watch.step + " van 4" : "Galaxy Watch, Garmin, COROS of Apple Watch"}</p>
+            watch.step > 1 ? (watch.device || "Horloge") + " · Stap " + watch.step + " van 4" : "Kies je merk en test je meldingen"}</p>
         </div><Icon name="chevron" size={18}/>
       </a>
       <a href="#simulation" className="fp-entry">
@@ -194,10 +202,11 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
     </section>
     <details className="fp-advice fp-details">
       <summary><Icon name="help" size={20}/>Hoe werkt je voedingsplan?</summary>
-      <p>Tot en met 75 min en onder 18 jaar staan eetmeldingen uit. Daarna plant FuelPlan standaard 30 g per uur en boven 150 min 60 g per uur. Je krijgt enkel een seintje na een volledig interval vóór de finish.</p>
+      <p>Tot en met 75 min en onder 18 jaar staan eetmeldingen uit. Daarna krijg je standaard om de 60 minuten een seintje voor 30 g. Duurt je training langer dan 150 minuten, dan komt het om de 30 minuten. We plannen geen portie op de finish. Bij een training van 120 minuten krijg je dus één eetmelding, na 60 minuten.</p>
       {ready && !offline && !invalid && Number.isFinite(energy) && energy > 0 && <p>
         Geschat verbruik voor dit {saved ? "profiel" : "voorbeeldprofiel"} · ongeveer {Math.round(energy / 10) * 10} kcal voor de hele training. Dit is een ruwe schatting en bepaalt je inname niet.
       </p>}
+      <p>De energieschatting geldt alleen voor lopen. Bij fietsen en triatlon gebruiken we je actieve tijd. Voor triatlon start je na het zwemmen en reken je de wissel mee.</p>
       <p>Voor gezonde volwassenen. Drink op dorst en test je porties op training. Ben je minderjarig of heb je diabetes, hart- of nierproblemen of een vochtbeperking? Bespreek je plan met een zorgverlener.</p>
       <a className="fp-text-link" href="https://www.andeal.org/files/files/Collaborations/Position_Athletic-Performance_2016March.pdf#page=9">Sportvoedingsrichtlijn (pdf)</a>
     </details>

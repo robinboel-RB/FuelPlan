@@ -322,7 +322,7 @@ export async function triggerServerSessionEvent(input: {
       Date.now() >= Math.min(confirmed.expiresAt, event.triggerAt + REMINDER_LIFETIME_MS)) {
     return jsonResult(200, { ok: true, result: "skipped", reason: "Plan changed or expired" });
   }
-  const payload = createPushPayload(event);
+  const payload = createPushPayload(event, session.sessionId);
   const summary = await sendPushRecordsWithStore([subscription], payload, pushStore).catch(() => null);
   if (!summary) {
     // Delivery may have succeeded before receipt storage failed. Do not
@@ -691,8 +691,9 @@ async function finishSessionIfComplete(sessionId: string) {
   });
 }
 
-function createPushPayload(event: ServerSessionEvent): FuelPlanPushPayload {
+function createPushPayload(event: ServerSessionEvent, planId: string): FuelPlanPushPayload {
   return {
+    ...(event.eventType !== "watch-test" && MOBILE_PLAN_ID.test(planId) ? { planId } : {}),
     title: event.title,
     body: event.body,
     tag: event.tag,
@@ -719,7 +720,7 @@ function parseTimeline(body: unknown): SessionTimelineInputEvent[] {
     const { watchTest, mobilePlanId } = candidate;
     const nonce = typeof mobilePlanId === "string" && MOBILE_PLAN_ID.exec(mobilePlanId)?.[1];
     if (!nonce || Object.keys(candidate).length !== 2 ||
-        (watchTest !== "garmin" && watchTest !== "coros" && watchTest !== "galaxy" && watchTest !== "apple")) return [];
+        (watchTest !== "garmin" && watchTest !== "coros" && watchTest !== "galaxy" && watchTest !== "apple" && watchTest !== "mirror")) return [];
     return [{
       eventType: "watch-test",
       delaySeconds: 30,

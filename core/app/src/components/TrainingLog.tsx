@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { parseActivity, MAX_ACTIVITY_BYTES } from "@/integrations/watch/activityImport";
 import { Activity, HISTORY_KEY, readHistory, recordActivity, importedRow, findMatch, isDuplicate } from "@/state/history";
 
+import { type Sport } from "@/engine/fuelingEngine";
 import { WatchSetup } from "./WatchSetup";
 import { GarminTransfer } from "./GarminTransfer";
 import { brands, type Device } from "./WristTest";
@@ -19,8 +20,8 @@ function elapsed(seconds: number) {
     .filter(Boolean).join(" ") || "0 s";
 }
 
-export function TrainingLog({ interval, duration, drinkInterval, drinkMl, view, busy }: { drinkInterval: number; drinkMl: number; interval: number; duration: number; view: "history" | "watch"; busy: boolean }) {
-  const transfer = { duration, interval, drinkInterval, drinkMl };
+export function TrainingLog({ sport, interval, duration, drinkInterval, drinkMl, view, busy }: { sport?: Sport; drinkInterval: number; drinkMl: number; interval: number; duration: number; view: "history" | "watch"; busy: boolean }) {
+  const transfer = { duration, interval, drinkInterval, drinkMl, sport: sport === "triathlon" ? undefined : sport };
   const [device, select] = useState<Device>("Galaxy Watch");
   function choose(name: Device) {
     select(name);
@@ -107,13 +108,15 @@ export function TrainingLog({ interval, duration, drinkInterval, drinkMl, view, 
   if (view === "watch") return <section id="log" className="fp-card space-y-4">
     {busy ? <p className="fp-notice">Rond eerst je webtraining af en controleer of je meldingen gestopt zijn. Zo vermijd je dubbele seintjes.</p> : <>
       <WatchSetup device={device} choose={choose}/>
-      <details className="fp-details fp-offline" key={device}>
+      {device !== "Ander horloge" && <details className="fp-details fp-offline" key={device}>
         <summary>Zonder telefoon trainen</summary>
         <p className="fp-copy mb-3">Optioneel voor {duration} min. Laat automatische meldingen op je telefoon uit als je deze optie gebruikt.</p>
-        {device === "Garmin" ? <GarminTransfer {...transfer}/> :
-          device === "Galaxy Watch" ? <GalaxyTransfer {...transfer} onImport={() => setRows(readHistory())}/> :
+        {sport === "triathlon" && device !== "Galaxy Watch" ?
+          <p className="fp-notice">Voor de combinatie van fietsen en lopen gebruik je de livecoach na het zwemmen. Voor een afzonderlijke discipline kies je Lopen of Fietsen op Home.</p> :
+          device === "Garmin" ? <GarminTransfer {...transfer}/> :
+          device === "Galaxy Watch" ? <GalaxyTransfer {...transfer} sport={sport} onImport={() => setRows(readHistory())}/> :
           device === "Apple Watch" ? <AppleTransfer {...transfer}/> : <CorosTransfer {...transfer}/>}
-      </details>
+      </details>}
     </>}
     <div className="account-foot">
       <a href="#home" className="fp-text-link">Terug naar Home</a>

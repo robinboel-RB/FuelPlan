@@ -1,6 +1,5 @@
 import { Encoder, Profile, type FileIdMesg, type WorkoutMesg, type WorkoutStepMesg } from "@garmin/fitsdk";
 import { describeMoment, timeline } from "@/engine/nutrition";
-
 import { garminPlanCode, type GarminPlan, type GarminSport } from "./garminCode";
 
 function timed(minutes: number, name: string, notes: string): WorkoutStepMesg {

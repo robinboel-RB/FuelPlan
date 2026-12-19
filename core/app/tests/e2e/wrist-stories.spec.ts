@@ -257,3 +257,85 @@ test("one tap on a combined alert leaves the other action available and skip nev
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("fuelplan.history.v1")!)))
     .toMatchObject([{ carbs: 0, planned: 60, drinks: 1, waterMl: 150 }]);
 });
+
+test("explicit background answers survive closing the page, are merged once and stay undone", async ({ page }) => {
+  await page.clock.install();
+  await preparePlan(page);
+  const { starts } = await mockScheduling(page);
+  await page.evaluate(() => localStorage.setItem("fuelplan.autoPush.v1", "on"));
+  await button(page, "Open livecoach").click();
+  await button(page, "Start echte training").click();
+  await expect(page.getByText("Meldingen ingepland")).toBeVisible();
+  await page.goto("/#home");
+  await page.clock.fastForward(61 * 60_000);
+  await page.evaluate(async planId => {
+    const timer = JSON.parse(localStorage.getItem("fuelplan.timer.v1")!);
+    const cache = await caches.open("fuelplan-actions-v1");
+    const at = timer.anchor + 3600_000;
+    const tag = "fuelplan-both-60";
+    await cache.put("/__fuel/" + planId + "/" + tag, Response.json({ planId, tag, answer:"taken", at, expiresAt:at+120000 }));
+  }, starts[0].mobilePlanId);
+  await page.goto("/live-session");
+  await expect(page.getByText(/30 g genoteerd.*150 ml/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/30 g genoteerd.*150 ml/)).toBeVisible();
+  await button(page, "Laatste inname ongedaan maken").click();
+  await expect(page.getByText(/30 g genoteerd.*· 0 ml/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/30 g genoteerd.*· 0 ml/)).toBeVisible();
+  expect(starts).toHaveLength(1);
+});
+
+test("cycling and the bike/run leg use active time without sending a running energy request", async ({page}) => {
+  await page.goto("/");
+  await expect(button(page, "Open livecoach")).toBeEnabled();
+  const api: string[] = [];
+  page.on("request", r => { if (r.url().includes("/api/fueling/")) api.push(r.url()); });
+  await page.getByLabel("Sport", { exact:true }).selectOption("cycling");
+  await page.reload();
+  await expect(page.getByLabel("Sport", { exact:true })).toHaveValue("cycling");
+  await page.getByRole("link",{name:"Horloges",exact:true}).click();
+  await button(page,"Garmin").click();
+  await page.getByText("Zonder telefoon trainen",{exact:true}).click();
+  await expect(button(page, "Fietsen")).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("link",{name:"Home",exact:true}).click();
+  await page.getByLabel("Sport", { exact:true }).selectOption("triathlon");
+  await button(page,"Open livecoach").click();
+  await expect(page.getByText(/Start pas na het zwemmen/)).toBeVisible();
+  await button(page,"Start echte training").click();
+  await button(page,"Afronden en bewaren").click();
+  await button(page,"Ja, bewaar training").click();
+  await page.getByRole("link",{name:"Bekijk historiek"}).click();
+  await expect(page.locator("#history article")).toContainText("Triatlon");
+  expect(api).toEqual([]);
+});
+
+test("heart rate is opt-in, shows actual readings only and drops expired or hidden values", async ({page}) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const sensor = Object.assign(new EventTarget(), {
+      value: new DataView(new Uint8Array([0,154]).buffer),
+      startNotifications: async () => { sensor.dispatchEvent(new Event("characteristicvaluechanged")); }
+    });
+    const connection = { getPrimaryService: async () => ({ getCharacteristic: async () => sensor }),
+      disconnect() { document.title = "Losgekoppeld"; } };
+    const device = Object.assign(new EventTarget(), { gatt: { ...connection, connect:async () => connection } });
+    Object.defineProperty(navigator, "bluetooth", { value:{ requestDevice: async () => device } });
+  });
+  await page.goto("/");
+  await button(page,"Open livecoach").click();
+  await page.getByText("Hartslag via bluetooth").click();
+  await expect(page.getByText("154 bpm")).toHaveCount(0);
+  await button(page,"Koppel hartslagsensor").click();
+  await expect(page.getByText("154 bpm")).toBeVisible();
+  await page.clock.fastForward(11000);
+  await expect(page.getByText(/Geen recente meting/)).toBeVisible();
+  await expect(page.getByText("154 bpm")).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(document,"hidden",{value:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page).toHaveTitle("Losgekoppeld");
+  await expect(button(page,"Koppel hartslagsensor")).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem("fuelplan.timer.v1"))).toBeNull();
+});

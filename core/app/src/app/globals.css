@@ -396,3 +396,7 @@ button, a { overflow-wrap:anywhere; }
 .fp-cues { max-height: 15rem; overflow: auto; font-variant-numeric: tabular-nums; }
 .fp-cues li { display: flex; padding: .5rem 0; gap: 1.2rem; border-top: 1px solid var(--line); font-size: .9rem; }
 .fp-cues time { color: var(--muted); min-width: 4ch; }
+.fp-cover .fp-sport { position: relative; display: inline-flex; gap: .45rem; align-items: center; min-height: 44px; margin-block: -.08rem; }
+.fp-sport svg { color: var(--accent); }
+.fp-sport select { inset: 0; width: 100%; height: 100%; position: absolute; opacity: 0; cursor: pointer; }
+.fp-sport:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: .45rem; }

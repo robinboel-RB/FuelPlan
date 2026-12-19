@@ -4,8 +4,11 @@ const STATIC_CACHE = `${SW_VERSION}-static`;
 const OFFLINE_URL = "/offline";
 const WRIST_CACHE = "fuelplan-wrist-v1";
 const WRIST_RECEIPT_TTL = 5 * 60 * 1000;
-const WRIST_NAMES = { garmin: "Garmin", coros: "COROS", galaxy: "Galaxy Watch", apple: "Apple Watch" };
+const WRIST_NAMES = { garmin: "Garmin", coros: "COROS", galaxy: "Galaxy Watch", apple: "Apple Watch", mirror: "FuelPlan" };
 const pendingWatchTests = new Map();
+const ACTION_CACHE = "fuelplan-actions-v1";
+const ACTION_TAG = /^fuelplan-(carb|drink|both)-[1-9][0-9]{0,3}$/;
+const MOBILE_PLAN = /^mobile_[a-f0-9]{32}$/;
 
 const APP_SHELL_URLS = [
   "/",
@@ -76,7 +79,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Neither session status nor local receipts belong in the offline shell.
-  if (/^\/(api|__wrist)(\/|$)/.test(new URL(request.url).pathname)) return;
+  if (/^\/(api|__wrist|__fuel)(\/|$)/.test(new URL(request.url).pathname)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirstNavigation(request));
@@ -92,7 +95,7 @@ self.addEventListener("push", (event) => {
   const payload = readPushPayload(event);
   if (Number.isFinite(payload.expiresAt) && Date.now() >= payload.expiresAt) return;
   if (typeof payload.tag === "string" && payload.tag.startsWith("fuelplan-watch-")) {
-    const watch = /^fuelplan-watch-(garmin|coros|galaxy|apple)-[a-f0-9]{32}$/.exec(payload.tag)?.[1];
+    const watch = /^fuelplan-watch-(garmin|coros|galaxy|apple|mirror)-[a-f0-9]{32}$/.exec(payload.tag)?.[1];
     if (!watch || payload.url !== "/#log" || !Number.isFinite(payload.expiresAt)) return;
     // Share one notification across concurrent deliveries, even before cache.put resolves.
     if (!pendingWatchTests.has(payload.tag)) {
@@ -114,6 +117,14 @@ self.addEventListener("push", (event) => {
     requireInteraction: Boolean(payload.requireInteraction)
   };
 
+  const kind = ACTION_TAG.exec(payload.tag)?.[1];
+  if (kind && MOBILE_PLAN.test(payload.planId) && url === "/live-session" && Number.isFinite(payload.expiresAt)) {
+    notificationOptions.data = { url, planId: payload.planId, tag: payload.tag, expiresAt: payload.expiresAt };
+    notificationOptions.actions = [
+      { action: "taken", title: kind === "carb" ? "30 g genomen" : kind === "both" ? "Beide genomen" : "Gedronken" },
+      { action: "skip", title: "Overslaan" }
+    ];
+  }
   event.waitUntil(self.registration.showNotification(title, notificationOptions));
 });
 
@@ -147,8 +158,32 @@ async function pruneWatchReceipts(cache) {
   }));
 }
 
+async function saveAnswer(data, answer) {
+  const { planId, tag, expiresAt } = data;
+  const at = Date.now();
+  if (!MOBILE_PLAN.test(planId) || !ACTION_TAG.test(tag) || !Number.isFinite(expiresAt) ||
+      at >= expiresAt || data.url !== "/live-session") return;
+  const cache = await caches.open(ACTION_CACHE);
+  const path = "/__fuel/" + planId + "/" + tag;
+  if (await cache.match(path)) return;
+  await cache.put(path, Response.json({ planId, tag, answer, at, expiresAt }));
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clients) client.postMessage({ type: "fuelplan-answer" });
+  // Bound retention even if the user discards the original training.
+  for (const key of await cache.keys()) {
+    const saved = await cache.match(key);
+    const previous = await saved?.json().catch(() => null);
+    if (!previous?.at || at - previous.at > 73 * 3600000) await cache.delete(key);
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  if (event.action === "taken" || event.action === "skip") {
+    event.waitUntil(saveAnswer(event.notification.data || {}, event.action)
+      .catch(() => self.clients.openWindow(new URL("/live-session", self.location.origin).href)));
+    return;
+  }
 
   const targetUrl = new URL(
     event.notification.data?.url || "/live-session",

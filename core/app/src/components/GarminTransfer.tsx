@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { describeMoment, timeline } from "@/engine/nutrition";
+import { momentLabel, timeline } from "@/engine/nutrition";
 import { garminPlanCode, type GarminPlan, type GarminSport } from "@/integrations/watch/garminCode";
 
 export function GarminTransfer(plan: GarminPlan) {
@@ -64,7 +64,7 @@ function Transfer(plan: GarminPlan & {code: number}) {
       <summary>{checks.length} {checks.length === 1 ? "seintje" : "seintjes"} · eerste na {checks[0].minute} min</summary>
       <ol className="max-h-60 overflow-y-auto" tabIndex={0} aria-label="Alle Garmin-momenten">
         {checks.map(m => <li key={m.minute} className="py-1">
-          <strong>{m.minute} min</strong> · {describeMoment(m).body.split(".")[0]}
+          <strong>{m.minute} min</strong> · {momentLabel(m)}
         </li>)}
       </ol>
     </details> : <p className="fp-notice">Eén stap zonder seintjes. Pas je plan op Home aan als je herinneringen wil.</p>}

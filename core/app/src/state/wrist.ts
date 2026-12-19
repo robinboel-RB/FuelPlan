@@ -1,4 +1,4 @@
-export const brands = { "Galaxy Watch": "galaxy", Garmin: "garmin", COROS: "coros", "Apple Watch": "apple" } as const;
+export const brands = { "Galaxy Watch": "galaxy", Garmin: "garmin", COROS: "coros", "Apple Watch": "apple", "Ander horloge": "mirror" } as const;
 export type Device = keyof typeof brands;
 export const PENDING_KEY = "fuelplan.wrist.pending.v1";
 export type Pending = { device: Device; id: string; due: number; attempts: number; scheduled: boolean };

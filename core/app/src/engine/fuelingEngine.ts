@@ -26,7 +26,14 @@ export type WatchUrgency =
   | "critical"
   | "complete";
 
+export const sports = { running: "Lopen", cycling: "Fietsen", triathlon: "Triatlon" } as const;
+export type Sport = keyof typeof sports;
+export function sportOf(value: unknown): Sport {
+  return value === "cycling" || value === "triathlon" ? value : "running";
+}
+
 export interface CoachInput {
+  sport?: Sport;
   outputMode: EquationOutputMode;
   weightKg: number;
   gender: Gender;
@@ -155,6 +162,7 @@ const SESSION_START_MINUTE = 0;
 
 export function sanitizeCoachInput(input: CoachInput): CoachInput {
   return {
+    sport: sportOf(input.sport),
     ...drinkPlan(input),
     outputMode: input.outputMode,
     weightKg: clamp(roundToOne(input.weightKg), 35, 220),

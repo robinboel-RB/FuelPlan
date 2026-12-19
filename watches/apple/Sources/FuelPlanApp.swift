@@ -26,7 +26,7 @@ struct FuelPlanApp: App {
                 }
                 .navigationTitle("FuelPlan")
                 .toolbar {
-                    NavigationLink("Historiek") { History() }
+                    ToolbarItem(placement: .topBarTrailing) { NavigationLink("Historiek") { History() } }
                 }
                 .onOpenURL { url in
                     plan = Plan(url: url)

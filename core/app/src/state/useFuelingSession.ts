@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LIVE_KEY, recordActivity } from "./history";
 import { clockPlan, clockSummary, type SessionPlan, type Reminder } from "@/engine/clockPlan";
+import { applyAnswers, collectAnswers } from "./notificationActions";
 import { readPending } from "./wrist";
 import {
-  CoachInput,
+  CoachInput, sports, sportOf,
   createFuelPlanWatchOutput,
   DEFAULT_COACH_INPUT,
   IntakeEvent,
@@ -73,7 +74,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       setCalculationError(null);
 
       const payload = buildFuelingCoreInput(nextInput, nextIntakeEvents);
-      const result = navigator.onLine === false
+      const result = sportOf(nextInput.sport) !== "running" || navigator.onLine === false
         ? clockPlan(nextInput)
         : await requestFuelingPlan(payload).catch(() => clockPlan(nextInput));
 
@@ -115,11 +116,39 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     };
   }, [calculate, input, intakeEvents, mode, calculateEnabled]);
 
+  const consumed = useRef<Awaited<ReturnType<typeof collectAnswers>>>(undefined);
   useEffect(() => {
-    if (mode === "live") {
-      loadActiveSessionFromStorage();
-    }
+    if (mode !== "live") return;
+    let active = true;
+    // Replay explicit actions before a restored, elapsed timer writes its final row.
+    collectAnswers().catch(() => undefined).then(batch => {
+      if (active) loadActiveSessionFromStorage(batch);
+    });
+    return () => { active = false; };
   }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "live" || !isRunning || !calculatedFuelingPlan) return;
+    let active = true;
+    const sync = async () => {
+      const batch = await collectAnswers().catch(() => undefined);
+      if (!active || !batch || batch.anchor !== liveStartedAtMsRef.current) return;
+      consumed.current = batch;
+      setIntakeEvents(events => applyAnswers(events, calculatedFuelingPlan.triggers, batch.rows,
+        batch.planId, batch.anchor, Date.now()));
+    };
+    const receive = (event: MessageEvent) => { if (event.data?.type === "fuelplan-answer") void sync(); };
+    void sync();
+    navigator.serviceWorker?.addEventListener("message", receive);
+    window.addEventListener("pageshow", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      active = false;
+      navigator.serviceWorker?.removeEventListener("message", receive);
+      window.removeEventListener("pageshow", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [mode, isRunning, calculatedFuelingPlan]);
 
   useEffect(() => {
     if (mode !== "live" || !started.current || !calculatedFuelingPlan) return;
@@ -127,7 +156,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       if (liveSessionStatus === "finished") {
         recordActivity({
           id: "phone-" + started.current, startMs: started.current, source: "Telefoon",
-          sport: "Lopen", durationSeconds: Math.min(elapsedSeconds, sessionEndMinute * 60),
+          sport: sports[sportOf(input.sport)], durationSeconds: Math.min(elapsedSeconds, sessionEndMinute * 60),
           distanceMeters: null, carbs: intakeEvents.reduce((sum,e) => sum + (e.type === "carbs" ? e.amount : 0), 0),
           planned: calculatedFuelingPlan.triggers.filter(t => t.minute * 60 <= elapsedSeconds).reduce((sum,t) => sum + t.carbDoseG, 0),
           waterMl: intakeEvents.reduce((sum,e) => sum + (e.type === "hydration" ? e.amount : 0), 0),
@@ -140,6 +169,10 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
           started: started.current, anchor: liveStartedAtMsRef.current, elapsedSeconds,
           intakeEvents, firedTriggerMinutes
         }));
+      }
+      if (consumed.current) {
+        void consumed.current.clear();
+        consumed.current = undefined;
       }
     } catch { setStorageError("Opslaan mislukt. Houd de pagina open en noteer je inname zelf."); }
   }, [calculatedFuelingPlan, mode, liveSessionStatus, elapsedSeconds, intakeEvents, firedTriggerMinutes, sessionEndMinute]);
@@ -341,7 +374,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     window.location.assign("/live-session");
   };
 
-  function loadActiveSessionFromStorage() {
+  function loadActiveSessionFromStorage(batch?: Awaited<ReturnType<typeof collectAnswers>>) {
     if (typeof window === "undefined") {
       return;
     }
@@ -371,7 +404,10 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
         const seconds = Math.min(max, Math.max(timer.elapsedSeconds, timer.anchor === null ? 0 : Math.floor((Date.now() - timer.anchor) / 1000)));
         setElapsedSeconds(seconds);
         setElapsedMinute(Math.floor(seconds / 60));
-        setIntakeEvents(timer.intakeEvents);
+        if (batch && batch.anchor === timer.anchor) {
+          consumed.current = batch;
+          setIntakeEvents(applyAnswers(timer.intakeEvents, saved.triggers, batch.rows, batch.planId, batch.anchor, Date.now()));
+        } else setIntakeEvents(timer.intakeEvents);
         setFiredTriggerMinutes(timer.firedTriggerMinutes);
         setLiveSessionStatus(seconds >= max ? "finished" : timer.anchor === null ? "paused" : "running");
       }

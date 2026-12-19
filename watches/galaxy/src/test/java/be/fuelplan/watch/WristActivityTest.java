@@ -1,0 +1,110 @@
+package be.fuelplan.watch;
+
+import android.content.Context;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.LooperMode;
+
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk={34,35}, qualifiers="w192dp-h192dp-round")
+@LooperMode(LooperMode.Mode.PAUSED)
+public class WristActivityTest {
+    private Context context;
+
+    @Before public void setup() {
+        context = RuntimeEnvironment.getApplication();
+        Settings.Global.putInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, 7);
+        context.getSharedPreferences("timer", Context.MODE_PRIVATE).edit().clear().commit();
+    }
+
+    private static Button find(View v, String name) {
+        if (v.getVisibility() != View.VISIBLE) return null;
+        if (v instanceof Button && name.contentEquals(((Button)v).getText())) return (Button)v;
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)v;
+            for (int i=0; i<group.getChildCount(); i++) {
+                Button found = find(group.getChildAt(i), name);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void tap(View root, String name) {
+        Button button = find(root, name);
+        assertNotNull(name, button);
+        assertTrue(button.isEnabled());
+        assertTrue(button.performClick());
+    }
+
+    private Plan snapshot() {
+        Plan p = new Plan();
+        Reminder.restore(context, p);
+        return p;
+    }
+
+    @Test public void combinedReminderSurvivesReopeningWithoutDoubleLogging() {
+        Plan p = new Plan();
+        p.interval = 30;
+        p.drink = 20;
+        p.ml = 150;
+        p.mode = Plan.VISIBLE;
+        p.saved = 60 * Plan.MIN;
+        p.start(SystemClock.elapsedRealtime());
+        assertTrue(p.prompt(p.saved));
+        Reminder.save(context, p);
+        try (ActivityController<MainActivity> app = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View root = app.get().findViewById(android.R.id.content);
+            assertNull(find(root, "Van telefoon"));
+            assertEquals(0, snapshot().grams);
+            tap(root, "30 g genomen");
+            assertNull(find(root, "30 g genomen"));
+            app.pause().resume();
+            assertEquals(30, snapshot().grams);
+            assertEquals(0, snapshot().drinks);
+            assertNull(find(root, "30 g genomen"));
+            tap(root, "150 ml op");
+            assertNull(find(root, "150 ml op"));
+            tap(root, "Pauze");
+            assertFalse(snapshot().running());
+            assertEquals(1, snapshot().drinks);
+            assertNull(find(root, "Van telefoon"));
+            assertNull(find(root, "Deel resultaat"));
+            tap(root, "Hervat");
+            assertTrue(snapshot().running());
+            assertEquals(30, snapshot().grams);
+        }
+    }
+
+    @Test public void rebootRequiresExplicitResumeAndCannotReplayAnOpenAction() {
+        Plan p = new Plan();
+        p.mode = Plan.VISIBLE;
+        p.saved = 60 * Plan.MIN;
+        p.start(SystemClock.elapsedRealtime());
+        assertTrue(p.prompt(p.saved));
+        Reminder.save(context, p);
+        Settings.Global.putInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, 8);
+        try (ActivityController<MainActivity> app = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View root = app.get().findViewById(android.R.id.content);
+            assertFalse(snapshot().running());
+            assertNull(find(root, "30 g genomen"));
+            tap(root, "Hervat");
+            assertTrue(snapshot().running());
+            assertNull(find(root, "30 g genomen"));
+            assertEquals(0, snapshot().grams);
+        }
+    }
+}

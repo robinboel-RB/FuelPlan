@@ -15,7 +15,7 @@ test("installed entry point opens Home and old empty links let users create a pl
   await expect(page.getByRole("heading", { name: "Livecoach" })).toBeVisible();
   await expect(page.getByText("FuelPlan installeren", { exact: true })).toBeVisible();
   await expect(page.getByText(/Geen actieve sessie/)).toBeVisible();
-  await page.getByRole("link", {name:"Maak een loopplan op Home"}).click();
+  await page.getByRole("link", {name:"Maak een trainingsplan op Home"}).click();
   await expect(page.getByRole("button", {name:"Open livecoach"})).toBeEnabled();
   await expect(page.getByRole("button", {name:"Start simulatie"})).toHaveCount(0);
 });

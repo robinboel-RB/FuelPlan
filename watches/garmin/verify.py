@@ -33,13 +33,15 @@ def validate_sources():
     require(icon is not None and app.get("launcherIcon") == "@Drawables.Icon", "Missing launcher icon")
     ET.parse(ROOT / "resources" / icon.attrib["filename"])
     require(app.get("minApiLevel") == "3.2.0", "DataFieldAlert requires API 3.2.0")
-    for key, default, minimum, maximum in (("PlanCode", "0", "0", "144024396"),):
-        prop = resources.find(f"properties/property[@id='{key}']")
-        require(prop is not None and prop.get("type") == "number" and prop.text == default, key)
-        field = resources.find(f"settings/setting[@propertyKey='@Properties.{key}']")
-        require(field is not None and field.attrib["title"] in {"@Strings." + s for s in strings}, key)
-        cfg = field.find("settingConfig")
-        require(cfg is not None and cfg.get("min") == minimum and cfg.get("max") == maximum, key)
+    prop = resources.find("properties/property[@id='PlanCode']")
+    require(prop is not None and prop.get("type") == "number" and prop.text == "0",
+            "The field must be off after a fresh install")
+    field = resources.find("settings/setting[@propertyKey='@Properties.PlanCode']")
+    require(field is not None and field.attrib["title"] in {"@Strings." + s for s in strings},
+            "Missing plan settings")
+    cfg = field.find("settingConfig")
+    require(cfg is not None and cfg.get("min") == "0" and cfg.get("max") == "144024396",
+            "Unexpected plan code range")
     source = (ROOT / "source/FuelPlanApp.mc").read_text()
     require(f"class {app.attrib['entry']} extends Application.AppBase" in source, "Unknown entry point")
     tests = (ROOT / "source/Tests.mc").read_text()

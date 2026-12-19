@@ -37,7 +37,7 @@ export function importedRow(x: ActivitySummary, source: string): Activity {
 
 export function findMatch(rows: Activity[], file: Activity) {
   const matches = rows.filter(row => {
-    const sport = row.sport === "Lopen" ? "Running" : row.sport;
+    const sport = row.sport === "Lopen" ? "Running" : row.sport === "Fietsen" ? "Biking" : row.sport;
     return sport === file.sport && Math.abs(row.startMs - file.startMs) <= 60_000 &&
       Math.abs(row.durationSeconds - file.durationSeconds) <= file.durationSeconds * 0.02;
   });
