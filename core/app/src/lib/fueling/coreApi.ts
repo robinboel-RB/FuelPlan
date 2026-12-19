@@ -1,3 +1,4 @@
+import { CARB_DOSE_G, describeMoment, drinkSettings, plannedMoments, type PlanMoment } from "@/engine/nutrition";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -9,7 +10,6 @@ import type {
 } from "@/types/fuelingCore";
 
 const PYTHON_TIMEOUT_MS = 10_000;
-const CARB_DOSE_G = 30;
 const FUELING_CORE_SERVICE_PATH = "/api/fueling_core";
 
 export function parseFuelingCoreInput(
@@ -29,6 +29,18 @@ export function parseFuelingCoreInput(
     return { ok: false, error: "sessionPoints must be a non-empty array" };
   }
 
+  if (candidate.sessionPoints.length > 4320 ||
+      (candidate.plannedCarbsPerHour != null && ![0, 30, 60].includes(candidate.plannedCarbsPerHour))) {
+    return { ok: false, error: "Ongeldige sessieduur of hoeveelheid koolhydraten." };
+  }
+
+  // Reject invalid wire values. Age policy is applied when constructing the plan.
+  const drinks = drinkSettings(candidate);
+  if ((candidate.drinkInterval !== undefined && candidate.drinkInterval !== drinks.drinkInterval) ||
+      (candidate.drinkMl !== undefined && candidate.drinkMl !== drinks.drinkMl)) {
+    return { ok: false, error: "Controleer je drinkinterval en de hoeveelheid per melding." };
+  }
+
   const requiredUserFields: Array<keyof FuelingCoreInput["user"]> = [
     "gender",
     "age",
@@ -42,6 +54,7 @@ export function parseFuelingCoreInput(
   ];
 
   for (const field of requiredUserFields) {
+    if ((field === "bodyFatPct" || field === "vo2max") && candidate.user[field] === null) continue;
     if (!isFiniteNumber(candidate.user[field])) {
       return { ok: false, error: `user.${field} must be a finite number` };
     }
@@ -49,6 +62,16 @@ export function parseFuelingCoreInput(
 
   if (candidate.user.gender !== 0 && candidate.user.gender !== 1) {
     return { ok: false, error: "user.gender must be 1 or 0" };
+  }
+
+  const user = candidate.user;
+  if (user.weightKg < 35 || user.weightKg > 220 || user.heightM < 1.2 || user.heightM > 2.3 ||
+      user.age < 16 || user.age > 90 || ![1, 2, 3, 4].includes(user.runningLevel) ||
+      user.restingHr < 30 || user.restingHr > 120 || user.maxHr < 90 || user.maxHr > 240 ||
+      user.maxHr <= user.restingHr ||
+      (user.bodyFatPct !== null && (user.bodyFatPct < 0 || user.bodyFatPct > 0.6)) ||
+      (user.vo2max !== null && (user.vo2max < 20 || user.vo2max > 90)) || !Number.isInteger(user.age)) {
+    return { ok: false, error: "Controleer je lichaamsgegevens, leeftijd, hartslag en loopniveau." };
   }
 
   const requiredPointFields: Array<keyof FuelingCoreInput["sessionPoints"][number]> = [
@@ -76,13 +99,20 @@ export function parseFuelingCoreInput(
       }
     }
 
+    if (point.minute !== index + 1 || point.paceMinPerKm < 1000 / 700 || point.paceMinPerKm > 1000 ||
+        point.temperatureC < -25 || point.temperatureC > 55 || point.heartRate < 40 || point.heartRate > 240 ||
+        Math.abs(point.slope) > 0.45 || point.terrainIndex < 1 || point.terrainIndex > 1.6 ||
+        point.cumulativeAscentM < 0 || point.cumulativeDescentM < 0) {
+      return { ok: false, error: `Controleer het meetpunt voor minuut ${index + 1} en de eenheden.` };
+    }
+
     if (
       point.carbsEatenG !== undefined &&
-      !isFiniteNumber(point.carbsEatenG)
+      (!isFiniteNumber(point.carbsEatenG) || point.carbsEatenG < 0)
     ) {
       return {
         ok: false,
-        error: `sessionPoints[${index}].carbsEatenG must be a finite number`
+        error: `sessionPoints[${index}].carbsEatenG must be a non-negative finite number`
       };
     }
   }
@@ -125,13 +155,16 @@ export function buildPythonPayload(input: FuelingCoreInput) {
   };
 }
 
-export function normalizeFuelingCoreResult(raw: unknown): FuelingCoreResult {
+export function normalizeFuelingCoreResult(raw: unknown, input?: FuelingCoreInput): FuelingCoreResult {
   const result = raw as {
     derived: Record<string, number>;
     timeline: Array<Record<string, number>>;
     time_for_carbs: number[];
     total_carbs_burned_g: number;
     total_kcal: number;
+    gross_kcal?: number;
+    resting_kcal?: number;
+    total_fat_burned_g?: number;
   };
 
   const timeline = result.timeline.map((point) => ({
@@ -153,7 +186,12 @@ export function normalizeFuelingCoreResult(raw: unknown): FuelingCoreResult {
     cumulativeKcal: point.cumulative_kcal
   })) satisfies FuelingCoreTimelinePoint[];
 
-  const timeForCarbs = result.time_for_carbs;
+  // Public calculations always include input and never suggest eating based on
+  // a raw energy threshold. Only the legacy raw-result decoder has no input.
+  const moments = input
+    ? plannedMoments(input.sessionPoints.length, input.user.age, input.plannedCarbsPerHour, input)
+    : result.time_for_carbs.map(minute => ({ minute, carbDoseG: CARB_DOSE_G, drink: false, drinkMl: 0 }));
+  const timeForCarbs = moments.filter(m => m.carbDoseG > 0).map(m => m.minute);
 
   return {
     derived: {
@@ -166,8 +204,11 @@ export function normalizeFuelingCoreResult(raw: unknown): FuelingCoreResult {
     },
     timeline,
     timeForCarbs,
-    triggers: buildTriggers(timeForCarbs, timeline),
+    triggers: buildTriggers(moments, timeline),
     totalCarbsBurnedG: result.total_carbs_burned_g,
+    grossKcal: result.gross_kcal,
+    restingKcal: result.resting_kcal,
+    totalFatBurnedG: result.total_fat_burned_g,
     totalKcal: result.total_kcal
   };
 }
@@ -224,10 +265,14 @@ export async function runFuelingCore(
       resolve(stdout.trim());
     });
 
+    child.stdin.on("error", () => {
+      clearTimeout(timeoutId);
+      reject(new Error("Could not write to Python engine"));
+    });
     child.stdin.end(payload);
   });
 
-  return normalizeFuelingCoreResult(JSON.parse(rawResult));
+  return normalizeFuelingCoreResult(JSON.parse(rawResult), input);
 }
 
 async function runFuelingCoreService(
@@ -237,78 +282,60 @@ async function runFuelingCoreService(
 ): Promise<FuelingCoreResult> {
   const response = await fetch(serviceUrl, {
     method: "POST",
-    headers: buildServiceHeaders(request),
+    headers: buildServiceHeaders(serviceUrl, request),
+    redirect: "manual",
+    signal: AbortSignal.timeout(PYTHON_TIMEOUT_MS),
     body: JSON.stringify(buildPythonPayload(input)),
     cache: "no-store"
   });
-  const responseText = await response.text();
-  const payload = parseServiceResponse(responseText);
-
-  if (!response.ok || payload.ok === false) {
-    throw new Error(payload.error || `Fueling core service failed with ${response.status}`);
+  // A protected deployment can return an HTML login page. Never forward
+  // upstream bodies, stack traces, or redirect locations to the browser.
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(`Fueling service unavailable (HTTP ${response.status})`);
   }
-
-  if (!payload.result) {
+  const payload = await response.json();
+  if (payload?.ok === false || !payload?.result) {
     throw new Error("Fueling core service returned no result");
   }
+  return normalizeFuelingCoreResult(payload.result, input);
+}
 
-  return normalizeFuelingCoreResult(payload.result);
+function deploymentHost(request?: Request) {
+  const host = request?.headers.get("host") ?? (request && new URL(request.url).host);
+  const aliases = [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ];
+  return host && aliases.includes(host) ? host : process.env.VERCEL_URL;
 }
 
 function resolveFuelingCoreServiceUrl(request?: Request) {
-  if (process.env.FUELPLAN_FUELING_CORE_URL) {
+  if (process.env.FUELPLAN_FUELING_CORE_URL && process.env.VERCEL_ENV !== "preview") {
     return process.env.FUELPLAN_FUELING_CORE_URL;
   }
-
-  if (!process.env.VERCEL && process.env.FUELPLAN_FORCE_PYTHON_SERVICE !== "1") {
-    return null;
+  if (process.env.VERCEL) {
+    const host = deploymentHost(request);
+    if (!host) throw new Error("Missing Vercel deployment URL");
+    return `https://${host}${FUELING_CORE_SERVICE_PATH}`;
   }
-
-  const requestHost =
-    request?.headers.get("x-forwarded-host") ??
-    request?.headers.get("host");
-
-  if (requestHost) {
-    const protocol =
-      request?.headers.get("x-forwarded-proto") ??
-      (process.env.VERCEL ? "https" : "http");
-    return `${protocol}://${requestHost}${FUELING_CORE_SERVICE_PATH}`;
+  if (process.env.FUELPLAN_FORCE_PYTHON_SERVICE === "1" && request) {
+    return new URL(FUELING_CORE_SERVICE_PATH, request.url).href;
   }
-
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}${FUELING_CORE_SERVICE_PATH}`;
-  }
-
   return null;
 }
 
-function buildServiceHeaders(request?: Request): HeadersInit {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json"
-  };
-  const cookie = request?.headers.get("cookie");
-  const authorization = request?.headers.get("authorization");
-
-  if (cookie) {
-    headers.cookie = cookie;
+function buildServiceHeaders(serviceUrl: string, request?: Request): HeadersInit {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // Only pass the deployment session to our own Vercel Python function.
+  // Custom service endpoints never receive browser credentials.
+  if (request && process.env.VERCEL &&
+      (!process.env.FUELPLAN_FUELING_CORE_URL || process.env.VERCEL_ENV === "preview") &&
+      new URL(serviceUrl).host === (request.headers.get("host") ?? new URL(request.url).host)) {
+    const cookie = request.headers.get("cookie")?.split(/;\s*/).find(c => c.startsWith("_vercel_jwt="));
+    if (cookie) headers.cookie = cookie;
   }
-  if (authorization) {
-    headers.authorization = authorization;
-  }
-
   return headers;
-}
-
-function parseServiceResponse(responseText: string): {
-  ok?: boolean;
-  error?: string;
-  result?: unknown;
-} {
-  try {
-    return JSON.parse(responseText);
-  } catch (error) {
-    throw new Error(`Fueling core service returned invalid JSON: ${responseText.slice(0, 200)}`);
-  }
 }
 
 function resolvePythonBinary() {
@@ -338,29 +365,18 @@ function resolveEngineDir() {
 }
 
 function buildTriggers(
-  timeForCarbs: number[],
+  moments: PlanMoment[],
   timeline: FuelingCoreTimelinePoint[]
 ): FuelingCoreTrigger[] {
-  return timeForCarbs.map((minute) => {
-    const point = findTimelinePoint(minute, timeline);
-
+  const points = new Map(timeline.map(point => [point.minute, point]));
+  return moments.map(moment => {
+    const point = points.get(moment.minute);
     return {
-      minute,
-      title: "Fuel now",
-      body: "Neem 30g carbs",
-      tag: `fuelplan-carb-${minute}`,
-      carbDoseG: CARB_DOSE_G,
+      ...describeMoment(moment),
       carbReservoirG: point?.carbReservoirWithEatingG ?? 0,
       cumulativeCarbsG: point?.cumulativeCarbsG ?? 0
     };
   });
-}
-
-function findTimelinePoint(
-  minute: number,
-  timeline: FuelingCoreTimelinePoint[]
-) {
-  return timeline.find((point) => Math.round(point.minute) === Math.round(minute));
 }
 
 function isFiniteNumber(value: unknown): value is number {

@@ -1,0 +1,11 @@
+bin/
+gen/
+*.der
+*.pem
+*.prg
+*.iq
+
+# Connect IQ sources
+!/resources/
+!/resources/icon.svg
+!/resources/resources.xml

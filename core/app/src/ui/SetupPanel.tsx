@@ -1,729 +1,376 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  CoachInput,
-  CoachPlan,
-  Gender
-} from "@/engine/fuelingEngine";
-import {
-  formatDurationInput,
-  formatPaceInput,
-  formatSigned,
-  parseDurationToMinutes,
-  parsePaceToSpeedMPerMin
-} from "@/utils/format";
+import { useRef, useState, type FormEvent } from "react";
+import { drinkPlan } from "@/engine/nutrition";
+import { sportOf, DEFAULT_COACH_INPUT, sanitizeCoachInput, type CoachInput } from "@/engine/fuelingEngine";
+import { formatPaceInput, parsePaceToSpeedMPerMin } from "@/utils/format";
 
-type NumericInputKey =
-  | "weightKg"
-  | "age"
-  | "heartRate"
-  | "heightM"
-  | "restingHrBpm"
-  | "maxHrBpm"
-  | "runningLevel"
-  | "slopeDecimal"
-  | "cumulativeAscentM"
-  | "cumulativeDescentM"
-  | "ambientTempC"
-  | "terrainFactor";
+import "./account.css";
 
-type NullableInputKey = "bodyFatPct" | "vo2MaxMlKgMin" | "plannedCarbsPerHour";
-type InputPage = "profile" | "run";
-type InputDraft = ReturnType<typeof createDraftFromInput>;
+const PROFILE = "fuelplan.profile.v1";
+const PREFERENCES = "fuelplan.preferences.v1";
+
+const basic = [
+  ["age", "Leeftijd", 16, 90, 1],
+  ["weightKg", "Gewicht (kg)", 35, 220, 0.1],
+  ["heightM", "Lengte (m)", 1.2, 2.3, 0.01],
+] as const;
+const advanced = [
+  ["heartRate", "Trainingspols (bpm)", 40, 240, 1],
+  ["restingHrBpm", "Rustpols (bpm)", 30, 120, 1],
+  ["maxHrBpm", "Max. hartslag (bpm)", 90, 240, 1],
+  ["bodyFatPct", "Vetpercentage (%)", 3, 60, 0.1],
+  ["vo2MaxMlKgMin", "VO₂max (ml/kg/min)", 20, 90, 0.1],
+  ["runningLevel", "Loopniveau (1–4)", 1, 4, 1],
+  ["ambientTempC", "Temperatuur (°C)", -25, 55, 0.1],
+  ["slopeDecimal", "Helling (%)", -0.45, 0.45, 0.0001],
+  ["cumulativeAscentM", "Stijging (m)", 0, 20000, 1],
+  ["cumulativeDescentM", "Daling (m)", 0, 20000, 1],
+  ["terrainFactor", "Terreinfactor (1–1,6)", 1, 1.6, 0.01],
+] as const;
+const sweat = ["sweatRateMlH", "Gemeten zweetverlies (ml/u)", 50, 4000, 1] as const;
+const fields = [...basic, ...advanced, sweat];
+type Field = typeof fields[number];
+function optional(name: string): name is "bodyFatPct" | "vo2MaxMlKgMin" | "sweatRateMlH" {
+  return name === "bodyFatPct" || name === "vo2MaxMlKgMin" || name === "sweatRateMlH";
+}
+
+function validProfile(input: CoachInput) {
+  return input && (input.gender === "female" || input.gender === "male") &&
+    (input.outputMode === "keytel" || input.outputMode === "minetti") &&
+    Number.isFinite(input.speedMPerMin) && input.speedMPerMin >= 1 && input.speedMPerMin <= 700 &&
+    input.maxHrBpm > input.restingHrBpm &&
+    fields.every(([key, , min, max, step]) => {
+      const n = input[key];
+      if (n == null) return optional(key);
+      return Number.isFinite(n) && n >= min && n <= max && Math.abs(n / step - Math.round(n / step)) < 1e-7;
+    });
+}
+
+export function validPlan(input: CoachInput) {
+  return input && Number.isInteger(input.segmentDurationMin) && input.segmentDurationMin >= 1 &&
+    input.segmentDurationMin <= 4320 && Number.isInteger(input.age) && input.age >= 16 && input.age <= 90 &&
+    [null, 0, 30, 60].includes(input.plannedCarbsPerHour);
+}
+
+export function restoreProfile() {
+  const input = sanitizeCoachInput(DEFAULT_COACH_INPUT);
+  let saved = false;
+  const warnings: string[] = [];
+  try {
+    const raw = localStorage.getItem(PROFILE);
+    if (raw) {
+      const profile = JSON.parse(raw);
+      // Older local profiles predate these optional values. A bad new setting
+      // must not erase the athlete's existing age, pace or body measurements.
+      const rate = profile?.sweatRateMlH;
+      if (rate != null && (!Number.isInteger(rate) || rate < sweat[2] || rate > sweat[3])) {
+        profile.sweatRateMlH = null;
+        warnings.push("Controleer je gemeten zweetverlies in Profiel.");
+      }
+      if (!validProfile(profile)) throw Error();
+      profile.vo2MaxMlKgMin ??= null;
+      profile.bodyFatPct ??= null;
+      if (profile.heartRate <= profile.restingHrBpm || profile.heartRate >= profile.maxHrBpm) {
+        warnings.push("Controleer je trainingspols in Profiel. Die moet tussen je rustpols en je maximale hartslag liggen.");
+      }
+      Object.assign(input, sanitizeCoachInput({ ...profile, segmentDurationMin: input.segmentDurationMin,
+        cumulativeTimeMin: input.cumulativeTimeMin, plannedCarbsPerHour: null }));
+      saved = true;
+    }
+  } catch { warnings.push("Profiel niet geladen. Controleer de standaardwaarden."); }
+  try {
+    const raw = localStorage.getItem(PREFERENCES);
+    if (raw) {
+      const prefs = JSON.parse(raw);
+      if (!validPlan({ ...prefs, age: input.age })) throw Error();
+      input.segmentDurationMin = input.cumulativeTimeMin = prefs.segmentDurationMin;
+      input.sport = sportOf(prefs.sport);
+      input.plannedCarbsPerHour = prefs.plannedCarbsPerHour;
+      Object.assign(input, drinkPlan({ ...prefs, age: input.age }));
+    }
+  } catch { warnings.push("Controleer je duur en meldingsritme. Je voorkeuren konden niet geladen worden."); }
+  return { input, saved, warning: warnings.join(" ") };
+}
+
+export function savePreferences({ segmentDurationMin, sport, plannedCarbsPerHour, drinkInterval, drinkMl }: CoachInput) {
+  localStorage.setItem(PREFERENCES, JSON.stringify({ segmentDurationMin, sport, plannedCarbsPerHour, drinkInterval, drinkMl }));
+}
 
 interface SetupPanelProps {
   value: CoachInput;
-  plan: CoachPlan;
-  calculationStatus: "idle" | "calculating" | "ready" | "error";
-  calculationError: string | null;
-  onChange: (value: CoachInput) => void;
-  onStart: () => void;
-  onStartLive: () => void;
+  saved: boolean;
+  onSave: (value: CoachInput) => void;
 }
 
-export function SetupPanel({
-  value,
-  plan,
-  calculationStatus,
-  calculationError,
-  onChange,
-  onStart,
-  onStartLive
-}: SetupPanelProps) {
-  const [inputPage, setInputPage] = useState<InputPage>("profile");
-  const [draft, setDraft] = useState<InputDraft>(() => createDraftFromInput(value));
+type Draft = Record<string, string>;
+// Keep unsaved edits while moving between tabs. Only a deliberate save writes them to disk.
+let edits: Draft = {};
+const decimal = (n: number) => Number(n.toFixed(5)).toString().replace(".", ",");
+const multiplier = (name: string) => name === "slopeDecimal" ? 100 : 1;
 
-  useEffect(() => {
-    setDraft(createDraftFromInput(value));
-  }, [value]);
+function valuesFor(value: CoachInput): Draft {
+  const values: Draft = {
+    gender: value.gender, pace: formatPaceInput(value.speedMPerMin),
+    effort: value.effort ?? "", testedCarbs: String(value.testedCarbs ?? "")
+  };
+  for (const [name] of fields) {
+    const n = value[name];
+    values[name] = n == null ? "" : decimal(n * multiplier(name));
+  }
+  return values;
+}
 
-  const updateNumber = (
-    key: NumericInputKey,
-    nextValue: string
-  ) => {
-    setDraft((previous) => ({
-      ...previous,
-      [key]: nextValue
-    }));
+function readPace(raw: string) {
+  // A phone's numeric keyboard doesn't always have a colon.
+  const text = raw.trim().replace(/^(\d{1,4})(\d\d)$/, "$1:$2");
+  return /^\d{1,4}:[0-5]\d$/.test(text) ? parsePaceToSpeedMPerMin(text) : null;
+}
 
-    if (nextValue === "") {
-      return;
+function check(values: Draft, value: CoachInput) {
+  const errors: Draft = {};
+  const next: CoachInput = {
+    ...value, gender: values.gender === "female" ? "female" : "male",
+    effort: values.effort === "easy" || values.effort === "steady" || values.effort === "hard" ? values.effort : null,
+    testedCarbs: values.testedCarbs === "30" || values.testedCarbs === "60" ? Number(values.testedCarbs) : null
+  };
+  const pace = readPace(values.pace);
+  if (values.pace !== formatPaceInput(value.speedMPerMin)) {
+    if (!pace || pace < 1 || pace > 700) errors.pace = "Vul een geldig tempo in, bv. 05:30 of 530.";
+    else next.speedMPerMin = pace;
+  }
+  for (const [key, , min, max, step] of fields) {
+    const raw = values[key].trim().replace(",", ".");
+    if (optional(key) && !raw) {
+      next[key] = null;
+      continue;
     }
-
-    const parsed = parseNumberInput(nextValue);
-
-    if (parsed === null) {
-      return;
+    const scale = multiplier(key);
+    const n = Number(raw) / scale;
+    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw) || n < min || n > max) {
+      errors[key] = "Vul een getal in van " + decimal(min * scale) + " tot " + decimal(max * scale) + ".";
+    } else if (Math.abs(n / step - Math.round(n / step)) >= 1e-7) {
+      errors[key] = step === 1 ? "Gebruik een geheel getal." : "Gebruik stappen van " + decimal(step * scale) + ".";
+    } else next[key] = n;
+  }
+  if (!errors.maxHrBpm && !errors.restingHrBpm) {
+    if (next.maxHrBpm <= next.restingHrBpm + 1) {
+      errors.maxHrBpm = "Laat tussen je rustpols en je maximale hartslag ruimte voor je trainingspols.";
+    } else if (!errors.heartRate && (next.heartRate <= next.restingHrBpm || next.heartRate >= next.maxHrBpm)) {
+      errors.heartRate = "Je trainingspols moet hoger zijn dan je rustpols (" + next.restingHrBpm +
+        ") en lager dan je maximale hartslag (" + next.maxHrBpm + ").";
     }
+  }
+  return { errors, next };
+}
 
-    onChange({
-      ...value,
-      [key]: parsed
-    });
+const measurements = [
+  ["before", "Gewicht vóór (kg)"], ["after", "Gewicht na (kg)"],
+  ["drank", "Gedronken (ml)"], ["urine", "Urine (ml)"], ["minutes", "Duur meting (min)"]
+] as const;
+
+function SweatMeasurement({ apply }: { apply: (rate: number) => void }) {
+  // Keep the five raw measurements local to this panel. Only the result can
+  // be copied to the draft, and only the profile save button persists it.
+  const [values, setValues] = useState<Draft>({});
+  const panel = useRef<HTMLDetailsElement>(null);
+  const number = (key: string) => {
+    const raw = values[key]?.trim().replace(",", ".");
+    return raw && /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw) ? Number(raw) : NaN;
   };
-
-  const updateNullableNumber = (key: NullableInputKey, nextValue: string) => {
-    setDraft((previous) => ({
-      ...previous,
-      [key]: nextValue
-    }));
-
-    if (nextValue === "") {
-      onChange({
-        ...value,
-        [key]: null
-      });
-      return;
-    }
-
-    const parsed = parseNumberInput(nextValue);
-
-    if (parsed === null) {
-      return;
-    }
-
-    onChange({
-      ...value,
-      [key]: parsed
-    });
-  };
-
-  const updateGender = (gender: Gender) => {
-    onChange({
-      ...value,
-      gender
-    });
-  };
-
-  const updatePace = (nextValue: string) => {
-    setDraft((previous) => ({
-      ...previous,
-      segmentPace: nextValue
-    }));
-
-    const speedMPerMin = parsePaceToSpeedMPerMin(nextValue);
-
-    if (speedMPerMin === null) {
-      return;
-    }
-
-    onChange({
-      ...value,
-      speedMPerMin
-    });
-  };
-
-  const updateDuration = (
-    key: "segmentDurationMin" | "cumulativeTimeMin",
-    draftKey: "segmentTime" | "cumulativeTime",
-    nextValue: string
-  ) => {
-    setDraft((previous) => ({
-      ...previous,
-      [draftKey]: nextValue
-    }));
-
-    const minutes = parseDurationToMinutes(nextValue);
-
-    if (minutes === null) {
-      return;
-    }
-
-    onChange({
-      ...value,
-      [key]: minutes
-    });
-  };
-
-  const restoreNumberDraft = (key: keyof typeof draft, fallback: string) => {
-    setDraft((previous) =>
-      previous[key] === "" || parseNumberInput(previous[key]) === null
-        ? {
-            ...previous,
-            [key]: fallback
-          }
-        : previous
-    );
-  };
-
-  const restoreOptionalNumberDraft = (
-    key: keyof typeof draft,
-    fallback: string
-  ) => {
-    setDraft((previous) =>
-      previous[key] !== "" && parseNumberInput(previous[key]) === null
-        ? {
-            ...previous,
-            [key]: fallback
-          }
-        : previous
-    );
-  };
-
-  const restoreParsedDraft = (
-    key: keyof typeof draft,
-    fallback: string,
-    parser: (value: string) => number | null
-  ) => {
-    setDraft((previous) =>
-      previous[key] === "" || parser(previous[key]) === null
-        ? {
-            ...previous,
-            [key]: fallback
-          }
-        : previous
-    );
-  };
-
-  return (
-    <div className="space-y-6 rounded-[30px] border border-slate-800/80 bg-[rgba(7,14,25,0.78)] p-6 shadow-[0_28px_80px_rgba(2,6,23,0.35)] backdrop-blur xl:p-8">
-      <div className="space-y-3">
-        <div className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-          Session setup
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-3xl font-semibold tracking-wide text-slate-100 xl:text-[2.35rem]">
-            Prepare athlete input
-          </h2>
-          <p className="max-w-2xl text-sm leading-6 text-slate-400 xl:text-base">
-            Athlete-profiel en segmentdata sturen de centrale Keytel/Minetti
-            energy engine.
-          </p>
-        </div>
-      </div>
-
-      {calculationError ? (
-        <div className="rounded-2xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
-          {calculationError}
-        </div>
-      ) : null}
-
-      <div className="flex gap-2 rounded-[18px] border border-slate-800 bg-[rgba(3,9,19,0.55)] p-1">
-        <InputTab
-          active={inputPage === "profile"}
-          label="Athlete input"
-          onClick={() => setInputPage("profile")}
-        />
-        <InputTab
-          active={inputPage === "run"}
-          label="Run data deep dive"
-          onClick={() => setInputPage("run")}
-        />
-      </div>
-
-      {inputPage === "profile" ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Field label="Weight (kg)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={35}
-              max={220}
-              step={0.1}
-              value={draft.weightKg}
-              placeholder="70"
-              onChange={(event) => updateNumber("weightKg", event.target.value)}
-              onBlur={() => restoreNumberDraft("weightKg", value.weightKg.toString())}
-            />
-          </Field>
-
-          <Field label="Age">
-            <input
-              className={inputClassName}
-              type="number"
-              min={16}
-              max={90}
-              step={1}
-              value={draft.age}
-              placeholder="26"
-              onChange={(event) => updateNumber("age", event.target.value)}
-              onBlur={() => restoreNumberDraft("age", value.age.toString())}
-            />
-          </Field>
-
-          <Field label="Gender">
-            <select
-              className={inputClassName}
-              value={value.gender}
-              onChange={(event) => updateGender(event.target.value as Gender)}
-            >
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-            </select>
-          </Field>
-
-          <Field label="Height (m)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={1.2}
-              max={2.3}
-              step={0.01}
-              value={draft.heightM}
-              placeholder="1.80"
-              onChange={(event) => updateNumber("heightM", event.target.value)}
-              onBlur={() => restoreNumberDraft("heightM", value.heightM.toString())}
-            />
-          </Field>
-
-          <Field label="Resting HR (bpm)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={30}
-              max={120}
-              step={1}
-              value={draft.restingHrBpm}
-              placeholder="53"
-              onChange={(event) => updateNumber("restingHrBpm", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("restingHrBpm", value.restingHrBpm.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Max HR (bpm)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={90}
-              max={240}
-              step={1}
-              value={draft.maxHrBpm}
-              placeholder="193"
-              onChange={(event) => updateNumber("maxHrBpm", event.target.value)}
-              onBlur={() => restoreNumberDraft("maxHrBpm", value.maxHrBpm.toString())}
-            />
-          </Field>
-
-          <Field label="Body fat (%)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={3}
-              max={60}
-              step={0.1}
-              value={draft.bodyFatPct}
-              onChange={(event) =>
-                updateNullableNumber("bodyFatPct", event.target.value)
-              }
-              onBlur={() =>
-                restoreOptionalNumberDraft(
-                  "bodyFatPct",
-                  value.bodyFatPct?.toString() ?? ""
-                )
-              }
-              placeholder="BMI estimate"
-            />
-          </Field>
-
-          <Field label="VO2max (ml/kg/min)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={20}
-              max={90}
-              step={0.1}
-              value={draft.vo2MaxMlKgMin}
-              onChange={(event) =>
-                updateNullableNumber("vo2MaxMlKgMin", event.target.value)
-              }
-              onBlur={() =>
-                restoreOptionalNumberDraft(
-                  "vo2MaxMlKgMin",
-                  value.vo2MaxMlKgMin?.toString() ?? ""
-                )
-              }
-              placeholder="HR estimate"
-            />
-          </Field>
-
-          <Field label="Planned carbs (g/h)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={0}
-              max={160}
-              step={1}
-              value={draft.plannedCarbsPerHour}
-              onChange={(event) =>
-                updateNullableNumber("plannedCarbsPerHour", event.target.value)
-              }
-              onBlur={() =>
-                restoreOptionalNumberDraft(
-                  "plannedCarbsPerHour",
-                  value.plannedCarbsPerHour?.toString() ?? ""
-                )
-              }
-              placeholder="Auto target"
-            />
-          </Field>
-
-          <Field label="Running level (1-4)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={1}
-              max={4}
-              step={1}
-              value={draft.runningLevel}
-              placeholder="1"
-              onChange={(event) => updateNumber("runningLevel", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("runningLevel", value.runningLevel.toString())
-              }
-            />
-          </Field>
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Field label="Segment speed (min/km)">
-            <input
-              className={inputClassName}
-              type="text"
-              inputMode="text"
-              value={draft.segmentPace}
-              onChange={(event) => updatePace(event.target.value)}
-              onBlur={() =>
-                restoreParsedDraft(
-                  "segmentPace",
-                  formatPaceInput(value.speedMPerMin),
-                  parsePaceToSpeedMPerMin
-                )
-              }
-              placeholder="06:01"
-            />
-          </Field>
-
-          <Field label="Segment time">
-            <input
-              className={inputClassName}
-              type="text"
-              inputMode="text"
-              value={draft.segmentTime}
-              onChange={(event) =>
-                updateDuration("segmentDurationMin", "segmentTime", event.target.value)
-              }
-              onBlur={() =>
-                restoreParsedDraft(
-                  "segmentTime",
-                  formatDurationInput(value.segmentDurationMin),
-                  parseDurationToMinutes
-                )
-              }
-              placeholder="1:36:22"
-            />
-          </Field>
-
-          <Field label="Cumulative time">
-            <input
-              className={inputClassName}
-              type="text"
-              inputMode="text"
-              value={draft.cumulativeTime}
-              onChange={(event) =>
-                updateDuration("cumulativeTimeMin", "cumulativeTime", event.target.value)
-              }
-              onBlur={() =>
-                restoreParsedDraft(
-                  "cumulativeTime",
-                  formatDurationInput(value.cumulativeTimeMin),
-                  parseDurationToMinutes
-                )
-              }
-              placeholder="1:36:22"
-            />
-          </Field>
-
-          <Field label="Segment HR (bpm)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={40}
-              max={220}
-              step={1}
-              value={draft.heartRate}
-              placeholder="125"
-              onChange={(event) => updateNumber("heartRate", event.target.value)}
-              onBlur={() => restoreNumberDraft("heartRate", value.heartRate.toString())}
-            />
-          </Field>
-
-          <Field label="Segment slope (decimal)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={-0.45}
-              max={0.45}
-              step={0.0001}
-              value={draft.slopeDecimal}
-              placeholder="0.0177"
-              onChange={(event) => updateNumber("slopeDecimal", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("slopeDecimal", value.slopeDecimal.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Cumul. ascent (m)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={0}
-              max={20000}
-              step={1}
-              value={draft.cumulativeAscentM}
-              placeholder="140"
-              onChange={(event) =>
-                updateNumber("cumulativeAscentM", event.target.value)
-              }
-              onBlur={() =>
-                restoreNumberDraft("cumulativeAscentM", value.cumulativeAscentM.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Cumul. descent (m)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={0}
-              max={20000}
-              step={1}
-              value={draft.cumulativeDescentM}
-              placeholder="143"
-              onChange={(event) =>
-                updateNumber("cumulativeDescentM", event.target.value)
-              }
-              onBlur={() =>
-                restoreNumberDraft(
-                  "cumulativeDescentM",
-                  value.cumulativeDescentM.toString()
-                )
-              }
-            />
-          </Field>
-
-          <Field label="Ambient temp (C)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={-25}
-              max={55}
-              step={0.1}
-              value={draft.ambientTempC}
-              placeholder="20"
-              onChange={(event) => updateNumber("ambientTempC", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("ambientTempC", value.ambientTempC.toString())
-              }
-            />
-          </Field>
-
-          <Field label="Terrain factor (1.0 - 1.5)">
-            <input
-              className={inputClassName}
-              type="number"
-              min={1}
-              max={1.6}
-              step={0.01}
-              value={draft.terrainFactor}
-              placeholder="1.05"
-              onChange={(event) => updateNumber("terrainFactor", event.target.value)}
-              onBlur={() =>
-                restoreNumberDraft("terrainFactor", value.terrainFactor.toString())
-              }
-            />
-          </Field>
-        </div>
-      )}
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <button
-          type="button"
-          onClick={onStart}
-          disabled={calculationStatus !== "ready"}
-          className="rounded-[18px] bg-cyan-400 px-6 py-5 text-base font-semibold uppercase tracking-[0.1em] text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          Start dashboard session
-        </button>
-        <button
-          type="button"
-          onClick={onStartLive}
-          disabled={calculationStatus !== "ready"}
-          className="rounded-[18px] border border-cyan-400/40 bg-cyan-400/10 px-6 py-5 text-base font-semibold uppercase tracking-[0.1em] text-cyan-100 transition hover:border-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          Start live PWA coach
-        </button>
-      </div>
-
-      <div className="rounded-[24px] border border-slate-800/80 bg-[rgba(10,18,30,0.72)] p-5">
-        <div className="mb-4 text-[11px] uppercase tracking-[0.28em] text-slate-500">
-          Engine preview · {calculationStatus}
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <PreviewMetric label="Total kcal" value={`${Math.round(plan.totalKcal)}`} />
-          <PreviewMetric
-            label="Carbs burned"
-            value={`${Math.round(plan.carbPerHour * plan.sessionDurationMin / 60)} g`}
-          />
-          <PreviewMetric
-            label="Next carbs"
-            value={plan.carbSchedule.length ? `${plan.nextCarbMinute} min` : "none"}
-          />
-          <PreviewMetric label="Carb reservoir" value={formatSigned(plan.fuelBufferG, "g")} />
-          <PreviewMetric label="Fuel deficit" value={`${Math.round(plan.fuelDeficitG)} g`} />
-          <PreviewMetric label="Carbs / hour" value={`${Math.round(plan.carbPerHour)} g`} />
-          <PreviewMetric label="Dose carbs" value={`${plan.carbDoseG} g`} />
-          <PreviewMetric label="RER" value={plan.averageRer.toFixed(2)} />
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
-            {plan.effortLabel} {plan.zoneLabel}
-          </span>
-          <span>Estimated max HR {plan.estimatedMaxHr} bpm</span>
-          <span>Body fat {plan.bodyFatPctUsed}% ({plan.bodyFatSource})</span>
-          <span>Keytel {Math.round(plan.keytelTotalKcal)} kcal</span>
-          <span>Minetti {Math.round(plan.minettiTotalKcal)} kcal</span>
-        </div>
-      </div>
-
+  const complete = measurements.every(([key]) => values[key]?.trim());
+  const before = number("before");
+  const after = number("after");
+  const minutes = number("minutes");
+  const lost = (before - after) * 1000 + number("drank") - number("urine");
+  const rate = Math.round(lost * 60 / minutes);
+  const valid = before > 0 && after > 0 && minutes > 0 && rate >= sweat[2] && rate <= sweat[3];
+  return <details ref={panel} className="fp-details account-sweat" onToggle={event => {
+    if (!event.currentTarget.open) setValues({});
+  }}>
+    <summary>Bereken je zweetverlies</summary>
+    <p className="account-caption">Weeg je droog voor en na een vergelijkbare training. Vul ook nul in als je niets dronk of niet plaste.</p>
+    <div className="fp-fields account-grid">
+      {measurements.map(([key, label]) => <div key={key}>
+        <label htmlFor={"measure-" + key}>{label}</label>
+        <input id={"measure-" + key} inputMode="decimal" autoComplete="off" type="text"
+          value={values[key] ?? ""} onChange={event => setValues({...values, [key]:event.target.value})}
+          onKeyDown={event => {
+            if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+          }}/>
+      </div>)}
     </div>
-  );
+    <p className="account-caption">Schatting in ml/u = ((kg vóór − kg na) × 1000 + gedronken ml − urine in ml) × 60 ÷ minuten.</p>
+    <p className="account-caption">De invoer verdwijnt zodra je dit luik sluit. Alleen de uitkomst kan je overnemen.</p>
+    <div role="status" className="account-status">
+      {complete && !valid && <p className="account-error">Controleer de meting en de eenheden. Vul een positieve duur en gewichten in. FuelPlan aanvaardt 50 tot 4000 ml/u.</p>}
+    </div>
+    <button className="fp-secondary" type="button" disabled={!valid} onClick={() => {
+      if (!valid) return;
+      apply(rate);
+      if (panel.current) panel.current.open = false;
+      document.getElementById("profile-sweatRateMlH")?.focus();
+    }}>{valid ? "Neem " + rate + " ml/u over" : "Neem de uitkomst over"}</button>
+    <a className="fp-text-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5634236/" target="_blank" rel="noopener noreferrer">
+      Meetmethode van NATA · tabel 2
+    </a>
+  </details>;
 }
 
-function InputTab({
-  active,
-  label,
-  onClick
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex-1 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-        active
-          ? "bg-cyan-400 text-slate-950"
-          : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
+export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
+  const [draft, setDraft] = useState<Draft>(() => edits);
+  const [submitted, setSubmitted] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const advancedPanel = useRef<HTMLDetailsElement>(null);
+  const [measurementVersion, resetMeasurement] = useState(0);
+  const initial = valuesFor(value);
+  const values = { ...initial, ...draft };
+  const dirty = Object.keys(draft).length > 0;
+  const { errors, next } = check(values, value);
+  const issue = (name: string) => submitted ? errors[name] : "";
+  function edit(name: string, raw: string) {
+    edits = { ...draft, [name]: raw };
+    if (raw === initial[name]) delete edits[name];
+    setDraft(edits);
+    setMessage("");
+    setError("");
+  }
+  function clearDraft() {
+    edits = {};
+    setDraft(edits);
+    resetMeasurement(i => i + 1);
+    setSubmitted(false);
+    setMessage("");
+    setError("");
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitted(true);
+    const first = Array.from(event.currentTarget.elements).find(
+      el => el instanceof HTMLInputElement && errors[el.name]
+    );
+    if (first instanceof HTMLInputElement) {
+      const details = first.closest("details");
+      if (details) details.open = true;
+      requestAnimationFrame(() => { first.focus(); first.scrollIntoView({block:"center"}); });
+      return;
+    }
+    if (!validProfile(next)) return setError("Controleer de ingevulde waarden.");
+    const clean = sanitizeCoachInput(next);
+    try {
+      const { segmentDurationMin, cumulativeTimeMin, sport, plannedCarbsPerHour, drinkInterval, drinkMl, ...profile } = clean;
+      savePreferences(clean);
+      localStorage.setItem(PROFILE, JSON.stringify(profile));
+    } catch {
+      setError("Bewaren mislukt. Controleer of deze browser lokale opslag toelaat.");
+      return;
+    }
+    onSave(clean);
+    clearDraft();
+    if (advancedPanel.current) advancedPanel.current.open = false;
+    setMessage("Profiel bewaard op dit toestel.");
+  }
 
-function Field({
-  label,
-  className,
-  children
-}: {
-  label: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className={`space-y-2 ${className ?? ""}`}>
-      <div className="text-sm font-medium tracking-wide text-slate-300">
-        {label}
+  function control(name: string) {
+    return {
+      name, id: "profile-" + name, value: values[name],
+      "aria-invalid": !!issue(name),
+      "aria-describedby": issue(name) ? "error-" + name : undefined,
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => edit(name, event.target.value),
+    };
+  }
+  function field([name, label, min, , step]: Field) {
+    return <div key={name}>
+      <label htmlFor={"profile-" + name}>{label}</label>
+      <input {...control(name)} type="text" required={!optional(name)}
+        inputMode={min < 0 ? "text" : step === 1 ? "numeric" : "decimal"}
+        placeholder={optional(name) ? "Optioneel" : undefined}/>
+      {issue(name) && <p className="account-error" id={"error-" + name}>{issue(name)}</p>}
+    </div>;
+  }
+  function adjust(seconds: number) {
+    const speed = readPace(values.pace) || value.speedMPerMin;
+    const target = Math.min(60000, Math.max(86, Math.round(60000 / speed) + seconds));
+    edit("pace", formatPaceInput(60000 / target));
+  }
+  return <form className="fp-card account-panel space-y-4" onSubmit={submit} noValidate>
+    <div>
+      <div className="account-topline">
+        <h2 className="fp-title">Profiel</h2>
+        <span className="account-chip">{dirty ? "Niet bewaard" : saved ? "Op dit toestel" : "Standaard"}</span>
       </div>
-      {children}
-    </label>
-  );
-}
-
-function PreviewMetric({
-  label,
-  value
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-800/80 bg-[rgba(3,9,19,0.65)] px-4 py-4">
-      <div className="text-[11px] uppercase tracking-[0.24em] text-slate-500">
-        {label}
+      <p className="fp-copy">{!saved && "Vervang de voorbeeldwaarden door je eigen gegevens. "}Je leeftijd bepaalt mee of je meldingen krijgt.</p>
+    </div>
+    <div className="fp-fields account-grid">
+      {field(basic[0])}
+      <div>
+        <label htmlFor="profile-gender">Geslacht</label>
+        <select {...control("gender")}>
+          <option value="male">Man</option><option value="female">Vrouw</option>
+        </select>
       </div>
-      <div className="mt-3 text-2xl font-semibold tracking-wide text-slate-100">
-        {value}
+      {basic.slice(1).map(field)}
+      <div className="account-pace-field">
+        <label htmlFor="profile-pace">Tempo (min/km)</label>
+        <div className="account-pace">
+          <button type="button" aria-label="5 seconden sneller per kilometer" onClick={() => adjust(-5)}>− 5 s</button>
+          <input {...control("pace")} type="text" required inputMode="numeric" placeholder="05:30"
+            onBlur={() => {
+              const speed = readPace(values.pace);
+              if (speed && !errors.pace) edit("pace", formatPaceInput(speed));
+            }}/>
+          <button type="button" aria-label="5 seconden trager per kilometer" onClick={() => adjust(5)}>+ 5 s</button>
+        </div>
+        {issue("pace") && <p className="account-error" id="error-pace">{issue("pace")}</p>}
       </div>
     </div>
-  );
-}
-
-const inputClassName =
-  "h-14 w-full rounded-2xl border border-slate-800 bg-[#060b16] px-4 text-lg text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-400/60";
-
-function createDraftFromInput(value: CoachInput) {
-  return {
-    weightKg: value.weightKg.toString(),
-    age: value.age.toString(),
-    heartRate: value.heartRate.toString(),
-    bodyFatPct: value.bodyFatPct?.toString() ?? "",
-    heightM: value.heightM.toString(),
-    restingHrBpm: value.restingHrBpm.toString(),
-    maxHrBpm: value.maxHrBpm.toString(),
-    vo2MaxMlKgMin: value.vo2MaxMlKgMin?.toString() ?? "",
-    runningLevel: value.runningLevel.toString(),
-    plannedCarbsPerHour: value.plannedCarbsPerHour?.toString() ?? "",
-    segmentPace: formatPaceInput(value.speedMPerMin),
-    segmentTime: formatDurationInput(value.segmentDurationMin),
-    cumulativeTime: formatDurationInput(value.cumulativeTimeMin),
-    slopeDecimal: value.slopeDecimal.toString(),
-    cumulativeAscentM: value.cumulativeAscentM.toString(),
-    cumulativeDescentM: value.cumulativeDescentM.toString(),
-    ambientTempC: value.ambientTempC.toString(),
-    terrainFactor: value.terrainFactor.toString()
-  };
-}
-
-function parseNumberInput(value: string): number | null {
-  const normalized = value.trim().replace(",", ".");
-
-  if (normalized === "") {
-    return null;
-  }
-
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function resolveCalculationStatusClassName(
-  status: "idle" | "calculating" | "ready" | "error"
-) {
-  if (status === "ready") {
-    return "border-emerald-400/40 bg-emerald-400/10 text-emerald-200";
-  }
-
-  if (status === "calculating" || status === "idle") {
-    return "border-amber-400/40 bg-amber-400/10 text-amber-200";
-  }
-
-  return "border-rose-400/40 bg-rose-400/10 text-rose-200";
+    {!errors.age && next.age < 18 && <p className="fp-notice">Voor sporters jonger dan 18 jaar staan eet- en drinkmeldingen uit.</p>}
+    <fieldset className="account-fueling">
+      <legend>Je training <span>Optioneel</span></legend>
+      <div className="fp-fields account-grid">
+        <div>
+          <label htmlFor="profile-effort">Intensiteit</label>
+          <select {...control("effort")}>
+            <option value="">Onbekend</option>
+            <option value="easy">Rustig</option>
+            <option value="steady">Gemiddeld</option>
+            <option value="hard">Zwaar</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="profile-testedCarbs">Getest per uur</label>
+          <select {...control("testedCarbs")} aria-describedby="carb-help">
+            <option value="">Onbekend</option>
+            <option value="30">30 g/u</option>
+            <option value="60">60 g/u</option>
+          </select>
+        </div>
+      </div>
+      <p id="carb-help" className="account-caption">Welke hoeveelheid koolhydraten verdraag je per uur? Kies alleen wat je al hebt getest op training.</p>
+      <div className="fp-fields">{field(sweat)}</div>
+      <p className="account-caption">Gebruik een meting bij vergelijkbare inspanning en temperatuur. Je zweetverlies is geen drinkdoel.</p>
+      <SweatMeasurement key={measurementVersion} apply={rate => edit("sweatRateMlH", String(rate))}/>
+    </fieldset>
+    <details ref={advancedPanel} className="fp-details account-advanced">
+      <summary>Geavanceerde instellingen</summary>
+      <fieldset>
+        <legend>Hartslag en conditie</legend>
+        {!saved && <p className="account-caption mb-3">De ingevulde waarden zijn voorbeelden. Pas ze aan als je je eigen waarden kent.</p>}
+        <div className="fp-fields">{advanced.slice(0,6).map(field)}</div>
+        <p className="account-caption mt-3">Laat vetpercentage en VO₂max leeg als je ze niet kent. FuelPlan vult geen schatting in.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Parcours en weer</legend>
+        <div className="fp-fields">{advanced.slice(6).map(field)}</div>
+      </fieldset>
+    </details>
+    {error && <p role="alert" className="fp-notice">{error}</p>}
+    {submitted && Object.keys(errors).length > 0 && <p role="alert" className="account-error">Controleer de aangeduide velden.</p>}
+    <p role="status" className="account-status">{message}</p>
+    {message && !dirty ? <a className="fp-primary" href="#home">Terug naar je plan</a> :
+      <button type="submit" className="fp-primary">Bewaar profiel</button>}
+    {dirty && <button className="fp-text-link mx-auto" type="button" onClick={clearDraft}>Wijzigingen ongedaan maken</button>}
+    <p className="account-caption">Je profiel wordt op dit toestel bewaard. De server verwerkt gegevens voor de energieschatting bij lopen. Je intensiteit, geteste hoeveelheid en zweetmeting blijven op dit toestel. Je lopende training verandert niet.</p>
+  </form>;
 }

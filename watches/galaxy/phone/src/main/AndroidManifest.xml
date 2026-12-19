@@ -1,0 +1,45 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <queries>
+        <package android:name="org.freepoc.wearinstaller2" />
+        <package android:name="com.garmin.android.apps.connectmobile" />
+        <package android:name="com.yf.smart.coros.dist" />
+        <package android:name="com.samsung.android.app.watchmanager" />
+    </queries>
+    <application android:label="FuelPlan" android:icon="@drawable/ic_fuel" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <receiver android:name=".PhoneAlarm" android:exported="false" />
+        <activity android:name=".WatchInstallActivity" android:exported="false"/>
+        <activity android:name=".HomeActivity" android:launchMode="singleTop" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fuelplan" android:host="home" android:path="/v1" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".AlertsActivity" android:launchMode="singleTask" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fuelplan" android:host="alerts" android:path="/v1" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".TransferActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fuelplan" android:host="plan" android:path="/v1" />
+                <data android:scheme="fuelplan" android:host="plan" android:path="/v2" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

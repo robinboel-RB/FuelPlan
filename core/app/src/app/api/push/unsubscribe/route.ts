@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPushSubscriptionStore } from "@/lib/push/subscriptions";
-import { readPushRequestAuth } from "@/lib/push/auth";
+import { assertOwnsSubscription, readPushRequestAuth } from "@/lib/push/auth";
 import { checkPushRateLimit } from "@/lib/push/rateLimit";
 import { recordPushTelemetry } from "@/lib/push/telemetry";
 
@@ -30,7 +30,11 @@ export async function POST(request: Request) {
   }
 
   const store = getPushSubscriptionStore();
-  await store.removeByOwner(auth.installId, auth.deviceId);
+  const existing = await store.getByOwner(auth.installId, auth.deviceId);
+  if (existing && !assertOwnsSubscription(existing.secretHash, auth.installSecretHash)) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
+  if (existing) await store.removeByOwner(auth.installId, auth.deviceId);
 
   recordPushTelemetry("unsubscribe_success", {
     installId: auth.installId,

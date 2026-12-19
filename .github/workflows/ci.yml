@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: core/app
@@ -36,6 +36,9 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      - name: Validate Connect IQ manifest and resource references (no native SDK)
+        run: python ../../watches/garmin/verify.py check
+
       - name: Python core tests
         run: npm run test:python
 
@@ -45,5 +48,105 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: E2E tests
+      - name: E2E tests on the production build
+        env:
+          FUELPLAN_E2E_PRODUCTION: "1"
         run: npm run test:e2e
+
+  galaxy-watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: watches/galaxy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Test offline timer
+        run: |
+          mkdir -p build/check
+          javac -d build/check src/main/java/be/fuelplan/watch/Plan.java tests/PlanTest.java
+          java -cp build/check be.fuelplan.watch.PlanTest
+          javac -cp build/check -d build/check shared/be/fuelplan/watch/Transfer.java tests/TransferTest.java
+          java -cp build/check be.fuelplan.watch.TransferTest
+          javac -cp build/check -d build/check phone/src/main/java/be/fuelplan/watch/{AlertPlan,PhonePlan,GarminFit}.java tests/{PhonePlanTest,GarminFitTest}.java
+          java -cp build/check be.fuelplan.watch.PhonePlanTest
+          java -cp build/check be.fuelplan.watch.GarminFitTest
+      - name: Build and lint the paired Android and Wear OS apps
+        run: gradle :assembleDebug :phone:assembleDebug :testDebugUnitTest :phone:testDebugUnitTest :lintDebug :phone:lintDebug --no-daemon
+      - name: Show Android lint errors
+        if: failure()
+        run: |
+          for report in build/reports/lint-results-debug.txt phone/build/reports/lint-results-debug.txt; do
+            if [ -f "$report" ]; then grep 'Error:' "$report" || true; fi
+          done
+      - name: Verify both APKs have the same application ID and signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for device in watch phone; do
+            folder=build/outputs/apk/debug
+            if [[ "$device" == phone ]]; then folder=phone/$folder; fi
+            "$tools/aapt" dump badging "$folder"/*.apk > "build/$device-package.txt"
+            grep -q "^package: name='be.fuelplan.watch'" "build/$device-package.txt"
+            "$tools/apksigner" verify --print-certs "$folder"/*.apk | grep 'certificate SHA-256 digest:' > "build/$device-cert.txt"
+          done
+          cmp build/watch-cert.txt build/phone-cert.txt
+          python3 verify-pair.py "$tools" phone/build/outputs/apk/debug/*.apk build/outputs/apk/debug/*.apk --debug
+      - name: Validate downloadable Android and Wear OS pair
+        shell: bash
+        run: |
+          python3 verify-pair.py "$ANDROID_HOME/build-tools/35.0.0" \
+            ../../core/app/public/apps/FuelPlan-Android-0.7.0.apk \
+            ../../core/app/public/apps/FuelPlan-Galaxy-Watch-0.7.0.apk
+      - name: Save test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-Galaxy-Watch-debug
+          path: watches/galaxy/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save Android phone companion APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-Android-phone-debug
+          path: watches/galaxy/phone/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  apple-workout:
+    runs-on: macos-15
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: watches/apple
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check plan links, timing and merged steps
+        run: |
+          swiftc Sources/Plan.swift Sources/Summary.swift Tests/main.swift -o "$RUNNER_TEMP/plan-check"
+          "$RUNNER_TEMP/plan-check"
+      - name: Build unsigned iPhone app with WorkoutKit
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -project FuelPlan.xcodeproj -target FuelPlan -configuration Debug \
+            -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
+      - name: Build unsigned Apple Watch app
+        run: |
+          xcodebuild -project FuelPlan.xcodeproj -target FuelPlanWatch -configuration Debug \
+            -sdk watchsimulator CODE_SIGNING_ALLOWED=NO build

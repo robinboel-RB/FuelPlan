@@ -3,7 +3,7 @@ import type { FuelPlanPushPayload } from "@/lib/push/webpush";
 export const PUSH_EVENT_PAYLOADS = {
   "fuelplan-test": {
     title: "FuelPlan test",
-    body: "Als je dit op je horloge ziet, werkt de MVP-route.",
+    body: "Test van je telefoonmelding. Kijk of ze ook op je horloge verschijnt.",
     url: "/live-session",
     tag: "fuelplan-test",
     requireInteraction: false

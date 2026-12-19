@@ -37,6 +37,8 @@ class handler(BaseHTTPRequestHandler):
 
     def _read_json_body(self) -> dict[str, Any]:
         content_length = int(self.headers.get("content-length") or "0")
+        if not 0 < content_length <= 4 * 1024 * 1024:
+            raise ValueError("Invalid request size")
         raw_body = self.rfile.read(content_length).decode("utf-8")
         payload = json.loads(raw_body.lstrip("\ufeff"))
 
@@ -46,7 +48,7 @@ class handler(BaseHTTPRequestHandler):
         return payload
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
-        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        body = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
         self._send_cors_headers()
         self.send_header("Content-Type", "application/json")

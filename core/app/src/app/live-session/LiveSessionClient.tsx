@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
-import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { sports, sportOf } from "@/engine/fuelingEngine";
+import { Pulse } from "@/components/Pulse";
+import { Brand, Icon } from "@/ui/Navigation";
+import "./live.css";
 import { PushNotificationManager } from "@/components/PushNotificationManager";
 import { getPushAuthHeaders } from "@/lib/push/clientIdentity";
+import { LIVE_KEY, SERVER_PLAN_KEY } from "@/state/history";
 import { useFuelingSession } from "@/state/useFuelingSession";
-import type { FuelingCoreTrigger } from "@/types/fuelingCore";
+import type { Reminder as FuelingCoreTrigger } from "@/engine/clockPlan";
+
+function portion(t: FuelingCoreTrigger) {
+  return [t.carbDoseG ? t.carbDoseG + " g" : "", t.drink ?
+    (t.drinkMl ? t.drinkMl + " ml bij dorst" : "Dorstcheck") : ""].filter(Boolean).join(" + ");
+}
+
+function loggedLabel(event: { type: string; amount: number }) {
+  if (event.type === "skip") return "Overgeslagen";
+  if (event.type === "hydration") return event.amount ? event.amount + " ml" : "Gedronken";
+  return event.amount + " g";
+}
 
 type BrowserNotificationStatus =
   | "unsupported"
@@ -14,8 +28,9 @@ type BrowserNotificationStatus =
   | "permission-granted"
   | "permission-denied";
 type DeliveryStatus = "pending" | "sent" | "failed" | "skipped";
-type ServerEventStatus = "scheduled" | "sent" | "failed" | "skipped" | "cancelled";
-type ServerEventDisplayStatus = ServerEventStatus | "not-planned";
+type ServerEventStatus = "sending" | "scheduled" | "sent" | "failed" | "skipped" | "cancelled";
+
+const AUTO_PUSH_KEY = "fuelplan.autoPush.v1";
 
 interface EventDeliveryState {
   browser: DeliveryStatus;
@@ -58,15 +73,24 @@ interface ServerSessionStatusResponse {
   nextEvent?: ServerSessionEvent | null;
 }
 
-interface ServerSessionStartResponse {
-  ok: boolean;
-  error?: string;
-  sessionId?: string;
-  storageMode?: string;
-  scheduledEventCount?: number;
-  failedScheduleCount?: number;
-  scheduleErrors?: string[];
-  events?: ServerSessionEvent[];
+interface ServerBinding {
+  id: string;
+  anchor: number;
+  requestedAt: number;
+  state: "starting" | "active" | "stopping";
+  partial?: boolean;
+}
+
+function timerAnchor(): number | null {
+  const timer = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null");
+  return Number.isFinite(timer?.anchor) ? timer.anchor : null;
+}
+
+function readBinding(): ServerBinding | null {
+  const saved = JSON.parse(localStorage.getItem(SERVER_PLAN_KEY) ?? "null");
+  return saved && /^mobile_[0-9a-f]{32}$/.test(saved.id) &&
+    Number.isFinite(saved.anchor) && Number.isFinite(saved.requestedAt) &&
+    ["starting", "active", "stopping"].includes(saved.state) ? saved : null;
 }
 
 export function LiveSessionClient() {
@@ -74,21 +98,131 @@ export function LiveSessionClient() {
   const [browserStatus, setBrowserStatus] =
     useState<BrowserNotificationStatus>("permission-needed");
   const [message, setMessage] = useState(
-    "Laad een actieve sessie vanaf het dashboard en zet notifications aan."
+    "Voor telefoonmeldingen moet de app open blijven."
   );
   const [eventStatuses, setEventStatuses] = useState<
     Record<string, EventDeliveryState>
   >({});
-  const [serverSessionId, setServerSessionId] = useState<string | null>(null);
+  const [binding, setBinding] = useState<ServerBinding | null>(null);
+  const serverSessionId = binding?.id;
   const [serverStatus, setServerStatus] =
     useState<ServerSessionStatusResponse | null>(null);
-  const [serverMessage, setServerMessage] = useState("Level 2 nog niet gestart.");
-  const [isStartingServerSession, setIsStartingServerSession] = useState(false);
+  const [serverMessage, setServerMessage] = useState("");
+  const [stopFailed, setStopFailed] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [localAlerts, setLocalAlerts] = useState(false);
+  const [autoPush, setAutoPush] = useState(false);
+  const autoStartRequested = useRef(false);
+  const preference = "fuelplan.phoneAlerts.v1";
+  function setAlerts(value: boolean) {
+    setLocalAlerts(value);
+    try {
+      if (value) localStorage.setItem(preference, "on");
+      else localStorage.removeItem(preference);
+    } catch { setMessage("Deze instelling geldt alleen tot je herlaadt."); }
+  }
+  function readAutoPush() {
+    let enabled = false;
+    try { enabled = localStorage.getItem(AUTO_PUSH_KEY) === "on"; }
+    catch { setServerMessage("De instelling voor automatische meldingen kon niet worden gelezen."); }
+    setAutoPush(enabled);
+    if (enabled) setAlerts(false);
+    else autoStartRequested.current = false;
+    return enabled;
+  }
+  function disableAutoPush() {
+    autoStartRequested.current = false;
+    try {
+      localStorage.removeItem(AUTO_PUSH_KEY);
+      setAutoPush(false);
+    } catch { setServerMessage("Uitzetten is niet opgeslagen. Controleer je browseropslag."); }
+    if (binding && binding.state !== "stopping") void stopLevel2ServerSession(binding);
+  }
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    const reconnect = () => {
+      update();
+      // Refresh eligibility for a manual retry without sending another plan.
+      void refreshServerStatus();
+    };
+    const syncPreference = (event: StorageEvent) => {
+      if (event.key === AUTO_PUSH_KEY || event.key === null) readAutoPush();
+    };
+    update();
+    const automatic = readAutoPush();
+    try {
+      if (!automatic && localStorage.getItem(LIVE_KEY) && localStorage.getItem(preference) === "on" &&
+          isNotificationSupported() && Notification.permission === "granted") setLocalAlerts(true);
+      else localStorage.removeItem(preference);
+    } catch { /* Storage failure is shown by the session hook. */ }
+    window.addEventListener("offline", update);
+    window.addEventListener("online", reconnect);
+    window.addEventListener("storage", syncPreference);
+    return () => {
+      window.removeEventListener("offline", update);
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("storage", syncPreference);
+    };
+  }, []);
+  useEffect(() => {
+    if (session.liveSessionStatus === "finished") setAlerts(false);
+  }, [session.liveSessionStatus]);
+  const stopping = useRef(false);
+  const attemptedStop = useRef<string | null>(null);
+
+  function saveBinding(next: ServerBinding | null) {
+    if (next) localStorage.setItem(SERVER_PLAN_KEY, JSON.stringify(next));
+    else localStorage.removeItem(SERVER_PLAN_KEY);
+    setBinding(next);
+  }
 
   useEffect(() => {
     updateBrowserStatusFromPermission();
+    try {
+      const restored = readBinding();
+      if (restored) {
+        // A missing acknowledgement is never proof of a successful start.
+        const active = restored.state === "active" && restored.anchor === timerAnchor();
+        setBinding(active ? restored : { ...restored, state: "stopping" });
+        if (active) setServerMessage("Meldingen hersteld.");
+      }
+    } catch { setServerMessage("Controleer je lokale opslag om meldingen te plannen."); }
     void refreshServerStatus();
   }, []);
+
+  useEffect(() => {
+    if (!binding) return;
+    if (binding.state === "stopping") {
+      const retry = () => { void stopLevel2ServerSession(binding); };
+      if (attemptedStop.current !== binding.id) retry();
+      window.addEventListener("online", retry);
+      return () => window.removeEventListener("online", retry);
+    }
+    if (!session.isRunning && session.calculationStatus !== "idle" && attemptedStop.current !== binding.id) {
+      void stopLevel2ServerSession(binding);
+    }
+  }, [binding, session.isRunning, session.calculationStatus]);
+
+  function startOrResume() {
+    // Only a user action can arm a start. A restored timer must never post a new plan.
+    autoStartRequested.current = readAutoPush();
+    if (session.liveSessionStatus === "paused") session.resumeSession();
+    else session.startSession();
+  }
+
+  useEffect(() => {
+    // The timer hook persists the new anchor before this effect runs. A rapid
+    // resume waits for the previous plan to be cancelled before replacing it.
+    if (!session.isRunning) autoStartRequested.current = false;
+    if (!autoStartRequested.current || binding?.state === "stopping") return;
+    autoStartRequested.current = false;
+    if (binding) return;
+    if (!navigator.onLine) {
+      setServerMessage("Geen meldingen gepland. Kies ‘Plan meldingen’ zodra je weer online bent.");
+      return;
+    }
+    void startLevel2ServerSession();
+  }, [session.isRunning, binding]);
 
   useEffect(() => {
     if (!session.calculatedFuelingPlan) {
@@ -100,16 +234,14 @@ export function LiveSessionClient() {
   }, [session.calculatedFuelingPlan]);
 
   useEffect(() => {
-    if (!serverSessionId) {
-      return;
-    }
-
+    if (!serverSessionId || binding?.state !== "active") return;
+    void refreshServerStatus(serverSessionId);
     const intervalId = window.setInterval(() => {
       void refreshServerStatus(serverSessionId);
     }, 4000);
 
     return () => window.clearInterval(intervalId);
-  }, [serverSessionId]);
+  }, [serverSessionId, binding?.state]);
 
   const dueTrigger = useMemo(() => {
     if (!session.calculatedFuelingPlan || !session.isRunning) {
@@ -119,7 +251,7 @@ export function LiveSessionClient() {
     return (
       session.calculatedFuelingPlan.triggers.find(
         (trigger) =>
-          trigger.minute <= session.elapsedMinute &&
+          trigger.minute === session.elapsedMinute &&
           !session.firedTriggerMinutes.includes(trigger.minute)
       ) ?? null
     );
@@ -131,25 +263,26 @@ export function LiveSessionClient() {
   ]);
 
   useEffect(() => {
-    if (!dueTrigger) {
-      return;
-    }
-
+    if (!dueTrigger) return;
     session.markTriggerFired(dueTrigger.minute);
-    void sendLevel1FuelingTrigger(dueTrigger);
-  }, [dueTrigger]);
+    if (!serverSessionId && localAlerts) {
+      void sendLevel1FuelingTrigger(dueTrigger);
+    } else {
+      setEventStatuses(previous => ({ ...previous, [dueTrigger.minute]: { browser: "skipped" } }));
+    }
+  }, [dueTrigger, serverSessionId, localAlerts]);
 
   const nextTrigger = useMemo(() => {
-    if (!session.calculatedFuelingPlan) {
+    if (!session.calculatedFuelingPlan || session.liveSessionStatus === "finished") {
       return null;
     }
 
     return (
       session.calculatedFuelingPlan.triggers.find(
-        (trigger) => !session.firedTriggerMinutes.includes(trigger.minute)
+        (trigger) => trigger.minute >= session.elapsedMinute && !session.firedTriggerMinutes.includes(trigger.minute)
       ) ?? null
     );
-  }, [session.calculatedFuelingPlan, session.firedTriggerMinutes]);
+  }, [session.calculatedFuelingPlan, session.firedTriggerMinutes, session.elapsedMinute, session.liveSessionStatus]);
 
   const secondsToNextAction = nextTrigger
     ? Math.max(0, nextTrigger.minute * 60 - session.elapsedSeconds)
@@ -158,13 +291,11 @@ export function LiveSessionClient() {
     session.calculationStatus === "ready" && Boolean(session.calculatedFuelingPlan);
   const readiness = serverStatus?.readiness;
   const serverEvents = serverStatus?.session?.events ?? [];
-  const serverEventCounts = summarizeServerEvents(serverEvents);
-  const nextServerEvent = serverStatus?.nextEvent ?? null;
 
   const enableBrowserNotifications = async () => {
     if (!isNotificationSupported()) {
       setBrowserStatus("unsupported");
-      setMessage("Browser notifications worden niet ondersteund op dit toestel.");
+      setMessage("Deze browser ondersteunt geen telefoonmeldingen.");
       return false;
     }
 
@@ -172,26 +303,26 @@ export function LiveSessionClient() {
 
     if (permission === "granted") {
       setBrowserStatus("permission-granted");
-      setMessage("Browser notifications staan aan.");
+      setMessage("Hou deze pagina open voor meldingen.");
       void refreshServerStatus(serverSessionId ?? undefined);
       return true;
     }
 
     if (permission === "denied") {
       setBrowserStatus("permission-denied");
-      setMessage("Notifications zijn geblokkeerd. Pas dit aan in je browserinstellingen.");
+      setMessage("Meldingen zijn geblokkeerd in de browserinstellingen.");
       return false;
     }
 
     setBrowserStatus("permission-needed");
-    setMessage("Zet notificaties aan om live fueling alerts te ontvangen.");
+    setMessage("Geef toestemming om meldingen te ontvangen.");
     return false;
   };
 
   const sendBrowserTestNotification = async () => {
     if (!isNotificationSupported()) {
       setBrowserStatus("unsupported");
-      setMessage("Browser notifications worden niet ondersteund op dit toestel.");
+      setMessage("Deze browser ondersteunt geen telefoonmeldingen.");
       return;
     }
 
@@ -205,124 +336,119 @@ export function LiveSessionClient() {
 
     const wasSent = await sendBrowserNotification(
       "FuelPlan test",
-      "Als je dit op je horloge ziet, werkt de telefoonmelding-route.",
+      "Kijk of deze melding ook op je pols verschijnt.",
       "fuelplan-browser-test"
     );
 
     setMessage(
       wasSent
-        ? "Testnotification verzonden."
-        : "Zet notifications aan voor de browser test."
+        ? "Testmelding verzonden."
+        : "Testmelding mislukt. Controleer de browserinstellingen."
     );
     updateBrowserStatusFromPermission();
   };
 
-  const resetSession = () => {
-    session.resetSession();
-    setMessage("Live session reset.");
-  };
-
   async function startLevel2ServerSession() {
-    if (!session.calculatedFuelingPlan) {
-      setServerMessage("Geen fueling timeline beschikbaar.");
-      return;
-    }
-
-    setIsStartingServerSession(true);
-    setServerMessage("Server session wordt gepland via QStash.");
-
+    if (!session.isRunning || !session.calculatedFuelingPlan || binding) return;
+    let pending: ServerBinding | null = null;
     try {
-      const response = await fetch("/api/session/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...getPushAuthHeaders() },
-        body: JSON.stringify({
-          timeline: session.calculatedFuelingPlan.triggers.map((trigger) => ({
-            minute: trigger.minute,
-            eventType: "carb",
-            title: trigger.title,
-            body: trigger.body,
-            tag: trigger.tag,
-            url: "/live-session"
-          }))
-        })
-      });
-      const result = (await response.json()) as ServerSessionStartResponse;
-
-      if (result.sessionId && result.events) {
-        setServerSessionId(result.sessionId);
-        setServerStatus({
-          ok: result.ok,
-          error: result.error,
-          storageMode: result.storageMode as "blob" | "upstash" | "memory" | undefined,
-          session: {
-            sessionId: result.sessionId,
-            status: result.ok ? "active" : "stopped",
-            events: result.events
-          },
-          scheduledCount: result.scheduledEventCount ?? 0,
-          failedCount: result.failedScheduleCount ?? 0,
-          sentCount: 0,
-          nextEvent:
-            result.events.find((event) => event.status === "scheduled") ?? null
-        });
-      }
-
-      if (!result.sessionId) {
-        throw new Error(result.error || "Level 2 server session start failed");
-      }
-
-      if (!response.ok || !result.ok) {
-        const detail =
-          result.scheduleErrors?.length
-            ? `: ${result.scheduleErrors[0]}`
-            : "";
-        setServerMessage(
-          `${result.error || "Level 2 server session start failed"}${detail}`
-        );
+      const existing = readBinding();
+      if (existing) {
+        setBinding(existing);
         return;
       }
-
-      if ((result.scheduledEventCount ?? 0) === 0) {
-        setServerMessage("QStash scheduling failed: 0 events gepland.");
-      } else {
-        setServerMessage(
-          `Level 2 actief: ${result.scheduledEventCount ?? 0} events gepland, ${result.failedScheduleCount ?? 0} gefaald.`
-        );
+      const anchor = timerAnchor();
+      if (anchor === null) throw Error();
+      const elapsed = Math.max(session.elapsedSeconds, Math.floor((Date.now() - anchor) / 1000));
+      const timeline = session.calculatedFuelingPlan.triggers
+        .filter(trigger => trigger.minute * 60 > elapsed && !session.firedTriggerMinutes.includes(trigger.minute))
+        .map(trigger => ({
+          delaySeconds: trigger.minute * 60 - elapsed,
+          eventType: !trigger.drink ? "carb" : trigger.carbDoseG ? "both" : "drink", title: trigger.title, body: trigger.body,
+          tag: trigger.tag, url: "/live-session"
+        }));
+      if (!timeline.length) {
+        setServerMessage("Geen toekomstige meldingen meer.");
+        return;
       }
-
-      void refreshServerStatus(result.sessionId);
-    } catch (error) {
-      setServerMessage(
-        error instanceof Error ? error.message : "Level 2 server session start failed"
-      );
-      void refreshServerStatus();
-    } finally {
-      setIsStartingServerSession(false);
+      const headers = getPushAuthHeaders();
+      const id = "mobile_" + crypto.randomUUID().replace(/-/g, "");
+      // Persist the handle synchronously before the first await. Repeated clicks,
+      // a reload and a manual start all see the same pending plan.
+      const request: ServerBinding = { id, anchor, requestedAt: Date.now(), state: "starting" };
+      saveBinding(request);
+      pending = request;
+      setStopFailed(false);
+      setServerMessage("");
+      const response = await fetch("/api/session/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ mobilePlanId: id, timeline }),
+        signal: AbortSignal.timeout(20_000)
+      });
+      const result = await response.json();
+      const current = readBinding();
+      if (current?.id !== id || current.state !== "starting") return;
+      if (!response.ok || !result.ok) {
+        if (response.status >= 500 && !(response.status === 503 && result.error) &&
+            !(result.sessionId === id && result.scheduledEventCount === 0)) throw Error();
+        saveBinding(null);
+        setServerMessage("Geen meldingen ingepland. Open ‘Meldingen beheren’ en probeer opnieuw. Je timer loopt verder.");
+        return;
+      }
+      if (result.sessionId !== id || !Number.isSafeInteger(result.scheduledEventCount) ||
+          result.scheduledEventCount < 1 || result.scheduledEventCount > timeline.length ||
+          timerAnchor() !== anchor) throw Error();
+      const partial = result.failedScheduleCount > 0 || result.scheduledEventCount < timeline.length;
+      saveBinding({ ...pending, state: "active", partial });
+      setAlerts(false);
+      setServerMessage(partial
+        ? "Stop de huidige planning voor je opnieuw probeert."
+        : "");
+    } catch {
+      if (pending) {
+        // A late network error from before a pause must not overwrite a new plan.
+        if (attemptedStop.current === pending.id) return;
+        try { if (readBinding()?.id !== pending.id) return; } catch { /* Still try to cancel. */ }
+        // A dropped response may still have created a server plan.
+        await stopLevel2ServerSession(pending, true);
+      } else {
+        setServerMessage("Starten mislukt. Controleer de browseropslag en de verbinding.");
+      }
     }
   }
 
-  async function stopLevel2ServerSession() {
-    if (!serverSessionId) {
-      return;
-    }
-
+  async function stopLevel2ServerSession(plan: ServerBinding, unconfirmedStart = false) {
+    if (stopping.current) return;
+    stopping.current = true;
+    attemptedStop.current = plan.id;
+    const pending = { ...plan, state: "stopping" } as const;
+    setStopFailed(false);
+    setServerMessage("Stop aangevraagd. Een melding die al onderweg is, kan nog aankomen.");
     try {
+      try { saveBinding(pending); } catch { setBinding(pending); }
       const response = await fetch("/api/session/stop", {
-        method: "POST",
+        method: "POST", keepalive: true,
         headers: { "Content-Type": "application/json", ...getPushAuthHeaders() },
-        body: JSON.stringify({ sessionId: serverSessionId })
+        body: JSON.stringify({ sessionId: plan.id }),
+        signal: AbortSignal.timeout(12_000)
       });
-      const result = (await response.json()) as { ok: boolean; error?: string };
-
-      if (!response.ok || !result.ok) {
-        throw new Error(result.error || "Stop server session failed");
-      }
-
-      setServerMessage("Level 2 server session gestopt.");
-      void refreshServerStatus(serverSessionId);
-    } catch (error) {
-      setServerMessage(error instanceof Error ? error.message : "Stop server session failed");
-    }
+      const result = await response.json();
+      // A stop can race the initial POST. Keep the handle during this window.
+      const absent = response.status === 404 && result.error === "Session not found" &&
+        Date.now() - plan.requestedAt > 60_000;
+      if (!absent && (!response.ok || !result.ok)) throw Error();
+      if (readBinding()?.id === plan.id) saveBinding(null);
+      else setBinding(null);
+      setServerStatus(null);
+      setServerMessage(unconfirmedStart
+        ? "Start niet bevestigd. Geplande meldingen gestopt. Kies ‘Plan meldingen’ om opnieuw te proberen."
+        : "Geplande meldingen gestopt.");
+      void refreshServerStatus();
+    } catch {
+      setStopFailed(true);
+      setServerMessage("Stop niet bevestigd. Er kunnen nog meldingen volgen.");
+    } finally { stopping.current = false; }
   }
 
   async function refreshServerStatus(sessionId?: string) {
@@ -336,13 +462,22 @@ export function LiveSessionClient() {
       });
       const result = (await response.json()) as ServerSessionStatusResponse;
 
+      const current = readBinding();
+      if (sessionId !== current?.id || current?.state === "stopping") return;
       setServerStatus(result);
 
       if (!response.ok || !result.ok) {
-        setServerMessage(result.error || "Server status kon niet worden geladen.");
+        setServerMessage("Status van je meldingen is niet beschikbaar.");
+      } else {
+        setServerMessage(previous => previous === "Status van je meldingen is niet beschikbaar." ? "" : previous);
       }
     } catch {
-      setServerMessage("Server status kon niet worden geladen.");
+      if (!sessionId) return;
+      try {
+        const current = readBinding();
+        if (current?.id === sessionId && current.state === "active")
+          setServerMessage("Status van je meldingen is niet beschikbaar.");
+      } catch { setServerMessage("Controleer je lokale opslag."); }
     }
   }
 
@@ -361,17 +496,13 @@ export function LiveSessionClient() {
       }
     }));
 
-    setMessage(
-      `${trigger.title}: Level 1 browser notification ${
-        browserSent ? "sent" : "failed"
-      }.`
-    );
+    setMessage(browserSent ? "Telefoonmelding verzonden." : "Melding mislukt. Hou het tijdschema in beeld.");
   }
 
   function updateBrowserStatusFromPermission() {
     if (!isNotificationSupported()) {
       setBrowserStatus("unsupported");
-      setMessage("Browser notifications worden niet ondersteund op dit toestel.");
+      setMessage("Deze browser ondersteunt geen telefoonmeldingen.");
       return;
     }
 
@@ -382,421 +513,231 @@ export function LiveSessionClient() {
 
     if (Notification.permission === "denied") {
       setBrowserStatus("permission-denied");
-      setMessage("Notifications zijn geblokkeerd. Pas dit aan in je browserinstellingen.");
+      setMessage("Meldingen zijn geblokkeerd in de browserinstellingen.");
       return;
     }
 
     setBrowserStatus("permission-needed");
   }
 
+  const running = session.isRunning;
+  const finished = session.liveSessionStatus === "finished";
+  const paused = session.liveSessionStatus === "paused";
+  const idle = session.liveSessionStatus === "idle";
+  const scheduled = session.calculatedFuelingPlan?.triggers ?? [];
+  const moment = running ? scheduled.find(t => t.minute === session.elapsedMinute) : undefined;
+  const atMinute = session.intakeEvents.filter(e => e.minute === session.elapsedMinute);
+  const needFood = moment?.carbDoseG && !atMinute.some(e => e.type === "carbs");
+  const needDrink = moment?.drink && !atMinute.some(e => e.type === "hydration");
+  const current = moment && !atMinute.some(e => e.type === "skip") && (needFood || needDrink)
+    ? { ...moment, carbDoseG: needFood ? moment.carbDoseG : 0, drink: !!needDrink } : null;
+  const duration = session.plan.sessionDurationMin;
+  const planned = session.summary.carbTargetByNow;
+  const foodCount = scheduled.filter(t => t.carbDoseG).length;
+  const drinkCount = scheduled.filter(t => t.drink).length;
+  const drinkLog = session.intakeEvents.filter(e => e.type === "hydration");
+  const drinkTotal = session.plan.hydrationDoseMl ? session.summary.actualHydration + " ml" : drinkLog.length + "× gedronken";
+  const counts = [foodCount ? foodCount + " × 30 g" : "", drinkCount ? drinkCount + "× drinken" : ""].filter(Boolean).join(" · ");
+  const serverState = serverStatus?.session?.status;
+  const channel = binding?.state === "active" ?
+    (serverMessage === "Status van je meldingen is niet beschikbaar." ? serverMessage :
+      serverState && serverState !== "active" ? "Geen meldingen meer gepland" :
+      binding.partial || serverStatus?.failedCount ? "Enkele meldingen ontbreken. Bekijk je tijdschema." :
+      serverMessage === "Meldingen hersteld." ? "Meldingen hersteld." : "Meldingen ingepland") :
+    binding ? (binding.state === "stopping" ? (stopFailed ? "Stop nog niet bevestigd" : "Meldingen stoppen…") : "Even wachten op de bevestiging…") :
+    autoPush && !running ? (paused ? "Automatische meldingen bij het hervatten" : "Automatische meldingen bij de start") :
+    localAlerts && browserStatus === "permission-granted" ? "Meldingen aan zolang de app open is" :
+    "Meldingen uit · alleen het scherm";
+
+  const finish = useRef<HTMLDialogElement>(null);
+  const controls = useRef<HTMLHeadingElement>(null);
+  const last = session.intakeEvents.at(-1);
+  const timer = formatTime(idle ? duration * 60 : session.elapsedSeconds);
+  const progress = Math.min(1, session.elapsedSeconds / (duration * 60));
+  useEffect(() => {
+    if (!finished) return;
+    finish.current?.close();
+    controls.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [finished]);
   return (
-    <main className="min-h-screen px-4 py-6 sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-6xl space-y-5">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="text-[11px] uppercase tracking-[0.28em] text-cyan-300">
-              Live PWA coach
+    <main className="fp-shell fp-live" aria-label="Livecoach">
+      <header className="fp-header">
+        <Brand href="/#home"/>
+        <a href="/#home" className="lc-home"><Icon name="back" size={18}/> Home</a>
+      </header>
+      <div className="fp-content fp-narrow space-y-3">
+        {binding?.state === "stopping" && <section className="fp-notice space-y-3" role="alert">
+          <p>{stopFailed ? "Stop niet bevestigd. Er kunnen nog meldingen volgen. We proberen opnieuw zodra je online bent." : "Meldingen stoppen… Een melding die al onderweg is, kan nog aankomen."}</p>
+          {stopFailed && <button className="fp-secondary" onClick={() => stopLevel2ServerSession(binding)}>Opnieuw stoppen</button>}
+        </section>}
+        {!hasActiveSession ? <section className="fp-card space-y-3">
+          <h1 className="fp-title">Livecoach</h1>
+          {session.calculationStatus === "idle" ? <p>Je plan laden…</p> :
+          <><p className="fp-copy">{session.calculationError || "Geen actieve sessie."}</p>
+          <a href="/" className="fp-primary">Maak een trainingsplan op Home</a>
+          <a href="/#log" className="fp-text-link">FuelPlan installeren</a></>}
+        </section> : <>
+          <section className="fp-card lc-panel" data-state={session.liveSessionStatus}>
+            <div className="lc-status">
+              <h1 tabIndex={-1} ref={controls} className="fp-kicker">
+                {finished ? "Training afgerond" : paused ? "Gepauzeerd" : running ? "Training bezig" : "Klaar voor de start?"}
+              </h1>
+              <span>{idle ? sports[sportOf(session.input.sport)] : duration + " min gepland"}</span>
             </div>
-            <h1 className="mt-3 text-4xl font-semibold tracking-tight text-slate-50">
-              Live Fuel Coach
-            </h1>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
-              Level 1 gebruikt browsermeldingen zolang deze pagina actief is.
-              Level 2 plant Web Push server-side via QStash, zodat telefoon en
-              horloge-alerts niet afhankelijk zijn van een open browser.
-            </p>
-          </div>
-          <a
-            href="/"
-            className="w-fit rounded-xl border border-slate-700 bg-slate-950/60 px-4 py-2 text-sm font-semibold text-slate-200"
-          >
-            Dashboard
-          </a>
-        </header>
-
-        <PwaInstallPrompt />
-
-        <section className="grid gap-5 xl:grid-cols-2">
-          <NotificationRouteCard
-            eyebrow="Level 1"
-            title="Browser open required"
-            status={browserStatus}
-            message={
-              browserStatus === "permission-granted"
-                ? "Directe browser notifications staan aan. Deze route stopt als de tab of PWA niet meer actief draait."
-                : browserStatus === "permission-denied"
-                  ? "Notifications zijn geblokkeerd. Pas dit aan in je browserinstellingen."
-                  : browserStatus === "unsupported"
-                    ? "Browser notifications worden niet ondersteund op dit toestel."
-                    : "Zet notificaties aan om lokale Level 1 alerts te ontvangen."
-            }
-          >
-            <ActionButton onClick={enableBrowserNotifications}>
-              Enable notifications
-            </ActionButton>
-            <ActionButton onClick={sendBrowserTestNotification}>
-              Send test notification
-            </ActionButton>
-          </NotificationRouteCard>
-
-          <PushNotificationManager />
-        </section>
-
-        <ServerReadinessPanel
-          browserStatus={browserStatus}
-          readiness={readiness}
-          storageMode={serverStatus?.storageMode}
-        />
-
-        {!hasActiveSession ? (
-          <section className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5">
-            <div className="text-lg font-semibold text-amber-100">
-              Geen actieve sessie
+            <div className="lc-stopwatch">
+              <p className={timer.length > 5 ? "lc-time lc-hours" : "lc-time"} role="timer">{timer}</p>
+              <p className="lc-caption">{idle ? "Geplande tijd" : "Actieve tijd"}</p>
             </div>
-            <p className="mt-2 text-sm leading-6 text-amber-100/80">
-              Ga naar dashboard en start een sessie.
-            </p>
-            {session.calculationError ? (
-              <p className="mt-2 text-sm text-amber-100/70">
-                {session.calculationError}
-              </p>
-            ) : null}
+            {!idle && <div className="lc-progress" role="progressbar" aria-label="Voortgang training"
+              aria-valuenow={session.elapsedSeconds} aria-valuemax={duration * 60} aria-valuemin={0}
+              aria-valuetext={timer + " van " + duration + " minuten"}>
+              <span style={{ width: progress * 100 + "%" }}/>
+              {scheduled.length <= 16 && scheduled.map(t =>
+                <i className={t.minute <= session.elapsedMinute ? "passed" : ""} key={t.minute} style={{left: (100*t.minute/duration) + "%"}}/>)}
+            </div>}
+            {finished ? <>
+              <div className="lc-total">
+                <div><strong>{session.summary.actualCarbs} g</strong>Genoteerd</div>
+                <div><strong>{planned} g</strong>Gepland tot nu</div>
+              </div>
+              {drinkCount > 0 && <p className="lc-water">Genoteerd · {drinkTotal}</p>}
+              <p className="fp-copy">Registreerde je ook op je horloge? Stop daar dan de activiteit.</p>
+              <a className="fp-primary" href="/#history">Bekijk historiek</a>
+            </> : <>
+              <div className={"lc-next" + (current ? " lc-due" : "")}>
+                <Icon name={(current ?? nextTrigger)?.drink ? "water" : "fuel"}/>
+                {current ? <p role="status">Nu gepland <strong>{portion(current)}</strong></p> :
+                  nextTrigger ? <p><span>{nextTrigger.drink ? portion(nextTrigger) : (idle ? "Eerste" : "Volgende") + " portie van 30 g"} {idle ? "na" : "over"}</span> <strong>{idle ? nextTrigger.minute + " min" : formatTime(secondsToNextAction)}</strong></p> :
+                    <p>{scheduled.length ? "Geen volgende portie gepland" : "Geen eetmomenten gepland"}</p>}
+              </div>
+              {idle && <>
+                <p className="fp-copy">
+                  {scheduled.length > 0 && <strong>{counts} voorzien. </strong>}
+                  {session.input.sport === "triathlon" && "Start pas na het zwemmen. "}
+                  Registreer je ook op je horloge? Start daar je activiteit.
+                </p>
+                <button className="fp-primary lc-action" onClick={startOrResume}>
+                  <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2v16l13-8z" fill="currentColor"/></svg>
+                  Start training
+                </button>
+              </>}
+              {(running || paused) && <>
+                <div className="lc-record">
+                  <p role="status">{session.summary.actualCarbs} g genoteerd
+                    {!!drinkCount && <span className="lc-water"> · {drinkTotal}</span>}</p>
+                  {last && <button className="lc-undo" aria-label="Laatste inname ongedaan maken" onClick={session.undoIntake}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m7 3-5 5 5 5M3 8h9a5 5 0 0 1 0 10h-2"/>
+                    </svg>
+                    {loggedLabel(last)} wissen
+                  </button>}
+                </div>
+                {running && <div className="lc-portions">
+                  {([15, 30] as const).map(amount =>
+                    <button className="fp-secondary" key={amount} aria-label={"Noteer " + amount + " g"}
+                      onClick={() => session.logPortion(amount)}>+ {amount} g</button>)}
+                  {!!drinkCount && <button className="fp-secondary lc-drink" aria-label="Gedronken" onClick={session.logDrink}>
+                    <Icon name="water" size={18}/> Gedronken{session.plan.hydrationDoseMl ? " · " + session.plan.hydrationDoseMl + " ml" : ""}
+                  </button>}
+                </div>}
+                {current && <button className="fp-text-link mx-auto" onClick={session.skipReminder}>Dit moment overslaan</button>}
+                {running && <p className="lc-note">Noteer enkel wat je innam. Haal niets in.</p>}
+                <button className="fp-primary lc-action" onClick={paused ? startOrResume : session.pauseSession}>
+                  <svg aria-hidden="true" viewBox="0 0 20 20"><path d={paused ? "M4 2v16l13-8z" : "M4 3h4v14H4zM12 3h4v14h-4z"} fill="currentColor"/></svg>
+                  {paused ? "Hervat" : "Pauzeer"}
+                </button>
+                <button className="lc-end" aria-haspopup="dialog" onClick={() => finish.current?.showModal()}>Afronden en bewaren</button>
+              </>}
+            </>}
+            {session.storageError && <p className="fp-notice" role="alert">{session.storageError}</p>}
+            {!online && !finished && <p className="fp-notice" role="status">Je bent offline. De timer werkt op je telefoon. Meldingen kunnen uitblijven.</p>}
+            {serverMessage && (finished || serverMessage !== channel) && serverMessage !== "Meldingen hersteld." && binding?.state !== "stopping" &&
+              <p className="fp-copy" role="status">{serverMessage}</p>}
           </section>
-        ) : (
-          <>
-            <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                    Active session
-                  </div>
-                  <div className={`mt-2 w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${resolveSessionStatusClassName(session.liveSessionStatus)}`}>
-                    {session.liveSessionStatus}
-                  </div>
-                  <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
-                    {message}
-                  </p>
+          {!finished && <Pulse/>}
+          {!finished && scheduled.length > 0 && <section className="fp-card lc-settings">
+            <div className="lc-channel" role="status">
+              <Icon name="bell"/>
+              <span>{channel}</span>
+            </div>
+            {idle && <p className="fp-copy">{autoPush ?
+              "Wacht na de start op ‘Meldingen ingepland’ voor je afsluit." :
+              "Wil je seintjes als de app dicht is? Test eerst je horloge."}</p>}
+            {idle && !autoPush && <a href="/#log" className="fp-text-link">Meldingen en horloge instellen</a>}
+            <details className="fp-details">
+              <summary>Meldingen beheren</summary>
+              <p className="fp-copy mb-3">Op ondersteunde toestellen kan je rechtstreeks in een geplande melding bevestigen of overslaan. Kies bij een dubbel seintje alleen ‘Beide genomen’ als je beide porties nam. Je kan ook apart registreren in de livecoach.</p>
+              <div className="space-y-3">
+                {autoPush ? <button className="fp-secondary w-full" onClick={disableAutoPush}>Automatische meldingen uitzetten</button> :
+                  <button className="fp-secondary w-full" disabled={!!binding || browserStatus === "unsupported" || browserStatus === "permission-denied"}
+                    onClick={async () => {
+                      const enabled = !localAlerts && await enableBrowserNotifications();
+                      setAlerts(enabled);
+                      if (!enabled && localAlerts) setMessage("Telefoonmeldingen staan uit.");
+                    }}>
+                    {localAlerts ? "Telefoonmeldingen uitzetten" : "Telefoonmeldingen aanzetten"}
+                  </button>}
+                {!autoPush && <p className="fp-copy" role="status">{message}</p>}
+                {localAlerts && !binding && <button className="fp-text-link" onClick={sendBrowserTestNotification}>Test telefoonmelding</button>}
+                <div className="lc-manual space-y-3">
+                  <h2 className="font-bold">Met de app gesloten</h2>
+                  <p className="fp-copy">{binding ? "Bij een pauze of op het einde stopt de planning. Wacht op de bevestiging." :
+                    !readiness?.ok ? "Online meldingen zijn nog niet beschikbaar. De timer blijft bruikbaar." :
+                    !running ? (autoPush ? "Meldingen volgen bij de start of na een pauze." : "Start je training voor je meldingen plant.") :
+                    "Plan alleen de resterende momenten. Je hebt internet nodig."}</p>
+                  {binding?.state === "active" ? <button className="fp-secondary w-full" onClick={() => stopLevel2ServerSession(binding)}>Stop geplande meldingen</button> :
+                    <button className="fp-secondary w-full" disabled={!!binding || !running || !nextTrigger || secondsToNextAction <= 0 || !online || !readiness?.ok}
+                      onClick={startLevel2ServerSession}>Plan meldingen</button>}
+                  <details className="fp-details">
+                    <summary>Web Push instellen</summary>
+                    <PushNotificationManager onChange={() => {
+                      readAutoPush();
+                      void refreshServerStatus(serverSessionId);
+                    }} locked={!!binding}/>
+                  </details>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:min-w-[360px]">
-                  <ActionButton
-                    onClick={session.startSession}
-                    disabled={session.isRunning}
-                  >
-                    Start live session
-                  </ActionButton>
-                  <ActionButton onClick={resetSession}>Reset session</ActionButton>
-                </div>
+                {idle && <a href="/#log" className="fp-text-link">FuelPlan installeren</a>}
               </div>
-            </section>
-
-            <section className="rounded-2xl border border-cyan-400/20 bg-cyan-400/5 p-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <div className="text-[10px] uppercase tracking-[0.22em] text-cyan-300">
-                    Level 2 server scheduled Web Push
-                  </div>
-                  <div className="mt-2 text-lg font-semibold text-slate-100">
-                    {serverSessionId ? `Session ${serverSessionId}` : "Geen server session"}
-                  </div>
-                  <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
-                    {serverMessage}
-                  </p>
-                  <p className="mt-2 text-xs leading-5 text-slate-500">
-                    Level 2 gebruikt QStash delayed events. Na start mag de telefoon
-                    locken en mag deze browser sluiten.
-                  </p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:min-w-[380px]">
-                  <ActionButton
-                    onClick={startLevel2ServerSession}
-                    disabled={isStartingServerSession}
-                  >
-                    Start Level 2 server session
-                  </ActionButton>
-                  <ActionButton
-                    onClick={stopLevel2ServerSession}
-                    disabled={!serverSessionId}
-                  >
-                    Stop Level 2
-                  </ActionButton>
-                </div>
-              </div>
-              <div className="mt-5 grid gap-3 md:grid-cols-5">
-                <Metric label="Storage" value={serverStatus?.storageMode ?? "unknown"} />
-                <Metric
-                  label="Scheduled"
-                  value={String(serverStatus?.scheduledCount ?? serverEventCounts.scheduled)}
-                />
-                <Metric
-                  label="Failed"
-                  value={String(serverStatus?.failedCount ?? serverEventCounts.failed)}
-                />
-                <Metric
-                  label="Sent"
-                  value={String(serverStatus?.sentCount ?? serverEventCounts.sent)}
-                />
-                <Metric
-                  label="Next server event"
-                  value={
-                    nextServerEvent
-                      ? `${formatTimeDistance(nextServerEvent.triggerAt)} · ${nextServerEvent.tag}`
-                      : "none"
-                  }
-                />
-              </div>
-            </section>
-
-            <section className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-              <div className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-                <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                  Session timer
-                </div>
-                <div className="mt-3 text-5xl font-semibold text-slate-50">
-                  {formatElapsed(session.elapsedSeconds)}
-                </div>
-                <div className="mt-2 text-sm text-slate-500">
-                  {session.isRunning ? "Level 1 running" : "Ready"}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-                <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                  Next Level 1 action
-                </div>
-                <div className="mt-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
-                  <div className="text-2xl font-semibold text-slate-50">
-                    {nextTrigger ? nextTrigger.title : "Session finished"}
-                  </div>
-                  <div className="mt-2 text-sm leading-6 text-slate-400">
-                    {nextTrigger
-                      ? `${nextTrigger.body}. Over ${formatElapsed(secondsToNextAction)}.`
-                      : "Alle carb alerts uit de fueling timeline zijn verwerkt."}
-                  </div>
-                  <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2 text-sm text-slate-300">
-                    {nextTrigger
-                      ? `Trigger minute ${nextTrigger.minute} · ${nextTrigger.tag}`
-                      : "Geen volgende carb-trigger."}
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-              <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-                Fuel timeline
-              </div>
-              <div className="mt-1 text-sm text-slate-400">
-                Carb triggers komen rechtstreeks uit Python time_for_carbs.
-              </div>
-
-              <div className="mt-5 grid gap-3">
-                {session.calculatedFuelingPlan?.triggers.map((trigger) => (
-                  <TimelineRow
-                    key={trigger.tag}
-                    trigger={trigger}
-                    status={eventStatuses[trigger.minute] ?? { browser: "pending" }}
-                    serverEvent={serverEvents.find((event) => event.tag === trigger.tag)}
-                  />
-                ))}
-              </div>
-            </section>
-
-            <WatchReadinessChecklist />
-          </>
-        )}
+            </details>
+          </section>}
+          {scheduled.length > 0 && <details className="fp-card fp-details lc-list">
+            <summary>Je tijdschema · {counts}</summary>
+            <ul>
+              {scheduled.map(t => {
+                const event = serverEvents.find(e => e.tag === t.tag);
+                const past = t.minute * 60 <= session.elapsedSeconds;
+                const label = event ? eventLabels[event.status] : eventStatuses[t.minute]?.browser === "sent" ? "Gemeld" :
+                  past ? "Voorbij" : finished ? "Vervallen" : "Gepland";
+                return <li key={t.tag}><span>Na {t.minute} min · {portion(t)}</span><span>{label}</span></li>;
+              })}
+            </ul>
+          </details>}
+          {last && <details className="fp-card fp-details lc-list">
+            <summary>Je innames · {session.intakeEvents.length}</summary>
+            <ul>{session.intakeEvents.slice().reverse().map(e =>
+              <li key={e.id}><span>Na {e.minute} min</span><strong>{loggedLabel(e)}</strong></li>)}</ul>
+          </details>}
+          {session.offlinePlan && <p className="fp-copy">Enkel tijdschema op dit toestel. Geen verbruiksberekening.</p>}
+          <dialog className="lc-confirm" ref={finish} aria-labelledby="lc-confirm-title" aria-describedby="lc-confirm-copy">
+            <h2 className="fp-title" id="lc-confirm-title">Training afronden?</h2>
+            <p id="lc-confirm-copy" className="fp-copy">Je bewaart {session.summary.actualCarbs} g{drinkCount > 0 && " en " + drinkTotal} in je historiek. {running ? "Je timer loopt door tot je bevestigt." : "Je timer staat op pauze."}</p>
+            <button className="fp-secondary w-full" onClick={() => finish.current?.close()}>Annuleren</button>
+            <button className="fp-primary" onClick={() => {
+              finish.current?.close();
+              session.finishSession();
+            }}>Ja, bewaar training</button>
+          </dialog>
+        </>}
       </div>
     </main>
   );
 }
 
-function NotificationRouteCard({
-  children,
-  eyebrow,
-  message,
-  status,
-  title
-}: {
-  children: ReactNode;
-  eyebrow: string;
-  message: string;
-  status: string;
-  title: string;
-}) {
-  return (
-    <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-            {eyebrow}
-          </div>
-          <div className="mt-2 text-lg font-semibold text-slate-100">{title}</div>
-          <div className={`mt-2 w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${resolveBrowserStatusClassName(status)}`}>
-            {status}
-          </div>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
-            {message}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">{children}</div>
-      </div>
-    </section>
-  );
-}
-
-function ServerReadinessPanel({
-  browserStatus,
-  readiness,
-  storageMode
-}: {
-  browserStatus: BrowserNotificationStatus;
-  readiness?: ServerSessionStatusResponse["readiness"];
-  storageMode?: string;
-}) {
-  const warnings = [
-    storageMode === "memory" ? "Storage mode is memory. Level 2 production blokkeert dit." : "",
-    browserStatus === "permission-denied" ? "Notification permission is denied." : "",
-    readiness && !readiness.hasActiveSubscription ? "Geen actieve server PushSubscription." : "",
-    ...(readiness?.missing ?? []).map((item) => `Ontbreekt: ${item}`)
-  ].filter(Boolean);
-
-  if (warnings.length === 0) {
-    return null;
-  }
-
-  return (
-    <section className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5">
-      <div className="text-[10px] uppercase tracking-[0.22em] text-amber-200">
-        Level 2 readiness
-      </div>
-      <div className="mt-2 text-lg font-semibold text-amber-100">
-        Controleer server push setup
-      </div>
-      <div className="mt-3 grid gap-2">
-        {warnings.map((warning) => (
-          <div key={warning} className="text-sm text-amber-100/85">
-            {warning}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function WatchReadinessChecklist() {
-  const items = [
-    "Android Chrome notifications allowed.",
-    "Site notifications visible on lock screen.",
-    "Galaxy Wearable/Wear OS notification mirroring enabled for Chrome/PWA.",
-    "Battery saver disabled.",
-    "Do Not Disturb disabled.",
-    "First test phone notification, then watch mirroring."
-  ];
-
-  return (
-    <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-      <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-        Watch readiness checklist
-      </div>
-      <div className="mt-4 grid gap-2">
-        {items.map((item) => (
-          <label key={item} className="flex gap-3 text-sm text-slate-300">
-            <input type="checkbox" className="mt-1 h-4 w-4 accent-cyan-300" />
-            <span>{item}</span>
-          </label>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function ActionButton({
-  children,
-  disabled,
-  onClick
-}: {
-  children: ReactNode;
-  disabled?: boolean;
-  onClick: () => void | Promise<unknown>;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-3 text-sm font-semibold text-cyan-100 transition hover:border-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
-    >
-      {children}
-    </button>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-      <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
-        {label}
-      </div>
-      <div className="mt-1 truncate text-sm font-semibold text-slate-100">
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function TimelineRow({
-  serverEvent,
-  status,
-  trigger
-}: {
-  trigger: FuelingCoreTrigger;
-  status: EventDeliveryState;
-  serverEvent?: ServerSessionEvent;
-}) {
-  return (
-    <div className="grid gap-3 rounded-2xl border border-slate-800 bg-slate-950/50 p-4 lg:grid-cols-[80px_minmax(0,1fr)_130px_130px] lg:items-center">
-      <div className="text-sm font-semibold text-cyan-200">
-        {trigger.minute} min
-      </div>
-      <div>
-        <div className="font-semibold text-slate-100">{trigger.body}</div>
-        <div className="mt-1 text-xs text-slate-500">
-          Reservoir {Math.round(trigger.carbReservoirG)}g · {trigger.tag}
-        </div>
-      </div>
-      <DeliveryPill label="Level 1" status={status.browser} />
-      <div className="space-y-2">
-        <ServerStatusPill status={serverEvent?.status ?? "not-planned"} />
-        {serverEvent?.lastError ? (
-          <div className="text-xs leading-5 text-rose-200">
-            {serverEvent.lastError}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function DeliveryPill({
-  label,
-  status
-}: {
-  label: "Level 1";
-  status: DeliveryStatus;
-}) {
-  return (
-    <div className={`w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${resolveDeliveryStatusClassName(status)}`}>
-      {label} {status}
-    </div>
-  );
-}
-
-function ServerStatusPill({ status }: { status: ServerEventDisplayStatus }) {
-  return (
-    <div className={`w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${resolveServerEventStatusClassName(status)}`}>
-      Level 2 {status}
-    </div>
-  );
-}
+const eventLabels: Record<ServerEventStatus, string> = {
+  scheduled: "Gepland", sending: "Onderweg", sent: "Verzonden", failed: "Mislukt",
+  skipped: "Overgeslagen", cancelled: "Gestopt"
+};
 
 async function sendBrowserNotification(title: string, body: string, tag: string) {
   if (!isNotificationSupported() || Notification.permission !== "granted") {
@@ -812,7 +753,7 @@ async function sendBrowserNotification(title: string, body: string, tag: string)
         icon: "/icons/fuelplan-icon-192.png",
         badge: "/icons/fuelplan-badge.svg",
         data: { url: "/live-session" },
-        requireInteraction: true
+        requireInteraction: false
       });
       return true;
     }
@@ -820,7 +761,7 @@ async function sendBrowserNotification(title: string, body: string, tag: string)
     new Notification(title, {
       body,
       tag,
-      requireInteraction: true
+      requireInteraction: false
     });
     return true;
   } catch {
@@ -841,90 +782,12 @@ function createInitialStatuses(triggers: FuelingCoreTrigger[]) {
   }, {});
 }
 
-function summarizeServerEvents(events: ServerSessionEvent[]) {
-  return {
-    scheduled: events.filter((event) => event.status === "scheduled").length,
-    failed: events.filter((event) => event.status === "failed").length,
-    sent: events.filter((event) => event.status === "sent").length
-  };
-}
-
 function isNotificationSupported() {
   return typeof window !== "undefined" && "Notification" in window;
 }
 
-function formatElapsed(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  const restSeconds = seconds % 60;
-
-  return `${minutes}:${restSeconds.toString().padStart(2, "0")}`;
-}
-
-function formatTimeDistance(timestamp: number) {
-  const seconds = Math.max(0, Math.round((timestamp - Date.now()) / 1000));
-  return formatElapsed(seconds);
-}
-
-function resolveBrowserStatusClassName(status: string) {
-  if (status === "permission-granted") {
-    return "border-emerald-400/40 bg-emerald-400/10 text-emerald-200";
-  }
-
-  if (status === "permission-needed") {
-    return "border-amber-400/40 bg-amber-400/10 text-amber-200";
-  }
-
-  if (status === "permission-denied" || status === "unsupported") {
-    return "border-rose-400/40 bg-rose-400/10 text-rose-200";
-  }
-
-  return "border-slate-600 bg-slate-900 text-slate-300";
-}
-
-function resolveSessionStatusClassName(status: string) {
-  if (status === "running") {
-    return "border-emerald-400/40 bg-emerald-400/10 text-emerald-200";
-  }
-
-  if (status === "finished") {
-    return "border-cyan-400/40 bg-cyan-400/10 text-cyan-200";
-  }
-
-  if (status === "paused") {
-    return "border-amber-400/40 bg-amber-400/10 text-amber-200";
-  }
-
-  return "border-slate-700 bg-slate-900 text-slate-300";
-}
-
-function resolveDeliveryStatusClassName(status: DeliveryStatus) {
-  if (status === "sent") {
-    return "border-emerald-400/40 bg-emerald-400/10 text-emerald-200";
-  }
-
-  if (status === "failed") {
-    return "border-rose-400/40 bg-rose-400/10 text-rose-200";
-  }
-
-  if (status === "skipped") {
-    return "border-slate-700 bg-slate-900 text-slate-300";
-  }
-
-  return "border-slate-700 bg-slate-900 text-slate-300";
-}
-
-function resolveServerEventStatusClassName(status: ServerEventDisplayStatus) {
-  if (status === "sent") {
-    return "border-emerald-400/40 bg-emerald-400/10 text-emerald-200";
-  }
-
-  if (status === "failed") {
-    return "border-rose-400/40 bg-rose-400/10 text-rose-200";
-  }
-
-  if (status === "cancelled" || status === "skipped") {
-    return "border-slate-700 bg-slate-900 text-slate-300";
-  }
-
-  return "border-cyan-400/40 bg-cyan-400/10 text-cyan-200";
+function formatTime(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return (hours ? hours + ":" : "") + two(Math.floor(seconds / 60) % 60) + ":" + two(seconds % 60);
 }

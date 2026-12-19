@@ -48,7 +48,7 @@ export function getQStashReadiness(): QStashReadiness {
     ["QSTASH_TOKEN", process.env.QSTASH_TOKEN],
     ["QSTASH_CURRENT_SIGNING_KEY", process.env.QSTASH_CURRENT_SIGNING_KEY],
     ["QSTASH_NEXT_SIGNING_KEY", process.env.QSTASH_NEXT_SIGNING_KEY],
-    ["NEXT_PUBLIC_APP_URL", process.env.NEXT_PUBLIC_APP_URL]
+    [process.env.VERCEL_ENV === "preview" ? "VERCEL_URL" : "NEXT_PUBLIC_APP_URL", triggerUrl]
   ]
     .filter(([, value]) => !value)
     .map(([key]) => key)
@@ -85,6 +85,11 @@ export function getQStashTriggerUrl() {
 }
 
 function getQStashTriggerUrlOrNull() {
+  // Never publish callbacks from a branch build into the production app.
+  if (process.env.VERCEL_ENV === "preview") {
+    const host = process.env.VERCEL_URL;
+    return host ? `https://${host}/api/session/trigger` : null;
+  }
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "");
 
   if (!appUrl) {
@@ -102,7 +107,7 @@ export async function scheduleSessionEvent({
   event: ServerSessionEvent;
 }) {
   const targetUrl = getQStashTriggerUrl();
-  const delay = Math.max(0, event.delaySeconds);
+  const delay = Math.max(0, Math.ceil((event.triggerAt - Date.now()) / 1000));
   const diagnostics = {
     targetUrl,
     delay,
@@ -163,16 +168,19 @@ export async function probeQStashToken(): Promise<QStashTokenProbe> {
 
   try {
     const response = await fetch(
-      `${baseUrl}/v2/messages/fuelplan-readiness-probe`,
+      `${baseUrl}/v2/queues`,
       {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`
         },
-        cache: "no-store"
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000)
       }
     );
 
+    // This authenticated, read-only endpoint works even with no queues.
+    await response.body?.cancel();
     if (response.status === 401 || response.status === 403) {
       return {
         checked: true,
@@ -185,14 +193,14 @@ export async function probeQStashToken(): Promise<QStashTokenProbe> {
 
     return {
       checked: true,
-      ok: true,
+      ok: response.ok === true,
       status: response.status
     };
-  } catch (error) {
+  } catch {
     return {
       checked: true,
       ok: false,
-      error: normalizeQStashError(error)
+      error: "Scheduler unavailable"
     };
   }
 }

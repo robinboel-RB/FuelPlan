@@ -1,0 +1,80 @@
+/* Each event sits at its actual fraction of the training. On busy plans the
+   upper lane shows food and the lower lane drinks, sharing the same axis. */
+.fp-track.fp-linear.fp-dense {
+  margin-top:2.55rem;
+  background:#647e75;
+  height:2px;
+}
+.fp-linear.fp-dense .fp-first {
+  top:-2.12rem;
+  color:var(--ink);
+  line-height:1.25;
+  padding:.14rem .38rem;
+  background:#ffffff0e;
+  border-radius:1rem;
+}
+.fp-track.fp-linear.fp-dense i {
+  z-index:1;
+  background:none;
+  width:clamp(3px,.3rem,6px);
+  height:1rem;
+}
+.fp-linear.fp-dense i::before,
+.fp-linear.fp-dense i::after {
+  content:"";
+  position:absolute;
+  left:0;
+  width:100%;
+  height:50%;
+}
+.fp-linear.fp-dense i:not(.fp-water)::before {
+  top:0;
+  background:var(--accent);
+  border-radius:1rem 1rem 0 0;
+}
+.fp-linear.fp-dense i:not(.fp-food)::after {
+  bottom:0;
+  background:var(--water);
+  border-radius:0 0 1rem 1rem;
+}
+.fp-track.fp-linear.fp-long i { width:2px; }
+.fp-linear.fp-long::before, .fp-linear.fp-long::after { width:3px; height:.5rem; }
+.fp-linear.fp-dense .fp-line-start,
+.fp-linear.fp-dense .fp-line-end { top:.83rem; }
+.fp-schedule { container:schedule / inline-size; }
+.fp-linear .fp-track-key {
+  position:absolute;
+  display:flex;
+  left:50%;
+  transform:translateX(-50%);
+  top:.83rem;
+  gap:.95rem;
+  color:var(--accent);
+  font-weight:650;
+}
+.fp-track-key > span:last-child { color:var(--water); }
+.fp-track-key > span::before {
+  content:"";
+  display:inline-block;
+  width:.28rem;
+  height:.52rem;
+  margin-right:.26rem;
+  background:currentColor;
+  border-radius:.18rem;
+}
+@container schedule (max-width:13rem) {
+  .fp-linear .fp-track-key { display:none; }
+  .fp-track.fp-linear:not(.fp-dense) {
+    margin-top:1.95rem;
+    font-size:.68rem;
+  }
+  .fp-track.fp-linear:not(.fp-dense) :is(.fp-line-start,.fp-line-end) { top:-1.6rem; }
+}
+@media (forced-colors:active) {
+  .fp-linear { outline:1px solid CanvasText; }
+  .fp-linear i, .fp-linear i::before, .fp-linear i::after {
+    forced-color-adjust:none;
+    --accent:CanvasText;
+    --water:LinkText;
+  }
+}

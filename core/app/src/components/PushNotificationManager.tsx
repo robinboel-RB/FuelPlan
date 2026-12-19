@@ -31,19 +31,29 @@ interface PushApiSummary {
 
 const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
 
-export function PushNotificationManager() {
+export function PushNotificationManager({ onChange, locked, onContinue }: { onChange?: () => void; locked?: boolean; onContinue?: () => void }) {
   const [status, setStatus] = useState<PushStatus>("permission-default");
   const [message, setMessage] = useState("Push status wordt gecontroleerd.");
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
+  const [checking, setChecking] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
   const [hasSeenPrePermission, setHasSeenPrePermission] = useState(false);
   const [serverStorageMode, setServerStorageMode] = useState<string>("unknown");
   const [hasServerSubscription, setHasServerSubscription] = useState(false);
 
-  const platform = useMemo(() => detectPlatform(), []);
+  const [platform, setPlatform] = useState<PushPlatform>("unknown");
+  useEffect(() => { setPlatform(detectPlatform()); }, []);
   const support = useMemo(() => getPushSupport(platform), [platform]);
 
   useEffect(() => {
+    if (platform === "unknown") return;
+    // The app shell must stay available without an enabled Web Push service.
+    // The configured path registers the same worker in syncExistingSubscription.
+    if ((!support.isSupported || !vapidPublicKey) && "serviceWorker" in navigator) {
+      void registerServiceWorker().catch(() => {
+        setMessage("Offlinepagina niet beschikbaar. Controleer je verbinding en herlaad de pagina.");
+      });
+    }
     if (!support.isSupported) {
       setStatus(support.status);
       setMessage(support.reason);
@@ -52,25 +62,25 @@ export function PushNotificationManager() {
 
     if (!vapidPublicKey) {
       setStatus("error");
-      setMessage("Geen VAPID public key gevonden.");
+      setMessage("Servermeldingen zijn niet ingesteld. Je kan de telefoontimer blijven gebruiken.");
       return;
     }
 
-    void syncExistingSubscription();
-  }, [support.isSupported, support.reason, support.status]);
+    void syncExistingSubscription().finally(() => setChecking(false));
+  }, [platform, support.isSupported, support.reason, support.status]);
 
   const enablePush = async () => {
-    if (!hasSeenPrePermission) {
+    if (!onContinue && !hasSeenPrePermission) {
       setHasSeenPrePermission(true);
       setStatus("permission-default");
       setMessage(
-        "FuelPlan vraagt hierna browser permission. Sta meldingen toe om live alerts via je telefoon en horloge te testen."
+        "Geef nu toestemming voor meldingen op dit toestel."
       );
       return;
     }
 
     setIsBusy(true);
-    setMessage("Web Push permission aanvragen.");
+    setMessage("Toestemming aanvragen…");
 
     try {
       if (!support.isSupported) {
@@ -81,7 +91,7 @@ export function PushNotificationManager() {
 
       if (!vapidPublicKey) {
         setStatus("error");
-        setMessage("Geen VAPID public key gevonden.");
+        setMessage("Servermeldingen zijn niet ingesteld. Je kan de telefoontimer blijven gebruiken.");
         return;
       }
 
@@ -89,25 +99,24 @@ export function PushNotificationManager() {
 
       if (permission === "denied") {
         setStatus("permission-denied");
-        setMessage("Notifications zijn geblokkeerd. Pas dit aan in je browserinstellingen.");
+        setMessage("Web Push is geblokkeerd. Controleer de browserinstellingen.");
         recordClientPushTelemetry("permission_denied");
         return;
       }
 
       if (permission !== "granted") {
         setStatus("permission-default");
-        setMessage("Zet notificaties aan om live fueling alerts te testen.");
+        setMessage("Sta meldingen toe om Web Push te testen.");
         return;
       }
 
       const registration = await registerServiceWorker();
       const existing = await registration.pushManager.getSubscription();
-      const applicationServerKey = getVapidApplicationServerKey();
       const nextSubscription =
         existing ||
         (await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey
+          applicationServerKey: getVapidApplicationServerKey()
         }));
 
       const response = await ensureServerSubscription(nextSubscription);
@@ -118,7 +127,8 @@ export function PushNotificationManager() {
 
       setSubscription(nextSubscription);
       setStatus("subscribed");
-      setMessage("Web Push actief en server-side geregistreerd.");
+      setMessage("Web Push is ingesteld voor dit toestel.");
+      onChange?.();
       recordClientPushTelemetry("subscribe_success");
     } catch (error) {
       setStatus("error");
@@ -144,10 +154,12 @@ export function PushNotificationManager() {
         await activeSubscription.unsubscribe();
       }
 
+      try { localStorage.removeItem("fuelplan.autoPush.v1"); } catch { /* permission is still revoked */ }
       setSubscription(null);
       setHasServerSubscription(false);
       setStatus("unsubscribed");
-      setMessage("Web Push notifications uitgeschakeld.");
+      setMessage("Web Push staat uit.");
+      onChange?.();
     } catch (error) {
       setStatus("error");
       setMessage(`Disable push failed: ${formatPushError(error)}`);
@@ -167,7 +179,7 @@ export function PushNotificationManager() {
 
       if (!activeSubscription) {
         setStatus("unsubscribed");
-        setMessage("Geen actieve subscription.");
+        setMessage("Geen actief abonnement.");
         return;
       }
 
@@ -189,7 +201,7 @@ export function PushNotificationManager() {
 
       setSubscription(activeSubscription);
       setStatus("subscribed");
-      setMessage("Test push verzonden. Check telefoon en gekoppeld horloge.");
+      setMessage("Testmelding verzonden. Controleer de ontvangst.");
     } catch (error) {
       setStatus("error");
       setMessage(`Push send failed: ${formatPushError(error)}`);
@@ -207,11 +219,11 @@ export function PushNotificationManager() {
 
       if (Notification.permission === "denied") {
         setStatus("permission-denied");
-        setMessage("Notifications zijn geblokkeerd. Pas dit aan in je browserinstellingen.");
+        setMessage("Web Push is geblokkeerd. Controleer de browserinstellingen.");
         return;
       }
 
-      if (existing) {
+      if (existing && Notification.permission === "granted") {
         const response = await ensureServerSubscription(existing);
 
         if (!response.ok) {
@@ -225,7 +237,8 @@ export function PushNotificationManager() {
         }
 
         setStatus("subscribed");
-        setMessage("Web Push subscription actief en server-side gesynct.");
+        setMessage("Web Push is ingesteld voor dit toestel.");
+        onChange?.();
         return;
       }
 
@@ -242,8 +255,8 @@ export function PushNotificationManager() {
       setStatus(Notification.permission === "default" ? "permission-default" : "unsubscribed");
       setMessage(
         Notification.permission === "default"
-          ? "Zet Web Push aan om achtergrondmeldingen via Vercel te testen."
-          : "Push is toegestaan, maar er is geen actieve subscription."
+          ? "Zet Web Push aan om achtergrondmeldingen te testen."
+          : "Meldingen zijn toegestaan. Stel Web Push nog in."
       );
     } catch (error) {
       setStatus("error");
@@ -251,78 +264,48 @@ export function PushNotificationManager() {
     }
   }
 
-  const httpsHint = getHttpsHint();
-  const statusClassName = resolveStatusClassName(status);
-
-  return (
-    <section className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
-            Niveau 2 Web Push status
-          </div>
-          <div className={`mt-2 w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] ${statusClassName}`}>
-            {formatStatus(status)}
-          </div>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
-            {message}
-          </p>
-          <p className="mt-2 max-w-xl text-xs leading-5 text-slate-500">
-            Platform: {platform}. Web Push werkt op Android Chrome via HTTPS.
-            iOS vereist een geinstalleerde PWA.
-          </p>
-          <p className="mt-2 max-w-xl text-xs leading-5 text-slate-500">
-            Server: {hasServerSubscription ? "registered" : "not registered"}.
-            Storage: {serverStorageMode}.
-          </p>
-          {serverStorageMode === "blob" ? (
-            <p className="mt-2 max-w-xl text-xs leading-5 text-emerald-200">
-              Blob storage is actief. Niveau 2 blijft persistent over Vercel
-              cold starts heen.
-            </p>
-          ) : null}
-          {serverStorageMode === "memory" ? (
-            <p className="mt-2 max-w-xl text-xs leading-5 text-amber-200">
-              Memory fallback is bruikbaar voor lokale tests. Voeg Vercel Blob toe
-              voor persistente delivery.
-            </p>
-          ) : null}
-          {httpsHint ? (
-            <p className="mt-2 max-w-xl text-xs leading-5 text-amber-200">
-              {httpsHint}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={enablePush}
-            disabled={isBusy || status === "unsupported" || status === "permission-denied" || status === "install-required"}
-            className="rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-100 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {hasSeenPrePermission ? "Enable Web Push" : "Prepare Web Push"}
-          </button>
-          <button
-            type="button"
-            onClick={sendTestPush}
-            disabled={isBusy || status !== "subscribed"}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Send Web Push test
-          </button>
-          <button
-            type="button"
-            onClick={disablePush}
-            disabled={isBusy || !subscription}
-            className="rounded-xl border border-slate-800 bg-slate-950 px-4 py-2 text-sm font-semibold text-slate-300 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Disable Web Push
-          </button>
-        </div>
-      </div>
-    </section>
-  );
+  const httpsHint = platform === "unknown" ? "" : getHttpsHint();
+  if (onContinue) {
+    const blocked = status === "permission-denied";
+    const unsupported = status === "unsupported" || status === "install-required";
+    const registered = status === "subscribed" && hasServerSubscription && !isBusy;
+    const pending = checking && !unsupported && !!vapidPublicKey;
+    return <section className="wrist-stage" aria-label="Meldingen">
+      <h3>{registered ? "Je telefoon is klaar" : "Meldingen op je telefoon"}</h3>
+      <p className="fp-copy">Met internet kan je telefoon ook seintjes ontvangen als FuelPlan gesloten is. De volgende stap regelt de doorgifte naar je horloge.</p>
+      <p role="status" className={blocked || unsupported || status === "error" ? "fp-notice" : "wrist-status"}>
+        {unsupported ? "Open FuelPlan in Chrome op Android of via het beginscherm op je iPhone." :
+          !vapidPublicKey ? "Meldingen zijn hier nog niet beschikbaar. Je kan de timer wel gebruiken." :
+          pending ? "Meldingen controleren…" :
+          blocked ? "Meldingen zijn geblokkeerd. Geef FuelPlan toestemming in de instellingen van je browser en je telefoon. Kom hier terug om opnieuw te controleren." :
+          registered ? <strong>Meldingen toegestaan op dit toestel</strong> :
+          status === "error" ? "Aanmelden lukt niet. Controleer je internetverbinding en of meldingen aanstaan. Probeer opnieuw." :
+          isBusy ? "Meldingen inschakelen…" : <>Kies <strong>Toestaan</strong> als je telefoon erom vraagt. Je start hiermee nog geen training.</>}
+      </p>
+      {registered ? <button className="fp-primary" onClick={onContinue}>Verder naar je horloge</button> :
+        blocked ? <button className="fp-primary" onClick={() => location.reload()}>Opnieuw controleren</button> :
+        !unsupported && !!vapidPublicKey && <button className="fp-primary" onClick={enablePush} disabled={pending || isBusy || locked}>
+          {status === "error" ? "Probeer opnieuw" : "Meldingen toestaan"}</button>}
+      {subscription && <details className="fp-details">
+        <summary>Meldingen beheren</summary>
+        <p className="fp-copy">Uitzetten stopt ook het automatisch plannen bij volgende trainingen.</p>
+        <button className="fp-text-link" disabled={pending || isBusy || locked} onClick={disablePush}>Meldingen uitzetten</button>
+      </details>}
+    </section>;
+  }
+  return <div className="space-y-3 rounded-xl bg-black/20 p-4">
+    <h3 className="font-semibold">{formatStatus(status)}</h3>
+    <p className="fp-copy" role="status">{message}</p>
+    {httpsHint && <p className="fp-notice">{httpsHint}</p>}
+    {serverStorageMode === "memory" && <p className="fp-copy">Tijdelijke serveropslag. Alleen voor tests.</p>}
+    {hasServerSubscription && <p className="fp-copy">Dit toestel is bij de server geregistreerd.</p>}
+    {status !== "subscribed" && <button type="button" className="fp-secondary w-full" onClick={enablePush}
+      disabled={!vapidPublicKey || isBusy || locked || status === "unsupported" || status === "permission-denied" || status === "install-required"}>
+      {hasSeenPrePermission ? "Web Push aanzetten" : "Web Push voorbereiden"}
+    </button>}
+    {status === "subscribed" && <button className="fp-secondary w-full" disabled={isBusy} onClick={sendTestPush}>Stuur testmelding</button>}
+    {subscription && <button className="fp-text-link" disabled={isBusy || locked} onClick={disablePush}>Web Push uitzetten</button>}
+  </div>;
 
   async function ensureServerSubscription(activeSubscription: PushSubscription) {
     const response = await postJson<PushApiSummary>(
@@ -450,8 +433,15 @@ function getHttpsHint() {
 }
 
 async function registerServiceWorker() {
-  await navigator.serviceWorker.register("/sw.js");
-  return navigator.serviceWorker.ready;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Service worker niet bereikbaar")), 15000);
+      })
+    ]);
+  } finally { clearTimeout(timer); }
 }
 
 async function postJson<T>(
@@ -462,6 +452,7 @@ async function postJson<T>(
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...extraHeaders },
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify(body)
   });
 
@@ -524,36 +515,9 @@ function recordClientPushTelemetry(event: string) {
 }
 
 function formatStatus(status: PushStatus) {
-  switch (status) {
-    case "unsupported":
-      return "unsupported";
-    case "install-required":
-      return "install required";
-    case "permission-default":
-      return "permission default";
-    case "permission-denied":
-      return "permission denied";
-    case "subscribed":
-      return "subscribed";
-    case "unsubscribed":
-      return "unsubscribed";
-    case "error":
-      return "error";
-  }
-}
-
-function resolveStatusClassName(status: PushStatus) {
-  if (status === "subscribed") {
-    return "border-emerald-400/40 bg-emerald-400/10 text-emerald-200";
-  }
-
-  if (status === "permission-default" || status === "unsubscribed" || status === "install-required") {
-    return "border-amber-400/40 bg-amber-400/10 text-amber-200";
-  }
-
-  if (status === "permission-denied" || status === "error") {
-    return "border-rose-400/40 bg-rose-400/10 text-rose-200";
-  }
-
-  return "border-slate-600 bg-slate-900 text-slate-300";
+  return {
+    "unsupported": "Niet ondersteund", "install-required": "Installeer eerst de app",
+    "permission-default": "Toestemming nodig", "permission-denied": "Toestemming geweigerd",
+    "subscribed": "Web Push actief", "unsubscribed": "Nog geen abonnement", "error": "Web Push niet beschikbaar"
+  }[status];
 }
