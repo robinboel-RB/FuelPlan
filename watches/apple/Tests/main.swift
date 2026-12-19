@@ -28,3 +28,39 @@ let missing = Summary(sport: .cycling, start: Date(), seconds: 120, meters: nil)
 precondition(!missing.tcx.contains("DistanceMeters"))
 precondition(missing.tcx.contains("Activity Sport=\"Biking\""))
 print("Apple TCX checks passed")
+
+// The manually selected watch preset and the phone transfer must produce
+// exactly the same active-time cues without any clock-time dependency.
+let watch = Plan.onWatch(adult: true, cycling: false, duration: 120, carbs: 30, drink: 20, volume: 150)!
+precondition(watch.steps.map(\.start) == sample.steps.map(\.start))
+precondition(watch.steps.map(\.minutes) == sample.steps.map(\.minutes))
+precondition(watch.steps.map(\.label) == sample.steps.map(\.label))
+precondition(!watch.isCheck && !watch.cycling)
+let check = Plan(checkCycling: true)
+precondition(check.steps.map(\.start) == [0, 1] && check.duration == 2 && check.isCheck)
+precondition(check.steps.allSatisfy { !$0.label.contains("30 g") && !$0.label.contains("ml") })
+precondition(Plan.onWatch(adult: false, cycling: true, duration: 110, carbs: 30, drink: 20, volume: 150) == nil)
+precondition(Plan.onWatch(adult: true, cycling: true, duration: 60, carbs: 30, drink: 0, volume: 0) == nil)
+precondition(Plan.onWatch(adult: true, cycling: true, duration: 60, carbs: 30, drink: 15, volume: 200) == nil)
+let short = Plan.onWatch(adult: true, cycling: true, duration: 60, carbs: 30, drink: 15, volume: 0)!
+precondition(short.cycling && short.steps.map(\.label) == ["Start", "Dorst?", "Dorst?", "Dorst?"])
+for duration in stride(from: 15, through: 720, by: 5) {
+    for food in [0, 30, 60] {
+        for drink in [0, 15, 20, 30, 60] {
+            let item = Plan.onWatch(adult: true, cycling: false, duration: duration, carbs: food, drink: drink, volume: 150)
+            let expected = (1..<duration).filter {
+                (duration > 75 && food > 0 && $0 % food == 0) || (drink > 0 && $0 % drink == 0)
+            }
+            if expected.isEmpty { precondition(item == nil) }
+            else {
+                precondition(item!.steps.map(\.start) == [0] + expected)
+                precondition(item!.steps.reduce(0) { $0 + $1.minutes } == duration)
+            }
+        }
+    }
+}
+let date = DateComponents(year: 2027, month: 1, day: 1)
+precondition(Plan.matchesDay(date, DateComponents(year: 2027, month: 1, day: 1, hour: 12)))
+precondition(!Plan.matchesDay(date, DateComponents(year: 2027, month: 1, day: 2)))
+precondition(!Plan.matchesDay(DateComponents(), DateComponents()))
+print("Apple wrist presets, test activity and day selection passed")

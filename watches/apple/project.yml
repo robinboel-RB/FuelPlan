@@ -10,8 +10,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: be.fuelplan.workout
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
     entitlements:
       path: FuelPlan.entitlements
       properties:
@@ -33,3 +33,21 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  FuelPlanWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources: [Watch, Sources/Plan.swift, Sources/Composition.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: be.fuelplan.standalone.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
+    info:
+      path: WatchInfo.plist
+      properties:
+        CFBundleDisplayName: FuelPlan
+        WKApplication: true
+        WKWatchOnly: true

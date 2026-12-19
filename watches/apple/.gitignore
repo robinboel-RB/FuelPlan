@@ -2,3 +2,5 @@ FuelPlan.xcodeproj/
 Info.plist
 build/
 FuelPlan.entitlements
+
+WatchInfo.plist

@@ -139,3 +139,7 @@ jobs:
           xcodegen generate
           xcodebuild -project FuelPlan.xcodeproj -target FuelPlan -configuration Debug \
             -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
+      - name: Build unsigned Apple Watch app
+        run: |
+          xcodebuild -project FuelPlan.xcodeproj -target FuelPlanWatch -configuration Debug \
+            -sdk watchsimulator CODE_SIGNING_ALLOWED=NO build
