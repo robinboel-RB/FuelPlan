@@ -168,16 +168,19 @@ export async function probeQStashToken(): Promise<QStashTokenProbe> {
 
   try {
     const response = await fetch(
-      `${baseUrl}/v2/messages/fuelplan-readiness-probe`,
+      `${baseUrl}/v2/queues`,
       {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`
         },
-        cache: "no-store"
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000)
       }
     );
 
+    // This authenticated, read-only endpoint works even with no queues.
+    await response.body?.cancel();
     if (response.status === 401 || response.status === 403) {
       return {
         checked: true,
@@ -190,16 +193,14 @@ export async function probeQStashToken(): Promise<QStashTokenProbe> {
 
     return {
       checked: true,
-      // A synthetic message does not exist (404). A rate limit or service
-      // failure cannot establish that the scheduler is available.
-      ok: response.status === 404 || response.ok === true,
+      ok: response.ok === true,
       status: response.status
     };
-  } catch (error) {
+  } catch {
     return {
       checked: true,
       ok: false,
-      error: normalizeQStashError(error)
+      error: "Scheduler unavailable"
     };
   }
 }

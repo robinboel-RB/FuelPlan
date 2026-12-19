@@ -40,9 +40,6 @@ export function CorosTransfer({ duration, interval }: { duration: number; interv
       )}
       <div className="border-t border-slate-700 pt-3">
         <p>Na afloop open je de training in de COROS-app. Kies ••• → Export Data → FIT. Een TCX uit Training Hub werkt ook.</p>
-        <a href="#history" className="inline-flex min-h-11 items-center font-semibold text-cyan-200 underline underline-offset-4">
-          Importeer in Historiek
-        </a>
       </div>
     </section>
   );

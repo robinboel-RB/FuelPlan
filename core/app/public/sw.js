@@ -1,7 +1,11 @@
-const SW_VERSION = "fuelplan-pwa-v4";
+const SW_VERSION = "fuelplan-pwa-v5";
 const APP_SHELL_CACHE = `${SW_VERSION}-app-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const OFFLINE_URL = "/offline";
+const WRIST_CACHE = "fuelplan-wrist-v1";
+const WRIST_RECEIPT_TTL = 5 * 60 * 1000;
+const WRIST_NAMES = { garmin: "Garmin", coros: "COROS", galaxy: "Galaxy Watch" };
+const pendingWatchTests = new Map();
 
 const APP_SHELL_URLS = [
   "/",
@@ -59,6 +63,7 @@ self.addEventListener("activate", (event) => {
         )
       )
       .then(() => self.clients.claim())
+      .then(() => caches.open(WRIST_CACHE).then(pruneWatchReceipts).catch(() => {}))
   );
 });
 
@@ -68,6 +73,9 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") {
     return;
   }
+
+  // Neither session status nor local receipts belong in the offline shell.
+  if (/^\/(api|__wrist)(\/|$)/.test(new URL(request.url).pathname)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirstNavigation(request));
@@ -82,6 +90,17 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   const payload = readPushPayload(event);
   if (Number.isFinite(payload.expiresAt) && Date.now() >= payload.expiresAt) return;
+  if (typeof payload.tag === "string" && payload.tag.startsWith("fuelplan-watch-")) {
+    const watch = /^fuelplan-watch-(garmin|coros|galaxy)-[a-f0-9]{32}$/.exec(payload.tag)?.[1];
+    if (!watch || payload.url !== "/#log" || !Number.isFinite(payload.expiresAt)) return;
+    // Share one notification across concurrent deliveries, even before cache.put resolves.
+    if (!pendingWatchTests.has(payload.tag)) {
+      const task = showWatchTest(payload, watch).finally(() => pendingWatchTests.delete(payload.tag));
+      pendingWatchTests.set(payload.tag, task);
+    }
+    event.waitUntil(pendingWatchTests.get(payload.tag));
+    return;
+  }
   const title = payload.title || "Fuel now";
   const url = payload.url || "/live-session";
 
@@ -97,6 +116,36 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, notificationOptions));
 });
 
+async function showWatchTest({ tag, expiresAt }, watch) {
+  const cache = await caches.open(WRIST_CACHE);
+  const key = "/__wrist/" + tag;
+  if (await cache.match(key) || Date.now() >= expiresAt) return;
+  // Put the code first for watches that truncate the notification title.
+  const code = String(1000 + self.crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
+  await self.registration.showNotification(`${code} · ${WRIST_NAMES[watch]}`, {
+    body: `Vul code ${code} in bij je horlogetest in FuelPlan.`,
+    icon: "/icons/fuelplan-icon-192.png",
+    badge: "/icons/fuelplan-badge.svg",
+    tag,
+    data: { url: "/#log" }
+  });
+  // Confirms display by the phone, not receipt on the paired watch.
+  await cache.put(key, new Response(JSON.stringify({ code, at: Date.now() }), {
+    headers: { "Content-Type": "application/json" }
+  }));
+  await pruneWatchReceipts(cache).catch(() => {});
+}
+
+async function pruneWatchReceipts(cache) {
+  const cutoff = Date.now() - WRIST_RECEIPT_TTL;
+  await Promise.all((await cache.keys()).map(async key => {
+    const response = await cache.match(key);
+    if (!response) return;
+    const receipt = await response.json().catch(() => null);
+    if (!Number.isFinite(receipt?.at) || receipt.at <= cutoff) await cache.delete(key);
+  }));
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
@@ -108,13 +157,19 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
-      .then((clientList) => {
-        const targetPath = new URL(targetUrl).pathname;
+      .then(async (clientList) => {
+        const target = new URL(targetUrl);
 
         for (const client of clientList) {
           const clientUrl = new URL(client.url);
 
-          if (clientUrl.pathname === targetPath && "focus" in client) {
+          if (clientUrl.origin === target.origin && clientUrl.pathname === target.pathname && "focus" in client) {
+            if (target.hash && target.hash !== clientUrl.hash) {
+              if (!client.navigate) continue;
+              const navigated = await client.navigate(targetUrl);
+              if (navigated) return navigated.focus();
+              continue;
+            }
             return client.focus();
           }
         }

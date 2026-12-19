@@ -9,6 +9,7 @@ test("downloads a decodable Garmin workout for the chosen duration on mobile", a
   await page.getByRole("button",{name:"90 min",exact:true}).click();
   await page.getByRole("link",{name:"Horloges",exact:true}).click();
   await page.getByRole("button",{name:"Garmin",exact:true}).click();
+  await page.getByText("Zonder telefoon trainen", {exact:true}).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button",{name:"Download Garmin-training (.fit)"}).click();
   const file = await downloaded;

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LIVE_KEY, SERVER_PLAN_KEY } from "@/state/history";
 import { ACTIVE_SESSION_INPUT_KEY, useFuelingSession } from "@/state/useFuelingSession";
+import { InstallBanner } from "@/components/WatchSetup";
 import { TrainingLog } from "@/components/TrainingLog";
 import { nutrition } from "@/engine/nutrition";
 import type { CoachInput } from "@/engine/fuelingEngine";
@@ -95,7 +96,7 @@ export default function HomePage() {
     <main tabIndex={-1} ref={content} aria-label={pages[page][0]}
       className={"fp-content space-y-4" + (page !== "home" || active ? " fp-narrow" : "")}>
       {!loaded ? <p role="status">Je plan laden…</p> : <>
-        {!online && <p className="fp-notice" role="status">Offline · Hou de webtimer open. De Android-app heeft een eigen timer.</p>}
+        {!online && <p className="fp-notice" role="status">Offline · Je timer blijft bewaard. Voor achtergrondmeldingen heb je internet nodig.</p>}
         {warning && <p className="fp-notice" role="alert">{warning}</p>}
         {serverWarning && <aside className="fp-notice" role="status">
           <p>{serverWarning}</p>
@@ -108,6 +109,7 @@ export default function HomePage() {
             Je lopende sessie gebruikt het eerder bewaarde plan. Rond ze af voor je een nieuw plan start.</p>
           <a href="/live-session" className="fp-primary">Terug naar livecoach</a>
         </section>}
+        {page === "home" && !active && <InstallBanner/>}
         {page === "home" && !active && <RunPlan input={input} saved={saved} schedule={schedule} onChange={changePlan}
           ready={latest} offline={session.offlinePlan} energy={session.plan.totalKcal} error={session.calculationError} open={session.startLiveSession}/>}
         {(page === "history" || page === "log") && (watchInput || page === "history" ?

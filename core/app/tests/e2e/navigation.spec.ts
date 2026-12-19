@@ -33,7 +33,7 @@ test("simulation is local, accelerated and cannot create real history or launch 
   await expect(start).toBeVisible();
 });
 
-test("mobile tabs focus their destination and a minor's Android link excludes personal data", async ({page}) => {
+test("mobile tabs focus their destination and a minor's plan stays in the app", async ({page}) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto("/?private=test#settings");
@@ -52,10 +52,9 @@ test("mobile tabs focus their destination and a minor's Android link excludes pe
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     if (name === "Home") await expect(page.getByText("Uit voor lopers jonger dan 18 jaar.")).toBeVisible();
   }
-  const transfer = page.getByRole("link", {name:"Open FuelPlan op Android"});
-  await expect(transfer).toBeVisible();
-  const url = (await transfer.getAttribute("href"))!;
-  expect(decodeURIComponent(url)).toBe("intent://plan/v1?duration=120&interval=0#Intent;scheme=fuelplan;package=be.fuelplan.watch;S.browser_fallback_url=" + new URL(page.url()).origin + "/#log;end");
+  await expect(page.getByRole("button", {name: "Verder naar meldingen"})).toBeVisible();
+  await expect(page.locator("a[href^='intent:'], a[href$='.apk']")).toHaveCount(0);
+  expect(await page.locator("#log").innerText()).not.toContain("private=test");
   expect(errors).toEqual([]);
 });
 

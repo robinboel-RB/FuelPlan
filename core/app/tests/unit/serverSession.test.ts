@@ -200,17 +200,11 @@ describe("server-driven Level 2 sessions", () => {
   });
 
   it("returns safe QStash readiness diagnostics", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve({
-          status: 404
-        } as Response)
-      )
-    );
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", {status: 200})));
 
     const response = await qstashReadinessGet();
     const body = await response.json();
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/v2\/queues$/), expect.objectContaining({method: "GET"}));
     const serialized = JSON.stringify(body);
 
     expect(response.status).toBe(200);
@@ -222,7 +216,7 @@ describe("server-driven Level 2 sessions", () => {
       tokenProbe: {
         checked: true,
         ok: true,
-        status: 404
+        status: 200
       },
       nextPublicAppUrl: "https://fuelplan.example",
       triggerUrl: "https://fuelplan.example/api/session/trigger",

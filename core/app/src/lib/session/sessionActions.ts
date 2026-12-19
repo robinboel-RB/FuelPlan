@@ -1,6 +1,7 @@
 import { isSimulationRequest } from "@/lib/push/routeHelpers";
 import { assertOwnsSubscription, readPushRequestAuth } from "@/lib/push/auth";
 import { sendPushRecordsWithStore } from "@/lib/push/delivery";
+import { checkPushRateLimit } from "@/lib/push/rateLimit";
 import {
   isActiveSubscription,
   getPushSubscriptionStorageMode,
@@ -32,6 +33,9 @@ export interface ActionResult<T> {
   status: number;
   body: T;
 }
+
+const MOBILE_PLAN_ID = /^mobile_([a-f0-9]{32})$/;
+const REMINDER_LIFETIME_MS = 120_000;
 
 export interface SessionStartResponse {
   ok: boolean;
@@ -129,13 +133,20 @@ export async function startServerSession(
   // The phone stores this random handle before POST. Even after an interrupted
   // response it can request cancellation. Never overwrite an existing plan.
   if (body?.mobilePlanId !== undefined) {
-    if (typeof body.mobilePlanId !== "string" || !/^mobile_[a-f0-9]{32}$/.test(body.mobilePlanId)) {
+    if (typeof body.mobilePlanId !== "string" || !MOBILE_PLAN_ID.test(body.mobilePlanId)) {
       return jsonResult(400, { ok: false, error: "Ongeldige planning." });
     }
     if (await store.getSession(body.mobilePlanId)) {
       return jsonResult(409, { ok: false, error: "Deze planning bestaat al." });
     }
     session.sessionId = body.mobilePlanId;
+  }
+  if (session.events[0].eventType === "watch-test") {
+    const limit = await checkPushRateLimit(`watch-test:${auth.installId}:${auth.deviceId}`, 10, 60);
+    if (!limit.ok) {
+      return jsonResult(429, { ok: false, error: "Te veel horlogetests. Probeer het over een minuut opnieuw." });
+    }
+    session.expiresAt = session.events[0].triggerAt + REMINDER_LIFETIME_MS;
   }
   session.ownerHash = auth.installSecretHash;
   if (!await store.saveSession(session)) {
@@ -255,7 +266,7 @@ export async function triggerServerSessionEvent(input: {
   if (event.triggerAt > now) {
     return jsonResult(425, { ok: false, reason: "Event is not due" });
   }
-  if (now >= event.triggerAt + 120_000 || now >= session.expiresAt) {
+  if (now >= event.triggerAt + REMINDER_LIFETIME_MS || now >= session.expiresAt) {
     await store.updateSession(session.sessionId, current => ({
       ...current, updatedAt: now,
       events: current.events.map(item =>
@@ -289,7 +300,7 @@ export async function triggerServerSessionEvent(input: {
   const latest = await store.updateSession(session.sessionId, current => {
     const at = Date.now();
     claimed = current.status === "active" && current.expiresAt > at && current.events.some(item =>
-      item.eventId === event.eventId && item.triggerAt <= at && at < item.triggerAt + 120_000 &&
+      item.eventId === event.eventId && item.triggerAt <= at && at < item.triggerAt + REMINDER_LIFETIME_MS &&
       (item.status === "scheduled" || item.status === "failed"));
     if (!claimed) return current;
     return {
@@ -304,7 +315,7 @@ export async function triggerServerSessionEvent(input: {
   const confirmed = await store.getSession(session.sessionId);
   if (confirmed?.status !== "active" || !confirmed.events.some(item =>
       item.eventId === event.eventId && item.status === "sending") ||
-      Date.now() >= Math.min(confirmed.expiresAt, event.triggerAt + 120_000)) {
+      Date.now() >= Math.min(confirmed.expiresAt, event.triggerAt + REMINDER_LIFETIME_MS)) {
     return jsonResult(200, { ok: true, result: "skipped", reason: "Plan changed or expired" });
   }
   const payload = createPushPayload(event);
@@ -682,7 +693,7 @@ function createPushPayload(event: ServerSessionEvent): FuelPlanPushPayload {
     body: event.body,
     tag: event.tag,
     url: event.url,
-    expiresAt: event.triggerAt + 120_000,
+    expiresAt: event.triggerAt + REMINDER_LIFETIME_MS,
     requireInteraction: false
   };
 }
@@ -693,9 +704,27 @@ function parseTimeline(body: unknown): SessionTimelineInputEvent[] {
   }
 
   const candidate = body as {
+    mobilePlanId?: unknown;
+    watchTest?: unknown;
     timeline?: unknown;
     triggers?: unknown;
   };
+  // A watch test is always a single fixed reminder on the authenticated device.
+  // Only its service worker knows the confirmation code.
+  if ("watchTest" in candidate) {
+    const { watchTest, mobilePlanId } = candidate;
+    const nonce = typeof mobilePlanId === "string" && MOBILE_PLAN_ID.exec(mobilePlanId)?.[1];
+    if (!nonce || Object.keys(candidate).length !== 2 ||
+        (watchTest !== "garmin" && watchTest !== "coros" && watchTest !== "galaxy")) return [];
+    return [{
+      eventType: "watch-test",
+      delaySeconds: 30,
+      tag: `fuelplan-watch-${watchTest}-${nonce}`,
+      title: "FuelPlan horlogetest",
+      body: "Bekijk de code op je horloge.",
+      url: "/#log"
+    }];
+  }
   const source = Array.isArray(candidate.timeline)
     ? candidate.timeline
     : Array.isArray(candidate.triggers)
@@ -703,6 +732,7 @@ function parseTimeline(body: unknown): SessionTimelineInputEvent[] {
       : [];
 
   if (source.some(item => !item || typeof item !== "object" || Array.isArray(item) ||
+      (typeof item.tag === "string" && item.tag.trim().startsWith("fuelplan-watch-")) ||
       (item.eventType !== undefined && item.eventType !== "carb"))) return [];
   return (source as Record<string, unknown>[])
     .map((item) => ({

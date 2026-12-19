@@ -31,10 +31,11 @@ interface PushApiSummary {
 
 const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
 
-export function PushNotificationManager({ onChange, locked }: { onChange?: () => void; locked?: boolean }) {
+export function PushNotificationManager({ onChange, locked, onContinue }: { onChange?: () => void; locked?: boolean; onContinue?: () => void }) {
   const [status, setStatus] = useState<PushStatus>("permission-default");
   const [message, setMessage] = useState("Push status wordt gecontroleerd.");
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
+  const [checking, setChecking] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
   const [hasSeenPrePermission, setHasSeenPrePermission] = useState(false);
   const [serverStorageMode, setServerStorageMode] = useState<string>("unknown");
@@ -65,11 +66,11 @@ export function PushNotificationManager({ onChange, locked }: { onChange?: () =>
       return;
     }
 
-    void syncExistingSubscription();
+    void syncExistingSubscription().finally(() => setChecking(false));
   }, [platform, support.isSupported, support.reason, support.status]);
 
   const enablePush = async () => {
-    if (!hasSeenPrePermission) {
+    if (!onContinue && !hasSeenPrePermission) {
       setHasSeenPrePermission(true);
       setStatus("permission-default");
       setMessage(
@@ -111,12 +112,11 @@ export function PushNotificationManager({ onChange, locked }: { onChange?: () =>
 
       const registration = await registerServiceWorker();
       const existing = await registration.pushManager.getSubscription();
-      const applicationServerKey = getVapidApplicationServerKey();
       const nextSubscription =
         existing ||
         (await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey
+          applicationServerKey: getVapidApplicationServerKey()
         }));
 
       const response = await ensureServerSubscription(nextSubscription);
@@ -154,6 +154,7 @@ export function PushNotificationManager({ onChange, locked }: { onChange?: () =>
         await activeSubscription.unsubscribe();
       }
 
+      try { localStorage.removeItem("fuelplan.autoPush.v1"); } catch { /* permission is still revoked */ }
       setSubscription(null);
       setHasServerSubscription(false);
       setStatus("unsubscribed");
@@ -222,7 +223,7 @@ export function PushNotificationManager({ onChange, locked }: { onChange?: () =>
         return;
       }
 
-      if (existing) {
+      if (existing && Notification.permission === "granted") {
         const response = await ensureServerSubscription(existing);
 
         if (!response.ok) {
@@ -264,6 +265,30 @@ export function PushNotificationManager({ onChange, locked }: { onChange?: () =>
   }
 
   const httpsHint = platform === "unknown" ? "" : getHttpsHint();
+  if (onContinue) {
+    const blocked = status === "permission-denied";
+    const unsupported = status === "unsupported" || status === "install-required";
+    const registered = status === "subscribed" && hasServerSubscription && !isBusy;
+    const pending = checking && !unsupported && !!vapidPublicKey;
+    return <section className="space-y-4" aria-label="Meldingen">
+      <h3 className="text-xl font-bold">Meldingen op je telefoon</h3>
+      <p className="fp-copy">FuelPlan plant je seintjes online. Zo kan je telefoon ze ook ontvangen als de app dicht is. Je horloge neemt die meldingen over.</p>
+      <p role="status" className={blocked || unsupported || status === "error" ? "fp-notice" : "fp-copy"}>
+        {unsupported ? "Open FuelPlan in Chrome op Android of via het beginscherm op je iPhone." :
+          !vapidPublicKey ? "Meldingen zijn hier nog niet beschikbaar. Je kan de timer wel gebruiken." :
+          pending ? "Meldingen controleren…" :
+          blocked ? "Meldingen zijn geblokkeerd. Geef FuelPlan toestemming in de instellingen van je browser en telefoon. Open de app daarna opnieuw." :
+          registered ? "Je telefoon is aangemeld voor meldingen." :
+          status === "error" ? "Aanmelden lukt niet. Controleer je internetverbinding en of meldingen aanstaan. Probeer opnieuw." :
+          isBusy ? "Meldingen inschakelen…" : "Kies Toestaan als je telefoon erom vraagt. Je start hiermee nog geen training."}
+      </p>
+      {registered ? <button className="fp-primary" onClick={onContinue}>Verder naar je horloge</button> :
+        blocked ? <button className="fp-secondary w-full" onClick={() => location.reload()}>Opnieuw controleren</button> :
+        !unsupported && !!vapidPublicKey && <button className="fp-primary" onClick={enablePush} disabled={pending || isBusy || locked}>
+          {status === "error" ? "Probeer opnieuw" : "Meldingen toestaan"}</button>}
+      {subscription && <button className="fp-text-link" disabled={pending || isBusy || locked} onClick={disablePush}>Meldingen uitzetten</button>}
+    </section>;
+  }
   return <div className="space-y-3 rounded-xl bg-slate-950/60 p-4">
     <h3 className="font-semibold">{formatStatus(status)}</h3>
     <p className="fp-copy" role="status">{message}</p>
@@ -404,8 +429,15 @@ function getHttpsHint() {
 }
 
 async function registerServiceWorker() {
-  await navigator.serviceWorker.register("/sw.js");
-  return navigator.serviceWorker.ready;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Service worker niet bereikbaar")), 15000);
+      })
+    ]);
+  } finally { clearTimeout(timer); }
 }
 
 async function postJson<T>(
@@ -416,6 +448,7 @@ async function postJson<T>(
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...extraHeaders },
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify(body)
   });
 

@@ -1,43 +1,28 @@
 # FuelPlan
 
-## Begin op je Android-telefoon
+## Eén app installeren
 
-Voor meldingen met een vergrendeld scherm heb je alleen de Android-app op je telefoon nodig. De app werkt lokaal en gebruikt de meldingen van je telefoon. Draag je horloge en hou je gekoppelde telefoon bij je. Je kan de webapp sluiten.
+Open [FuelPlan op je telefoon](https://app-phi-flame-83.vercel.app/#log) op de telefoon die gekoppeld is aan je horloge. De webapp in `core/app` bevat het trainingsplan, de livecoach, de installatiegids, de test, je profiel, je historiek en de simulatie. Je hoeft geen apart FuelPlan-bestand op je telefoon of horloge te zetten.
 
-1. Installeer op je telefoon de **Android-versie** uit de testbuild. De aparte Wear OS-app is alleen nodig om een Galaxy Watch zonder telefoon te gebruiken. De testbuild staat niet in de Play Store.
-2. Open **FuelPlan → Horloges**. Kies **Garmin**, **COROS** of **Galaxy Watch**. De knop bij stap 2 opent de bijbehorende app of de pagina in Google Play. Koppel je horloge en schakel meldingen van FuelPlan ook tijdens een activiteit in.
-3. Keer terug naar FuelPlan. Tik op **Test op mijn horloge**. Geef de gevraagde toegang tot meldingen en **Alarmen en herinneringen**. Deze test staat los van je trainingsplan.
-4. Tik op **Test over 30 seconden**, sluit het scherm en vergrendel de telefoon. Noteer de vier cijfers op je pols. Open de melding of ga terug naar **Naar mijn test** in FuelPlan. Vul de cijfers binnen vijf minuten in. Tik alleen op **Gezien op …** als de code op je horloge verscheen.
-5. Vul onder **Profiel** je leeftijd in. Ga naar **Home**, kies de duur en het meldingsritme. Controleer de momenten en tik op **Bekijk en start mijn training → Start training**. Zonder leeftijd start je op Home met een stille timer. Tijdens een training kan je pauzeren, hervatten en zelf je inname noteren. Bij **Stop training → Stop en bewaar** komt de sessie in **Historiek**.
-6. **Simulatie** versnelt de tijd op het scherm en laat de echte timer, je historiek en de meldingen ongemoeid. Gebruik voor de test op je pols altijd **Horloges**.
+1. Kies **Galaxy Watch**, **Garmin** of **COROS**. Tik op **FuelPlan installeren** als je de knop ziet. De gids toont anders de stappen via het browsermenu. Open het icoon op je beginscherm en ga naar **Horloges**.
+2. Tik op **Verder naar meldingen**. Sta meldingen toe en wacht tot je telefoon is aangemeld.
+3. Volg de instellingen voor jouw merk. Je telefoon geeft meldingen van FuelPlan of de browser door. Controleer de instellingen ook tijdens een activiteit. De keuze in de gids bepaalt de uitleg en de bijgehouden test, niet welke verbonden toestellen de melding ontvangen.
+4. Tik op **Start test van 30 seconden**, wacht op de bevestiging, sluit FuelPlan en vergrendel je telefoon. Onthoud de vier cijfers op je pols. Open de melding of ga via **Horloges** terug naar je test. Bevestig de code binnen vijf minuten en kies **Gebruik bij trainingen**. De telefoon kan niet zelf vaststellen of de melding op je horloge verscheen.
 
-### Als een melding uitblijft
+Een test start geen training en maakt geen historiek aan. **Geen melding op je horloge?** geeft per situatie een oplossing. De test werkt per merk, automatisch plannen geldt voor deze installatie op je telefoon. Geef een code die je alleen op je telefoon zag niet in.
 
-* **Nergens een melding?** Kijk in FuelPlan bij **Geen melding?**. Controleer de Android-rechten, het meldingskanaal **Training en test** en de batterijinstellingen. Open FuelPlan opnieuw na een gedwongen stop of herstart. Een onderbroken training hervat je zelf.
-* **Alleen op de telefoon?** Kijk of het horloge verbonden is, zet Niet storen uit en activeer appmeldingen ook bij het sporten. Herhaal de proef tijdens een activiteit. Kies het juiste merk voor elke proef. De test onthoudt per merk wat jij bevestigt. De telefoon kan niet nagaan welk horloge trilde. Andere gekoppelde toestellen kunnen dezelfde melding ontvangen.
-* **Twee keer een seintje?** Kies één timer. Laat bij gebruik van de Android-app de webtimer en de voedingstimer van het horloge uit. Pauzeer en stop op je telefoon.
+## Starten en stoppen
 
-| Merk | Meldingen via je telefoon | Zonder telefoon |
-|---|---|---|
-| Garmin | [Garmin Connect](https://support.garmin.com/nl-NL/?faq=jusyWiwXtF4512Rb8jnLOA) → Meer → Instellingen → Meldingen → App-meldingen → FuelPlan | Bewaar een FIT-looptraining. Kopieer ze naar GARMIN/NewFiles op een compatibel horloge. |
-| COROS | [COROS](https://support.coros.com/hc/en-us/articles/360039841292-Using-Notifications-During-Workouts) → Profiel → horloge → Meldingen. Kies FuelPlan of Other. De originele PACE toont geen meldingen tijdens een activiteit. | Kies op ondersteunde modellen [Nutrition Alert](https://support.coros.com/hc/en-us/articles/4956724088468-Setting-Up-Nutrition-Alerts) en stop zelf bij de finish. |
-| Galaxy Watch | [Galaxy Wearable](https://www.samsung.com/nl/support/mobile-devices/manage-notifications-on-galaxy-watch/) → Horloge-instellingen → Meldingen → App-meldingen → FuelPlan | Installeer de bijpassende Wear OS-testapp op een Galaxy Watch met Wear OS. Kies **Van telefoon** en draag het plan over. Bevestig en start op je horloge. |
+1. Controleer **Profiel** en kies je duur en meldingsritme op **Home**. Kijk na of er eetmomenten gepland zijn.
+2. Tik op **Open livecoach → Start echte training**. Wacht bij automatische meldingen tot je **Serverplanning actief** ziet. Neem je telefoon met internet en bluetooth mee. Gebruik één meldingsbron tegelijk.
+3. Pauzeer en hervat in FuelPlan. Bij hervatten wordt na een bevestigde stop alleen het resterende schema gepland als je automatisch plannen hebt ingeschakeld. Pauzeer een eventuele sportregistratie op je horloge apart.
+4. Noteer je werkelijke inname en kies **Afronden en bewaren**. Na herladen brengt **Terug naar livecoach** je terug. Onder **Historiek** kan je ook een FIT of TCX lokaal importeren. Gegevens blijven in dezelfde browser op hetzelfde webadres. Een vorige Android-testapp, privévenster of ander webadres heeft aparte lokale gegevens.
 
-De zelfstandige opties vind je onder **Horloges → Zonder telefoon trainen**. Ze synchroniseren geen livegegevens met de telefoon. De Android-app bewaart je profiel, testbevestigingen en de laatste 50 sessies op de telefoon. Het webprofiel en de webhistoriek staan apart. Een andere ondertekening kan ervoor zorgen dat Android een eerdere testversie niet wil bijwerken. Verwijderen wist de lokale gegevens.
-
-De Android-app staat in `watches/galaxy/phone`. De map `watches/galaxy` bevat ook de zelfstandige Wear OS-app. Zie [Bouwen en testen](watches/galaxy/README.md). De Android-app plant per keer het volgende [lokale alarm](https://developer.android.com/develop/background-work/services/alarms). De testmelding verdwijnt na maximaal 30 seconden, een trainingsmelding na maximaal twee minuten of bij de finish. Android kan aflevering vertragen of blokkeren. Een gemist moment wordt niet ingehaald.
-
-## Webversie
-
-De Next.js-webapp staat in `core/app`. Ze bevat ook de energie-inschatting en FIT- en TCX-import. In Chrome op Android kan je via **Horloges** een voorstel met merk, duur en interval openen in de Android-app. Een link alleen start geen training. Rond een lopende webtraining af en stop de servermeldingen voordat je overschakelt.
-
-### In de browser
-
-1. Open **Home** en kies je trainingsduur en meldingsritme. Je kan starten met het voorbeeldprofiel of via **Profiel** je eigen gegevens bewaren.
-2. **Open livecoach** toont het plan. Pas **Start echte training** start de klok in echte tijd. De standaard is een stille schermtimer. Meldingen zet je apart aan.
-3. **Horloges** toont de overdracht die bij je toestel past. Laat de telefoon stil als je het horloge gebruikt. Start en pauzeer het horloge apart.
-4. Pauzeer en hervat op hetzelfde toestel. Na herladen brengt **Terug naar livecoach** je bij je lopende training. Registreer je werkelijke inname in porties van 15 of 30 g. Je kan de laatste registratie ongedaan maken.
-5. Kies **Afronden en bewaren**. In **Historiek** kan je feedback invullen en een FIT of TCX lokaal importeren. De gegevens blijven in dezelfde browser op hetzelfde webadres. Een andere preview-URL, privévenster of gewiste siteopslag deelt die gegevens niet.
+| Horloge | Controleer op je gekoppelde telefoon |
+|---|---|
+| Galaxy Watch | [Galaxy Wearable](https://www.samsung.com/nl/support/mobile-devices/manage-notifications-on-galaxy-watch/) → Horloge-instellingen → Meldingen → App-meldingen |
+| Garmin | [Garmin Connect](https://support.garmin.com/nl-NL/?faq=jusyWiwXtF4512Rb8jnLOA) → Meer → Instellingen → Meldingen → App-meldingen |
+| COROS | [COROS](https://support.coros.com/hc/en-us/articles/360039841292-Using-Notifications-During-Workouts) → Profiel → horloge → Meldingen. Kies eventueel Other. De originele PACE toont geen meldingen tijdens een activiteit. |
 
 **Simulatie** is een aparte gele testomgeving. Eén seconde telt voor één minuut.
 De test stuurt geen meldingen, opent geen horloge en bewaart geen echte training.
@@ -96,11 +81,9 @@ voor een lokale integriteitscontrole, timertijd en afstand. Controleer bij
 distributie de eigen licentie van die afhankelijkheid. De FIT-module wordt
 bij het eerste gebruik gedownload. De bestanden zelf blijven op je toestel.
 
-| Route | Tijdens de training | Achteraf en beperkingen |
-|---|---|---|
-| [Garmin](watches/garmin/README.md) | Download een FIT-looptraining voor de trainingsspeler en zet ze via USB op het horloge. Het aparte Connect IQ-gegevensveld voor FR 255, 265 en 965 is broncode en vereist nog een native build. | FIT- of TCX-import op telefoon. Geen automatische sync. Native build en praktijktest nodig. |
-| [COROS](docs/COROS.md) | Stel Nutrition Alert in op een ondersteunde sportmodus. Stop het alarm zelf. | FIT uit de COROS-app of TCX via Training Hub. Geen eigen COROS-app of partnerkoppeling. |
-| [Galaxy Watch](watches/galaxy/README.md) | Chrome op Android opent de telefoonapp. Die stuurt duur en interval naar de gekoppelde Wear OS-app vanaf Watch4. Bevestig op het horloge en start zelf. Manuele instelling blijft mogelijk. | Gebruik de twee test-APK’s uit dezelfde GitHub Actions-run. Geen Tizen of Samsung Health-sync. Achtergrondseintjes kunnen vertragen en vervallen na twee minuten. Praktijktest nodig. |
+### Optionele alternatieven zonder telefoon
+
+Bij Garmin en COROS vind je onder **Zonder telefoon trainen** respectievelijk de [FIT-export](watches/garmin/README.md) en de [manuele instelling op je horloge](docs/COROS.md). De oude experimenten voor Android en Wear OS staan apart in [watches/galaxy](watches/galaxy/README.md) en zijn geen onderdeel van de installatiegids.
 
 Geen van de drie routes deelt live sensordata met de webapp. Gebruik één
 meldingsbron tegelijk. Een zelfstandige horlogetimer moet je apart pauzeren.
@@ -112,9 +95,7 @@ De telefoon bewaart de referentie lokaal, ook als het antwoord verloren gaat.
 Bij pauzeren of afronden vraagt de telefoon de server om te stoppen. Wacht
 op bevestiging. Zolang die ontbreekt, kan de oude planning nog meldingen sturen.
 Heropen de livecoach en kies **Opnieuw stoppen** of wacht op een herstelde
-verbinding. Een al verzonden melding kan nog aankomen. Na hervatten staat
-de telefoontimer aan. Kies opnieuw voor Web Push om enkel de resterende
-intervallen te plannen. De server slaat meldingen van minstens twee minuten
+verbinding. Een al verzonden melding kan nog aankomen. Zonder automatische meldingen kies je bij hervatten opnieuw voor Web Push. De server slaat meldingen van minstens twee minuten
 oud over. Die vervaltijd is een productkeuze om inhaalmeldingen te vermijden.
 De tests bootsen QStash en netwerkuitval na. Aflevering op een fysiek toestel
 moet nog worden nagekeken.
@@ -156,7 +137,7 @@ core/app/api/fueling_core.py -> core/app/fueling_core/adapter.py -> engine.py
 
 De Python-kern berekent het geschatte energieverbruik. Dezelfde regels in
 `src/engine/nutrition.ts` bepalen het tijdschema van de telefoon, de API en
-de horlogeoverdracht. Het tijdschema blijft bruikbaar bij een serverstoring.
+de optionele horloge-export. Het tijdschema blijft bruikbaar bij een serverstoring.
 
 ## PWA en push
 

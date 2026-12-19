@@ -3,10 +3,9 @@ import { useState, useEffect } from "react";
 import { parseActivity, MAX_ACTIVITY_BYTES } from "@/integrations/watch/activityImport";
 import { Activity, HISTORY_KEY, readHistory, recordActivity, importedRow, findMatch, isDuplicate } from "@/state/history";
 
-import { GalaxyTransfer } from "./GalaxyTransfer";
+import { WatchSetup } from "./WatchSetup";
 import { GarminTransfer } from "./GarminTransfer";
 import { CorosTransfer } from "./CorosTransfer";
-import { AndroidAlerts } from "./AndroidAlerts";
 
 const devices = ["Galaxy Watch", "Garmin", "COROS"] as const;
 type Device = typeof devices[number];
@@ -75,20 +74,19 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
     </button>)}
   </div>;
   if (view === "watch") return <section id="log" className="fp-card space-y-4">
-    <p className="fp-kicker">Echte training · voorbereiding</p>
-    <h2 className="fp-title">Op je horloge</h2>
-    {devicePicker}
-    <p className="font-bold">{duration} min · {interval ? '30 g om de ' + interval + ' min' : 'Eetmeldingen uit'}</p>
-    {busy ? <p className="fp-notice">Rond eerst je webtraining af en controleer of je servermeldingen gestopt zijn. Zo vermijd je dubbele seintjes.</p> : <>
-    <AndroidAlerts device={device} duration={duration} interval={interval}/>
-    <h3 className="border-t border-slate-700 pt-4 text-lg font-bold">Of gebruik alleen je {device}</h3>
-    {device === "Galaxy Watch" ? <GalaxyTransfer duration={duration} interval={interval}/> :
-      device === "Garmin" ? <GarminTransfer duration={duration} interval={interval}/> :
-      <CorosTransfer duration={duration} interval={interval}/>}
-    <p className="fp-copy">De webapp leest geen livegegevens van dit horloge. Je kan de telefoontimer ook zonder meldingen gebruiken.</p>
+    {busy ? <p className="fp-notice">Rond eerst je webtraining af en controleer of je meldingen gestopt zijn. Zo vermijd je dubbele seintjes.</p> : <>
+      <WatchSetup device={device} choose={choose}/>
+      {device !== "Galaxy Watch" && <details className="fp-details" key={device}>
+        <summary>Zonder telefoon trainen</summary>
+        <p className="fp-copy mb-3">Optioneel voor {duration} min. Laat automatische meldingen op je telefoon uit als je deze optie gebruikt.</p>
+        {device === "Garmin" ? <GarminTransfer duration={duration} interval={interval}/> :
+          <CorosTransfer duration={duration} interval={interval}/>}
+      </details>}
     </>}
-    <a href="#home" className="fp-text-link">Terug naar Home</a>
-    {device !== "COROS" && <a href="#history" className="fp-text-link ml-3">Naar historiek</a>}
+    <div className="flex flex-wrap justify-between border-t border-slate-700 pt-1">
+      <a href="#home" className="fp-text-link">Terug naar Home</a>
+      <a href="#history" className="fp-text-link">Importeer in Historiek</a>
+    </div>
     {status && <p role="status">{status}</p>}
   </section>;
 
