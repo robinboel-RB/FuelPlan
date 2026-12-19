@@ -99,7 +99,7 @@ export default function HomePage() {
   }
 
   return <div className="fp-shell">
-    <Navigation current={page} watch={watch} active={!!active}/>
+    <Navigation current={page} watch={watch} active={!!active || !!serverWarning}/>
     <main tabIndex={-1} ref={content} aria-label={pages[page][0]}
       className={"fp-content space-y-4" + (page !== "home" || active ? " fp-narrow" : "")}>
       {!loaded ? <p role="status">Je plan laden…</p> : <>

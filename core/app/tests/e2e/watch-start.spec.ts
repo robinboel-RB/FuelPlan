@@ -47,8 +47,8 @@ test("a fresh Android watch link opens Autostart without registering or starting
   await expect(button(page, "Verder naar meldingen")).toBeHidden();
   await expect(button(page, "Zonder telefoon trainen")).toBeInViewport();
   await expect(page.locator("a[href^='intent:']")).toHaveCount(0);
-  await panel.getByText("Hoe installeer ik de horlogeapp?").click();
-  await expect(panel.getByText(/install -r FuelPlan-Galaxy-Watch/)).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Galaxy Watch installeren" })).toHaveAttribute("href", "/install");
+  await expect(panel).not.toContainText(/adb install|Platform Tools|KOPPELPOORT/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.goto("/#log");
   await expect(panel).toBeVisible();

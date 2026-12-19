@@ -88,7 +88,7 @@ export function InstallGuide({ onContinue }: { onContinue: () => void }) {
   const iosNeedsInstall = device === "ios" && status !== "standalone";
   const canPrompt = device !== "ios" && (status === "ready" || status === "waiting");
   return <section aria-label="Installatie" className="wrist-stage">
-    <h3>{installed ? "FuelPlan is geïnstalleerd" : device === "desktop" ? "Neem je telefoon erbij" : "App installeren"}</h3>
+    <h3>{installed ? "FuelPlan is geïnstalleerd" : device === "desktop" ? "Neem je telefoon erbij" : "Webapp installeren"}</h3>
     {device === "desktop" && <p className="fp-copy">Voor meldingen op je pols open je deze pagina op de telefoon die gekoppeld is aan je horloge.</p>}
     <div role="status" className="fp-copy">
       {status === "standalone" ? "Je gebruikt FuelPlan al als app. Je kan meteen verder." :
@@ -109,5 +109,6 @@ export function InstallGuide({ onContinue }: { onContinue: () => void }) {
       <Steps device={device}/>)}
     {!iosNeedsInstall && <button type="button" onClick={onContinue} disabled={status === "waiting"}
       className={canPrompt ? "fp-text-link wrist-centered" : device === "desktop" ? "fp-secondary w-full" : "fp-primary"}>Verder naar meldingen</button>}
+    {device === "android" && <a className="fp-text-link" href="/install">Android-app en Galaxy Watch installeren</a>}
   </section>;
 }

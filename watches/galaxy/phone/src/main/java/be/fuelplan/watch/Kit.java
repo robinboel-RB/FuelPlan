@@ -15,8 +15,9 @@ import android.widget.TextView;
 
 /** Phone components share large touch targets, wrapping labels and edge-to-edge insets. */
 final class Kit {
-    static final int INK = 0xfff0f7ff, MUTED = 0xffabc1d5, ACCENT = 0xff61e6db,
-        WARN = 0xffffc875, PANEL = 0xff112238, BG = 0xff081321, LINE = 0xff29435b;
+    static final int INK = 0xfff5f8f6, MUTED = 0xffafbfbb, ACCENT = 0xffcefa6a, DRINK = 0xff88d9fb,
+        WARN = 0xffffc875, PANEL = 0xff151e1e, BG = 0xff0b1111, LINE = 0xff344340,
+        SELECTED = 0xff243327, SOFT = 0xff1e2b2b;
 
     static int dp(Context c, int n) {
         return Math.round(n * c.getResources().getDisplayMetrics().density);
@@ -51,7 +52,7 @@ final class Kit {
         Context c = parent.getContext();
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(c,18);
+        int p = dp(c, c.getResources().getConfiguration().screenWidthDp < 360 ? 13 : 17);
         box.setPadding(p,p,p,p);
         box.setBackground(bg(c,PANEL,LINE,22));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
@@ -81,7 +82,7 @@ final class Kit {
         btn.setText(label);
         btn.setAllCaps(false);
         btn.setTextSize(15);
-        btn.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        btn.setTypeface(Typeface.create(primary ? "sans-serif" : "sans-serif-medium", primary ? Typeface.BOLD : Typeface.NORMAL));
         btn.setTextColor(primary ? BG : INK);
         btn.setMinHeight(dp(c,50));
         btn.setMinWidth(0);
@@ -89,14 +90,34 @@ final class Kit {
         btn.setGravity(Gravity.CENTER);
         btn.setElevation(0);
         btn.setStateListAnimator(null);
-        btn.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3371b2f3),
-            bg(c,primary ? ACCENT : 0xff19324b,primary ? 0 : 0xff33506b,15),null));
+        btn.setBackground(new RippleDrawable(ColorStateList.valueOf(0x45afbfbb),
+            bg(c,primary ? ACCENT : SOFT,primary ? 0 : LINE,15),null));
         btn.setPadding(dp(c,10),dp(c,10),dp(c,10),dp(c,10));
         btn.setOnClickListener(onClick);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin = dp(c,8);
         parent.addView(btn,lp);
         return btn;
+    }
+
+    static TextView kicker(LinearLayout parent, String label, int color) {
+        TextView t = text(parent, label, 12, color);
+        t.setLetterSpacing(.10f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    /** Equally weighted choices with the same touch target as a full-width button. */
+    static Button choice(LinearLayout parent, String label, boolean selected, View.OnClickListener action) {
+        Context c = parent.getContext();
+        Button item = button(parent,label,selected,action);
+        item.setSelected(selected);
+        item.setPadding(dp(c,2),dp(c,8),dp(c,2),dp(c,8));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,-2,1);
+        if (parent.getChildCount() > 1) p.setMarginStart(dp(c,6));
+        parent.setBaselineAligned(false);
+        item.setLayoutParams(p);
+        return item;
     }
 
     private Kit() {}

@@ -57,10 +57,23 @@ final class Logbook {
         return new JSONArray(prefs.getString(DRAFT, "[]"));
     }
 
-    private static int total(JSONArray events) throws JSONException {
-        int grams = 0;
-        for (int i = 0; i < events.length(); i++) grams += events.getJSONObject(i).getInt("grams");
-        return grams;
+    private static String total(int grams, int drinks, int ml) {
+        if (drinks == 0) return grams == 0 ? "Geen inname genoteerd" : grams + " g genoteerd";
+        String water = ml > 0 ? ml + " ml" : drinks + " keer gedronken";
+        return grams > 0 ? grams + " g · " + water : water;
+    }
+
+    private static String total(JSONArray events) throws JSONException {
+        int grams = 0, drinks = 0, ml = 0;
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject item = events.getJSONObject(i);
+            grams += item.getInt("grams");
+            if (item.has("water")) {
+                drinks++;
+                ml += item.getInt("water");
+            }
+        }
+        return total(grams, drinks, ml);
     }
 
     private static String time(long millis) {
@@ -69,7 +82,9 @@ final class Logbook {
     }
 
     private static String entry(JSONObject event) throws JSONException {
-        return event.getInt("grams") + " g na " + time(event.getLong("elapsed"));
+        String item = event.has("water") ? (event.getInt("water") > 0 ? event.getInt("water") + " ml" : "Gedronken")
+                : event.getInt("grams") + " g";
+        return item + " na " + time(event.getLong("elapsed"));
     }
 
     private static LinearLayout row(LinearLayout parent) {
@@ -89,33 +104,38 @@ final class Logbook {
     }
 
     static void controls(Activity a, LinearLayout parent, long startedAt, long elapsedMs) {
-        if (startedAt <= 0 || elapsedMs < 0) return;
+        PhoneAlarm.Session session = PhoneAlarm.current(a);
+        if (startedAt <= 0 || elapsedMs < 0 || session == null || session.startedAt != startedAt) return;
         LinearLayout card = Kit.card(parent);
         TextView amount = Kit.text(card, "Inname", 21, Kit.ACCENT);
         amount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView latest = Kit.text(card, "", 14, Kit.MUTED);
         LinearLayout buttons = row(card);
+        int ml = session.offer.plan.ml;
+        Button drink = Kit.button(card, ml > 0 ? "+" + ml + " ml" : "Gedronken", false, null);
         Button undo = Kit.button(card, "Laatste inname ongedaan maken", false, null);
         Runnable refresh = () -> {
             try {
                 JSONArray events = draft(store(a), startedAt);
-                amount.setText(String.format(NL, "%d g genoteerd", total(events)));
+                amount.setText(total(events));
                 latest.setText(events.length() == 0 ? "Noteer alleen wat je echt hebt ingenomen."
                     : "Laatst · " + entry(events.getJSONObject(events.length() - 1)));
                 undo.setVisibility(events.length() > 0 ? View.VISIBLE : View.GONE);
             } catch (JSONException e) {
                 latest.setText("Je inname kon niet gelezen worden.");
                 buttons.setVisibility(View.GONE);
+                drink.setVisibility(View.GONE);
                 undo.setVisibility(View.GONE);
             }
         };
-        action(buttons, "+15 g", true, v -> record(a, startedAt, 15, refresh));
-        action(buttons, "+30 g", true, v -> record(a, startedAt, 30, refresh));
-        undo.setOnClickListener(v -> record(a, startedAt, 0, refresh));
+        action(buttons, "+15 g", true, v -> record(a, startedAt, 15, null, refresh));
+        action(buttons, "+30 g", true, v -> record(a, startedAt, 30, null, refresh));
+        drink.setOnClickListener(v -> record(a, startedAt, 0, ml, refresh));
+        undo.setOnClickListener(v -> record(a, startedAt, 0, null, refresh));
         refresh.run();
     }
 
-    private static synchronized void record(Activity a, long start, int grams, Runnable refresh) {
+    private static synchronized void record(Activity a, long start, int grams, Integer water, Runnable refresh) {
         PhoneAlarm.Session session = PhoneAlarm.current(a);
         SharedPreferences prefs = store(a);
         long elapsed = session == null ? 0 : session.elapsed();
@@ -126,11 +146,13 @@ final class Logbook {
         }
         try {
             JSONArray events = draft(prefs, start);
-            if (grams == 0) {
+            if (grams == 0 && water == null) {
                 if (events.length() == 0) return;
                 events.remove(events.length() - 1);
             } else {
-                events.put(new JSONObject().put("elapsed", Math.max(0L, elapsed)).put("grams", grams));
+                JSONObject entry = new JSONObject().put("elapsed", Math.max(0L, elapsed)).put("grams", grams);
+                if (water != null) entry.put("water", water); // zero = confirmed drink, no volume recorded
+                events.put(entry);
             }
             prefs.edit().putLong(DRAFT_ID, start).putString(DRAFT, events.toString()).apply();
             refresh.run();
@@ -140,26 +162,51 @@ final class Logbook {
     }
 
     // Only the real-session completion path calls this. Repeated delivery preserves feedback and taps.
-    static synchronized void finish(Context c, long startedAt, long elapsedMs, int durationMin,
-                                    int intervalMin, String watch) {
-        if (startedAt <= 0 || elapsedMs < 0 || durationMin < 1 || intervalMin < 0) return;
+    static synchronized void finish(Context c, long startedAt, long elapsedMs, AlertPlan offer) {
+        if (startedAt <= 0 || elapsedMs < 0 || offer == null || offer.plan == null) return;
         SharedPreferences prefs = store(c);
-        String key = RUN + startedAt;
-        if (prefs.contains(key)) return;
         try {
             JSONObject data = new JSONObject()
-                .put("elapsed", elapsedMs).put("duration", durationMin).put("interval", intervalMin)
-                .put("watch", watch).put("events", draft(prefs, startedAt));
-            SharedPreferences.Editor edit = prefs.edit().putString(key, data.toString());
-            if (prefs.getLong(DRAFT_ID, 0) == startedAt) edit.remove(DRAFT_ID).remove(DRAFT);
-            List<Long> sessions = ids(prefs);
-            sessions.add(startedAt);
-            sessions.sort(Collections.reverseOrder());
-            for (int i = LIMIT; i < sessions.size(); i++) edit.remove(RUN + sessions.get(i));
-            edit.apply();
+                .put("elapsed", elapsedMs).put("duration", offer.plan.duration).put("interval", offer.plan.interval)
+                .put("drink", offer.plan.drink).put("ml", offer.plan.ml).put("sport", offer.sport())
+                .put("watch", offer.watch).put("events", draft(prefs, startedAt));
+            save(prefs, startedAt, data, true);
         } catch (JSONException e) {
             Toast.makeText(c, "De training kon niet bewaard worden.", Toast.LENGTH_LONG).show();
         }
+    }
+
+    // TransferActivity validates each result and asks the user to confirm. FPW1 contains
+    // totals, not individual event timestamps or the name of the recorded sport.
+    static synchronized boolean saveWatch(Context c, long startedAt, long elapsedMs, int durationMin,
+            int intervalMin, int carbs, int drinks, int mlPerDrink, int drinkInterval) {
+        if (startedAt <= 0 || elapsedMs < 1000 || durationMin < 15 || durationMin > 720
+                || elapsedMs > durationMin * AlertPlan.MIN || carbs < 0 || drinks < 0 || mlPerDrink < 0) return false;
+        PhoneAlarm.Session other = PhoneAlarm.current(c);
+        if (other != null && other.startedAt == startedAt) return false;
+        try {
+            JSONObject data = new JSONObject()
+                    .put("elapsed", elapsedMs).put("duration", durationMin).put("interval", intervalMin)
+                    .put("drink", drinkInterval).put("ml", mlPerDrink).put("watch", "galaxy")
+                    .put("watchGrams", carbs).put("watchDrinks", drinks).put("events", new JSONArray());
+            return save(store(c), startedAt, data, false);
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
+    private static boolean save(SharedPreferences prefs, long startedAt, JSONObject data, boolean clearDraft) {
+        String key = RUN + startedAt;
+        if (prefs.contains(key)) return false;
+        List<Long> sessions = ids(prefs);
+        sessions.add(startedAt);
+        sessions.sort(Collections.reverseOrder());
+        if (sessions.indexOf(startedAt) >= LIMIT) return false;
+        SharedPreferences.Editor edit = prefs.edit().putString(key, data.toString());
+        if (clearDraft && prefs.getLong(DRAFT_ID, 0) == startedAt) edit.remove(DRAFT_ID).remove(DRAFT);
+        for (int i = LIMIT; i < sessions.size(); i++) edit.remove(RUN + sessions.get(i));
+        edit.apply();
+        return true;
     }
 
     private static String watchLabel(String watch) {
@@ -177,7 +224,11 @@ final class Logbook {
         int planned = interval > 0 ? (duration - 1) / interval * 30 : 0;
         StringBuilder text = new StringBuilder("Plan voor ").append(duration).append(" min");
         if (interval > 0) text.append(" · ").append(planned).append(" g\n30 g om de ").append(interval).append(" min");
-        else text.append(" · geen seintjes gepland");
+        int drink = data.optInt("drink"), ml = data.optInt("ml");
+        if (drink > 0 && drink < duration) {
+            text.append("\n").append(ml > 0 ? ml + " ml bij dorst" : "Dorstcheck").append(" om de ")
+                    .append(drink).append(" min");
+        } else if (interval == 0) text.append(" · geen seintjes gepland");
         JSONArray events = data.getJSONArray("events");
         for (int i = 0; i < events.length(); i++) text.append('\n').append(entry(events.getJSONObject(i)));
         return text.toString();
@@ -245,8 +296,11 @@ final class Logbook {
             try {
                 JSONObject data = new JSONObject(prefs.getString(key, "{}"));
                 JSONArray events = data.getJSONArray("events");
-                String summary = time(data.getLong("elapsed")) + " actief · " + watchLabel(data.optString("watch"));
-                String taken = events.length() == 0 ? "Geen inname genoteerd" : total(events) + " g genoteerd";
+                String summary = (data.has("sport") ? data.getString("sport") + " · " : "")
+                        + time(data.getLong("elapsed")) + " actief · " + watchLabel(data.optString("watch"));
+                String taken = data.has("watchGrams")
+                        ? total(data.getInt("watchGrams"), data.getInt("watchDrinks"), data.getInt("watchDrinks") * data.getInt("ml"))
+                        : total(events);
                 String plan = details(data);
                 Kit.text(card, summary, 18, Kit.INK);
                 Kit.text(card, taken, 16, Kit.ACCENT);

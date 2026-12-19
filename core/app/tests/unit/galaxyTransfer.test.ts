@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { galaxyIntent, galaxyResult } from "@/integrations/watch/galaxy";
+import { galaxyIntent, galaxyResult, phonePlanIntent } from "@/integrations/watch/galaxy";
 
 describe("Wear OS exchange", () => {
   it("only offers numeric intervals to the Android companion", () => {
@@ -10,6 +10,16 @@ describe("Wear OS exchange", () => {
     for (const [duration,interval,drinkInterval,drinkMl] of [
       [721,30,0,0],[14,0,0,0],[55,30,0,0],[95.5,30,0,0],[95,30,15,200],[95,30,0,100],[95,20,0,0]
     ]) expect(galaxyIntent({duration,interval,drinkInterval,drinkMl})).toBeNull();
+  });
+  it("only sends the selected sport and valid plan to the native planner", () => {
+    const plan = { duration: 95, interval: 30, drinkInterval: 20, drinkMl: 150, profile: "private" };
+    expect(phonePlanIntent(plan, "running")).toBe(
+      "intent://home/v1?duration=95&interval=30&drink=20&ml=150&sport=running#Intent;scheme=fuelplan;package=be.fuelplan.watch;end"
+    );
+    expect(phonePlanIntent(plan, "cycling")).toContain("&sport=cycling#Intent;");
+    for (const sport of ["triathlon", "running#Intent", "cycling&start=true"]) expect(phonePlanIntent(plan, sport)).toBeNull();
+    expect(phonePlanIntent({ ...plan, duration: 60 }, "cycling")).toBeNull();
+    expect(phonePlanIntent({ ...plan, drinkMl: 250 }, "running")).toBeNull();
   });
   const start = 1_800_000_000_000;
   const now = start + 7_200_000;

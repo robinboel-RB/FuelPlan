@@ -1,4 +1,4 @@
-const SW_VERSION = "fuelplan-pwa-v8";
+const SW_VERSION = "fuelplan-pwa-v9";
 const APP_SHELL_CACHE = `${SW_VERSION}-app-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const OFFLINE_URL = "/offline";
@@ -79,7 +79,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Neither session status nor local receipts belong in the offline shell.
-  if (/^\/(api|__wrist|__fuel)(\/|$)/.test(new URL(request.url).pathname)) return;
+  if (/^\/(api|apps|__wrist|__fuel)(\/|$)/.test(new URL(request.url).pathname)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirstNavigation(request));

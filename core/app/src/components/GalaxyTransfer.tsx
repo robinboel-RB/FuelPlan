@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { galaxyIntent, galaxyResult, type GalaxyPlan } from "@/integrations/watch/galaxy";
+import { galaxyIntent, galaxyResult, phonePlanIntent, type GalaxyPlan } from "@/integrations/watch/galaxy";
 import { recordActivity } from "@/state/history";
 import { sports, sportOf, type Sport } from "@/engine/fuelingEngine";
 import { garminPlanCode as watchPlanCode } from "@/integrations/watch/garminCode";
@@ -14,6 +14,8 @@ export function GalaxyTransfer(props: GalaxyPlan & { sport?: Sport; onImport?: (
   const chosenSport = sportOf(props.sport) === "cycling" ? "Fietsen" : "Lopen";
   const [discipline, setDiscipline] = useState(sportOf(props.sport));
   const [opened, setOpened] = useState(false);
+  const [offer, setOffer] = useState(false);
+  const phone = phonePlanIntent(props, sportOf(props.sport));
   const [code, setCode] = useState("");
   const [notice, setNotice] = useState("");
   const entry = galaxyResult(code);
@@ -32,23 +34,10 @@ export function GalaxyTransfer(props: GalaxyPlan & { sport?: Sport; onImport?: (
   }
   return <section aria-label="Galaxy Watch zonder telefoon" className="space-y-3 text-sm leading-6">
     <h3>Autostart op je Galaxy Watch</h3>
-    <p className="fp-copy">Installeer de FuelPlan-testapp 0.4.0 op je horloge met Wear OS. Je kan de Android-app op je telefoon overslaan.</p>
-    <details className="fp-details">
-      <summary>Hoe installeer ik de horlogeapp?</summary>
-      <p>Deze testversie staat nog niet in de Play Store. Voor de installatie of update heb je één keer een computer nodig. Het APK-bestand openen op je telefoon installeert de horlogeapp niet.</p>
-      <ol className="wrist-list mt-3">
-        <li><div>Pak de <a className="underline" href="https://developer.android.com/tools/releases/platform-tools" target="_blank" rel="noopener noreferrer">Android Platform Tools</a> uit. Zet het testbestand <strong className="break-all">FuelPlan-Galaxy-Watch-0.4.0.apk</strong> in de map met adb. Gebruik op je computer en horloge hetzelfde vertrouwde wifinetwerk.</div></li>
-        <li><div>Ga op je horloge naar <strong>Instellingen → Info horloge → Software-info</strong>. Tik vijf keer op Softwareversie. Ga terug naar Instellingen en zet bij Ontwikkelaarsopties ADB-foutopsporing en Draadloze foutopsporing aan.</div></li>
-        <li><div>Kies <strong>Nieuw apparaat koppelen</strong>. Open een terminal in de map met adb. Vervang IP en KOPPELPOORT door de waarden op dit scherm en voer de koppelcode in als de computer erom vraagt.
-          <code className="block my-2 break-all">./adb pair IP:KOPPELPOORT</code></div></li>
-        <li><div>Ga één scherm terug naar Draadloze foutopsporing. Gebruik nu het IP-adres en de <strong>verbindingspoort</strong> van dat scherm. Bevestig de verbinding op je horloge als dat gevraagd wordt.
-          <code className="block my-2 break-all">./adb connect IP:POORT</code>
-          <code className="block my-2 break-all">./adb -s IP:POORT install -r FuelPlan-Galaxy-Watch-0.4.0.apk</code></div></li>
-        <li><div>Na <strong>Success</strong> zet je beide foutopsporingsopties uit. Open FuelPlan op je horloge. Bij een installatieprobleem kan je de <a href="https://developer.samsung.com/health/sensor/guide/connect-watch.html" target="_blank" rel="noopener noreferrer" className="underline">schermbeelden van Samsung</a> volgen. Verwijder je vorige app niet zomaar, dan verlies je lokale resultaten.</div></li>
-      </ol>
-    </details>
+    <p className="fp-copy">Installeer FuelPlan voor Android en Wear OS via je telefoon. Je hebt geen computer nodig.</p>
+    <a className="fp-secondary" href="/install">Galaxy Watch installeren</a>
     {!link || !codeForWatch ? <p className="fp-notice">Kies op Home een duur van 15 tot 720 hele minuten voor je horloge.</p> : <>
-      {!count ? <p className="fp-notice">Je huidige plan heeft geen seintjes. Zet een vorig schema op je horloge uit via Autostart. Je horloge neemt wijzigingen hier niet vanzelf over.</p> : <>
+      {!count ? <p className="fp-notice">{chosenSport} · {duration} min zonder seintjes. Zet een vorig schema op je horloge uit via Autostart. Je horloge neemt wijzigingen hier niet vanzelf over.</p> : <>
         <div className="watch-code">
           <div><p className="fp-kicker">Plancode</p>
             <output aria-label="Plancode Galaxy Watch">{codeForWatch}</output></div>
@@ -57,6 +46,16 @@ export function GalaxyTransfer(props: GalaxyPlan & { sport?: Sport; onImport?: (
         <p><strong>{chosenSport} · {duration} min · {count} {count === 1 ? "seintje" : "seintjes"}</strong><br/>
           {!!interval && <>30 g om de {interval} min</>}
           {!!drinkInterval && drinkInterval < duration && <>{!!interval && " · "}{drinkMl ? drinkMl + " ml bij dorst" : "Dorstcheck"} om de {drinkInterval} min</>}</p>
+      </>}
+      {phone && (!offer ?
+        <button type="button" className="fp-text-link" onClick={() => setOffer(true)}>Plan naar de Android-app</button> :
+        <div className="wrist-status">
+          <strong>Alleen je plan overnemen</strong>
+          <p>Je Android-app ontvangt je sport, duur en eet- en drinkritme. Kies in de app <strong>Plan overnemen</strong>. Je webprofiel en historiek blijven in deze browser.</p>
+          <a className="fp-primary mt-3" href={phone}>Bekijk plan in de app</a>
+          <button type="button" className="fp-text-link" onClick={() => setOffer(false)}>Annuleren</button>
+        </div>)}
+      {count > 0 && <>
         <ol className="wrist-list">
           <li><div>Open FuelPlan op je horloge. Tik op <strong>Plancode</strong>, vul de cijfers in en kies <strong>Bekijk plan → Overnemen</strong>.</div></li>
           <li><div>Kies <strong>Autostart → {chosenSport} → 18+ · Inschakelen</strong>. Geef toegang tot fysieke activiteit en meldingen.</div></li>
@@ -70,10 +69,10 @@ export function GalaxyTransfer(props: GalaxyPlan & { sport?: Sport; onImport?: (
           <p className="mt-2">Meldingen te laat? Controleer exacte alarmen, trilling en Niet storen op je horloge. Een polstest via je telefoon test alleen doorgestuurde meldingen.</p>
         </details>
       </>}
-      {!opened ? <button type="button" className="fp-text-link" onClick={() => setOpened(true)}>Ik heb de twee testapps</button> : <>
+      {count > 0 && (!opened ? <button type="button" className="fp-text-link" onClick={() => setOpened(true)}>Ik heb de twee testapps</button> : <>
         <p>Alternatief voor de plancode met de twee bijbehorende testapps. Kies <strong>Van telefoon</strong> op je horloge, open de Android-app en tik op <strong>Stuur naar mijn horloge</strong>. Bevestig met <strong>Overnemen</strong> en kies Autostart opnieuw.</p>
         <a className="fp-primary" href={link}>Open FuelPlan op Android</a>
-      </>}
+      </>)}
     </>}
     <details className="fp-details">
       <summary>Training van je horloge bewaren</summary>

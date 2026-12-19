@@ -15,13 +15,25 @@ function validWater(drinkInterval: number, drinkMl: number) {
 }
 
 // Use a fixed package, never include the page URL, profile, identifiers or commands.
-export function galaxyIntent({ duration, interval, drinkInterval = 0, drinkMl = 0 }: GalaxyPlan) {
+function planQuery({ duration, interval, drinkInterval = 0, drinkMl = 0 }: GalaxyPlan) {
   if (!Number.isInteger(duration) || duration < 15 || duration > 720 ||
       ![0,30,60].includes(interval) || (duration <= 75 && interval !== 0) ||
       !validWater(drinkInterval, drinkMl)) return null;
-  return "intent://plan/v2?duration=" + duration + "&interval=" + interval +
-    "&drink=" + drinkInterval + "&ml=" + drinkMl +
-    "#Intent;scheme=fuelplan;package=be.fuelplan.watch;end";
+  return "duration=" + duration + "&interval=" + interval + "&drink=" + drinkInterval + "&ml=" + drinkMl;
+}
+
+const target = "#Intent;scheme=fuelplan;package=be.fuelplan.watch;end";
+
+export function galaxyIntent(plan: GalaxyPlan) {
+  const query = planQuery(plan);
+  return query && "intent://plan/v2?" + query + target;
+}
+
+// Opens a proposal in the native planner, never an alert or session.
+export function phonePlanIntent(plan: GalaxyPlan, sport: string) {
+  const query = planQuery(plan);
+  if (!query || (sport !== "running" && sport !== "cycling")) return null;
+  return "intent://home/v1?" + query + "&sport=" + sport + target;
 }
 
 // Text is explicitly pasted by the athlete. A matching code is a local import, not proof of hardware.

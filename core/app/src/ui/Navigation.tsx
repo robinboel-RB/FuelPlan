@@ -81,7 +81,9 @@ export function useWatchState(page: Page) {
 }
 
 export function Navigation({current, watch, active}: {current: Page; watch: WatchState; active: boolean}) {
-  const install = !watch.watchOnly && !active && current === "home" && !watch.installed && watch.step < 2;
+  const [android, setAndroid] = useState(false);
+  useEffect(() => { setAndroid(/Android/i.test(navigator.userAgent)); }, []);
+  const install = !active && current === "home" && (android || (!watch.watchOnly && !watch.installed && watch.step < 2));
   const resume = !watch.watchOnly && !active && current === "home" && (watch.pending || (watch.step >= 2 && watch.step < 5));
   return <header className="fp-header">
     <h1><Brand/></h1>
@@ -94,7 +96,7 @@ export function Navigation({current, watch, active}: {current: Page; watch: Watc
           </svg>{name}
         </a>)}
     </nav>
-    {(install || resume) && <a className="fp-install" href="#log">
+    {(install || resume) && <a className="fp-install" href={android && !resume ? "/install" : "#log"}>
       <Icon name={resume ? "watch" : "install"} size={17}/>{watch.pending ? "Naar je test" : resume ? "Verder instellen" : "Installeren"}
     </a>}
   </header>;

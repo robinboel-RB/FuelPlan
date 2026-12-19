@@ -47,6 +47,7 @@ public final class AlertsActivity extends Activity {
     private boolean enteredCode;
 
     private static String label(String watch) {
+        if ("phone".equals(watch)) return "Telefoon";
         for (int i = 0; i < WATCHES.length; i++) if (WATCHES[i].equals(watch)) return NAMES[i];
         return "Horloge";
     }
@@ -186,16 +187,19 @@ public final class AlertsActivity extends Activity {
     private void preview() {
         LinearLayout card = Kit.card(root);
         Kit.text(card, "Nieuwe training", 25, Kit.INK);
-        Kit.text(card, label(proposal.watch), 17, Kit.MUTED);
+        Kit.text(card, proposal.sport() + " · " + label(proposal.watch), 17, Kit.MUTED);
         Kit.text(card, proposal.plan.summary(), 20, Kit.ACCENT);
-        boolean alerts = proposal.plan.interval > 0;
+        boolean alerts = proposal.next(0) >= 0;
         if (alerts && PhoneAlarm.ageRestricted(this)) {
-            Kit.text(card, "Je profiel laat alleen een stille timer toe. Kies op Home een plan zonder eetmeldingen.", 15, Kit.WARN);
+            Kit.text(card, "Je profiel laat alleen een stille timer toe. Kies op Home een plan zonder meldingen.", 15, Kit.WARN);
             return;
         }
         if (alerts) {
             Kit.text(card, "18+ · Volg je eigen geteste plan. Kies één meldingsbron en zet andere timers uit.", 15, Kit.MUTED);
-            Kit.text(card, "Android plant de seintjes lokaal. Het horloge neemt je telefoonmeldingen over. "
+            long first = proposal.next(0);
+            Kit.text(card, "Na " + first / AlertPlan.MIN + " min · " + proposal.cue(first), 17, Kit.INK);
+            Kit.text(card, proposal.phoneOnly() ? "Je telefoon geeft je seintjes, ook offline. Je hebt geen horloge nodig."
+                    : "Je telefoon geeft de seintjes. Laat je horloge meldingen van FuelPlan overnemen. "
                     + "Pauzeren en stoppen doe je hier.", 15, Kit.MUTED);
             if (!PhoneAlarm.ready(this)) permissions();
         } else {
@@ -211,7 +215,7 @@ public final class AlertsActivity extends Activity {
             }
             render();
         }), !alerts || PhoneAlarm.ready(this));
-        if (alerts) Kit.button(root, "Test eerst mijn horloge", false, v -> showTest());
+        if (alerts && !proposal.phoneOnly()) Kit.button(root, "Test eerst mijn horloge", false, v -> showTest());
     }
 
     private void training(PhoneAlarm.Session s) {
@@ -223,7 +227,7 @@ public final class AlertsActivity extends Activity {
         String remark = prefs.getString("notice", "");
         if (!remark.isEmpty()) Kit.text(root, remark, 15, Kit.WARN);
         LinearLayout card = Kit.card(root);
-        Kit.text(card, s.status() + "  ·  " + label(s.offer.watch), 18, Kit.INK);
+        Kit.text(card, s.offer.sport() + " · " + s.status() + " · " + label(s.offer.watch), 18, Kit.INK);
         clock = Kit.text(card, "", 36, Kit.ACCENT);
         Kit.text(card, s.offer.plan.summary(), 16, Kit.INK);
         next = Kit.text(card, "", 16, Kit.MUTED);
@@ -243,9 +247,8 @@ public final class AlertsActivity extends Activity {
                     finish();
                 }).show());
         Logbook.controls(this, root, s.startedAt, s.elapsed());
-        Kit.text(root, "Je mag dit scherm sluiten. Bedien de timer op je telefoon. "
-                + "Het horloge en de webapp nemen je bediening niet over.", 14, Kit.MUTED);
-        Kit.button(root, "Horlogemelding testen", false, v -> showTest());
+        Kit.text(root, "Je mag dit scherm sluiten. Bedien de timer op je telefoon.", 14, Kit.MUTED);
+        if (!s.offer.phoneOnly()) Kit.button(root, "Horlogemelding testen", false, v -> showTest());
     }
 
     private void showTest() {
@@ -355,7 +358,7 @@ public final class AlertsActivity extends Activity {
             long elapsed = session.elapsed(), due = session.offer.next(elapsed);
             clock.setText(time(elapsed));
             next.setText(due < 0 ? "Resterend · " + time(session.offer.end() - elapsed)
-                    : "Volgend seintje over " + time(due - elapsed + 999));
+                    : session.offer.cue(due) + " over " + time(due - elapsed + 999));
             last.setText(prefs.getString("last", ""));
             last.setVisibility(last.length() == 0 ? View.GONE : View.VISIBLE);
         }

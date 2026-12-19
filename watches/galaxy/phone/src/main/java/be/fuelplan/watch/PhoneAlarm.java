@@ -97,7 +97,7 @@ public final class PhoneAlarm extends BroadcastReceiver {
             if (interrupted) return "Onderbroken door herstart";
             if (!running()) return "Gepauzeerd";
             if (elapsed() >= offer.end()) return "Afgelopen";
-            return offer.plan.interval == 0 ? "Timer zonder seintjes" : "Timer loopt";
+            return offer.next(0) < 0 ? "Timer zonder seintjes" : "Timer loopt";
         }
     }
 
@@ -161,9 +161,11 @@ public final class PhoneAlarm extends BroadcastReceiver {
     static boolean start(Context c, String link) {
         AlertPlan offer = AlertPlan.parse(link);
         if (offer == null || offer.plan == null || current(c) != null || boot(c) < 0) return false;
-        if (offer.plan.interval > 0 && (!ready(c) || ageRestricted(c))) return false;
+        if (offer.next(0) >= 0 && (!ready(c) || ageRestricted(c))) return false;
         long now = SystemClock.elapsedRealtime();
-        store(c).edit().putString("link", link).putString("watch", offer.watch)
+        SharedPreferences.Editor start = store(c).edit().putString("link", link);
+        if (!offer.phoneOnly()) start.putString("watch", offer.watch);
+        start
                 .putLong("id", System.currentTimeMillis()).putLong("since", now)
                 .putLong("base", 0).putInt("boot", boot(c)).remove("notice").remove("last").apply();
         Session s = current(c);
@@ -197,7 +199,7 @@ public final class PhoneAlarm extends BroadcastReceiver {
 
     static void finish(Context c, Session s) {
         if (!same(c, s)) return;
-        Logbook.finish(c, s.startedAt, s.elapsed(), s.offer.plan.duration, s.offer.plan.interval, s.offer.watch);
+        Logbook.finish(c, s.startedAt, s.elapsed(), s.offer);
         cancel(c, RUN);
         store(c).edit().remove("link").remove("id").remove("base").remove("since").remove("last")
                 .putString("notice", "Training afgelopen. Bekijk je historiek.").apply();
@@ -277,7 +279,7 @@ public final class PhoneAlarm extends BroadcastReceiver {
         return true;
     }
 
-    private boolean notifyPhone(Context c, boolean test, String title, String body, long lifetime) {
+    private boolean notifyPhone(Context c, boolean test, boolean localOnly, String title, String body, long lifetime) {
         if (lifetime <= 0 || !notifications(c)) return false;
         int id = test ? TEST_ID : RUN_ID;
         Intent screen = new Intent(c, AlertsActivity.class);
@@ -290,7 +292,7 @@ public final class PhoneAlarm extends BroadcastReceiver {
                 PendingIntent.FLAG_IMMUTABLE);
         Notification message = new Notification.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title).setContentText(body).setCategory(Notification.CATEGORY_REMINDER)
-                .setLocalOnly(false).setAutoCancel(true).setTimeoutAfter(lifetime).setContentIntent(open).build();
+                .setLocalOnly(localOnly).setAutoCancel(true).setTimeoutAfter(lifetime).setContentIntent(open).build();
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return false;
         try {
@@ -313,7 +315,7 @@ public final class PhoneAlarm extends BroadcastReceiver {
         if (TEST.equals(kind)) {
             if (boot(c) == p.getInt("testBoot", -1) && AlertPlan.testVisible(now, due)) {
                 String digits = Integer.toString(1000 + new SecureRandom().nextInt(9000));
-                if (notifyPhone(c, true, digits + " · FuelPlan test", "Onthoud de code op je horloge.",
+                if (notifyPhone(c, true, false, digits + " · FuelPlan test", "Onthoud de code op je horloge.",
                         due + AlertPlan.TEST_WINDOW - now)) {
                     p.edit().putString("code", digits).putLong("sent", now).apply();
                     return;
@@ -336,9 +338,9 @@ public final class PhoneAlarm extends BroadcastReceiver {
         }
         if (ttl > 0) {
             String minute = slot / AlertPlan.MIN + " min";
-            boolean sent = notifyPhone(c, false, minute + " · FuelPlan", "Plancheck · 30 g. Noteer wat je neemt.", ttl);
-            p.edit().putString("last", minute + (sent ? " · melding aan Android doorgegeven" :
-                    " · melding geblokkeerd")).apply();
+            String cue = s.offer.cue(slot);
+            boolean sent = notifyPhone(c, false, s.offer.phoneOnly(), cue, minute + " · Tik om te noteren.", ttl);
+            p.edit().putString("last", minute + " · " + cue + (sent ? "" : " · melding geblokkeerd")).apply();
         } else {
             p.edit().putString("last", "Te laat voor dit seintje. Overgeslagen.").apply();
         }

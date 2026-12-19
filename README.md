@@ -1,12 +1,18 @@
 # FuelPlan
 
+## FuelPlan voor Android en Galaxy Watch
+
+Open [FuelPlan installeren](https://app-phi-flame-83.vercel.app/install) op je Android-telefoon en kies **Download voor Android**. De zelfstandige testapp 0.5.0 bevat de horlogeapp. Na installatie kan je offline je loop- en fietsplan maken, seintjes krijgen, oefensessies simuleren en je historiek bijhouden. Je hoeft geen browser, computer of FuelPlan-account te gebruiken om te trainen.
+
+Bij de eerste start kies je **Galaxy Watch installeren** of **Verder zonder horloge**. De [installatiegids](watches/galaxy/README.md) legt uit hoe je met Wear Installer 2 de app via wifi op je horloge zet. Alleen voor deze eenmalige stap heb je een aparte installatiehulp nodig. De testversie staat buiten de Play Store.
+
 ## Start op je horloge
 
 Stel eenmalig je sport, duur, eetritme en drinkmomenten in op **Home**. Open [Zonder telefoon trainen](https://app-phi-flame-83.vercel.app/?start=watch#log). Kies je merk en neem je schema over. Bij vertrek start je alleen op je horloge. Laat de livecoach op je telefoon uit. Kies na een planwijziging opnieuw je schema op het horloge.
 
-Op de [Galaxy Watch met Wear OS](watches/galaxy/README.md) luistert de testapp 0.4.0 naar een nieuwe loop- of fietstraining. Controleer of **FuelPlan gestart** verschijnt. Test eerst de [start, het eerste seintje en het stoppen](docs/POLSTEST.md) met je eigen sportapp. Pauzeer en hervat ook in FuelPlan. De webapp kan het horloge niet uitlezen. Voor [Garmin](watches/garmin/README.md), [COROS](docs/COROS.md) en [Apple Watch](docs/APPLE.md) kies je een ondersteund sportprofiel of een vooraf klaargezette training.
+Op de [Galaxy Watch met Wear OS](watches/galaxy/README.md) luistert de testapp 0.5.0 naar een nieuwe loop- of fietstraining. Controleer of **FuelPlan gestart** verschijnt. Test eerst de [start, het eerste seintje en het stoppen](docs/POLSTEST.md) met je eigen sportapp. Pauzeer en hervat ook in FuelPlan. De webapp kan het horloge niet uitlezen. Voor [Garmin](watches/garmin/README.md), [COROS](docs/COROS.md) en [Apple Watch](docs/APPLE.md) kies je een ondersteund sportprofiel of een vooraf klaargezette training.
 
-## Starten via je telefoon
+## De webapp op je telefoon gebruiken
 
 Open [FuelPlan op je telefoon](https://app-phi-flame-83.vercel.app/?start=phone#log) op de telefoon die gekoppeld is aan je horloge. De webapp in `core/app` bevat het trainingsplan, de livecoach, de installatiegids, de test, je profiel, je historiek en de simulatie. Je hoeft geen apart FuelPlan-bestand op je telefoon of horloge te zetten.
 

@@ -9,9 +9,19 @@ android {
         applicationId 'be.fuelplan.watch'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '0.4.0'
+        versionCode 10
+        versionName '0.5.0'
     }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    // The test distribution includes the signed watch file for offline export.
+    // Keep store builds separate from the direct-download package.
+    sourceSets.release.assets.srcDir layout.buildDirectory.dir('pairedAssets')
+    buildFeatures { buildConfig true }
     sourceSets.main.java.srcDir '../shared'
     testOptions { unitTests.includeAndroidResources = true }
 }
@@ -20,4 +30,19 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+}
+
+// Keep CI and local Android test builds self-contained, too. Each pair is
+// signed by its own build environment. Do not mix APKs from different builds.
+def debugWatch = tasks.register("bundleTestWatch", Sync) {
+    dependsOn(":assembleDebug")
+    from(rootProject.layout.buildDirectory.dir("outputs/apk/debug")) {
+        include("*.apk")
+        rename { "FuelPlan-Galaxy-Watch-${android.defaultConfig.versionName}.apk" }
+    }
+    into(layout.buildDirectory.dir("debugWatch"))
+}
+android.sourceSets.debug.assets.srcDir(layout.buildDirectory.dir("debugWatch"))
+tasks.configureEach {
+    if (name == "preDebugBuild") dependsOn(debugWatch)
 }

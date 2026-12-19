@@ -1,17 +1,17 @@
 package be.fuelplan.watch;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.os.Build;
 import android.os.PersistableBundle;
-import java.nio.charset.StandardCharsets;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.DateUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -22,158 +22,295 @@ import com.google.android.gms.wearable.CapabilityClient;
 import com.google.android.gms.wearable.Node;
 import com.google.android.gms.wearable.Wearable;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.function.BiConsumer;
+
 /** Foreground, user-initiated, one nearby watch only. No server or background retry. */
 public final class TransferActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Transfer proposal;
-    private TextView status;
-    private Button send, fetch, copy;
-    private String code;
+    private TextView status, details;
+    private Button send, fetch, copy, save;
+    private WatchResult report;
     private int attempt;
+    private String activation;
     private static final String FAILED =
         "Geen ontvangst bevestigd. Kijk eerst op je horloge. Open daar ‘Van telefoon’ en probeer opnieuw.";
+    private static final String MISSING =
+        "FuelPlan is niet bereikbaar. Controleer bluetooth en de koppeling in Galaxy Wearable. " +
+        "Open FuelPlan op je horloge of installeer de horlogeapp als die ontbreekt.";
+    private static final String SERVICES =
+        "Geen antwoord van Google Play-services. Controleer je Wear OS-koppeling of gebruik de plancode.";
+    private static final String BUSY = "Rond eerst de test of training op je telefoon af.";
 
-    private TextView label(LinearLayout content, String text, int size) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextSize(size);
-        view.setTextColor(Color.WHITE);
-        view.setPadding(0, 0, 0, Math.round(16 * getResources().getDisplayMetrics().density));
-        content.addView(view, -1, -2);
-        return view;
+    // FILTER_REACHABLE can also include remote devices. Never guess which of two nearby watches to target.
+    static void selectWatch(Set<Node> nodes, BiConsumer<Node,String> answer) {
+        Node watch = null;
+        for (Node node : nodes) {
+            if (!node.isNearby()) continue;
+            if (watch != null) {
+                answer.accept(null, "Meerdere horloges in de buurt. Verbind één horloge en probeer opnieuw.");
+                return;
+            }
+            watch = node;
+        }
+        answer.accept(watch, watch == null ? MISSING : "FuelPlan bereikbaar · " + watch.getDisplayName());
+    }
+
+    private static void find(Activity activity, String capability, BiConsumer<Node,String> answer) {
+        try {
+            Wearable.getCapabilityClient(activity)
+                .getCapability(capability, CapabilityClient.FILTER_REACHABLE)
+                .addOnCompleteListener(activity, found -> {
+                    if (!found.isSuccessful() || found.getResult() == null) answer.accept(null, SERVICES);
+                    else selectWatch(found.getResult().getNodes(), answer);
+                });
+        } catch (RuntimeException unavailable) {
+            answer.accept(null, SERVICES);
+        }
+    }
+
+    /** A snapshot only. This button sends no plans and never counts as a successful notification test. */
+    static void connectionCheck(Activity a, LinearLayout parent) {
+        Button check = Kit.button(parent, "Controleer verbinding", false, null);
+        TextView note = Kit.text(parent, "", 15, Kit.MUTED);
+        note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        note.setVisibility(View.GONE);
+        check.setOnClickListener(v -> {
+            if (!check.isEnabled()) return;
+            check.setEnabled(false);
+            note.setTextColor(Kit.MUTED);
+            note.setText("FuelPlan op je horloge zoeken…");
+            note.setVisibility(View.VISIBLE);
+            Object attempt = new Object();
+            check.setTag(attempt);
+            Runnable timeout = () -> {
+                if (check.getTag() != attempt) return;
+                check.setTag(null);
+                check.setEnabled(true);
+                note.setText(SERVICES);
+            };
+            check.postDelayed(timeout, 12_000);
+            find(a, Transfer.CAPABILITY_V2, (node, message) -> {
+                if (check.getTag() != attempt) return;
+                check.removeCallbacks(timeout);
+                check.setTag(null);
+                check.setEnabled(true);
+                note.setTextColor(node == null ? Kit.WARN : Kit.ACCENT);
+                note.setText(message);
+            });
+        });
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Kit.BG);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
-        content.setPadding(pad, pad * 2, pad, pad * 2);
+        int pad = Kit.dp(this, 16);
+        content.setPadding(pad, pad, pad, pad);
         scroll.addView(content);
         setContentView(scroll);
         Kit.insets(scroll);
-        label(content, "FuelPlan · Galaxy Watch", 24);
-        if (Intent.ACTION_VIEW.equals(getIntent().getAction())) {
-            proposal = Transfer.parse(getIntent().getDataString());
-        }
+        Kit.text(content, "Galaxy Watch", 26, Kit.INK);
+        Intent intent = getIntent();
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) proposal = Transfer.parse(intent.getDataString());
         if (proposal == null) {
-            label(content, "Geen geldig timerplan. Open FuelPlan in Chrome en kies bij Horloges de Galaxy Watch.", 18);
+            Kit.text(content, "Geen geldig plan. Open Home en kies de duur en het ritme van je training.", 16, Kit.WARN);
+            Kit.button(content, "Naar Home", true, v -> openHome());
             return;
         }
-        label(content, proposal.summary(), 21);
-        label(content, "Controleer de waarden. Open op je horloge FuelPlan en tik op ‘Van telefoon’. " +
-            "Hou beide apps open en je horloge in de buurt.", 17);
-        label(content, "Enkel de timerinstellingen gaan mee. Je bevestigt en start apart op je horloge. " +
-            "Gebruik maar één meldingsbron.", 17);
-        send = new Button(this);
-        send.setText("Stuur naar mijn horloge");
-        send.setAllCaps(false);
+        boolean resultOnly = intent.getBooleanExtra("result", false);
+        boolean alerts = proposal.interval > 0 || (proposal.drink > 0 && proposal.drink < proposal.duration);
+        String sport = !intent.hasExtra("cycling") ? "je sport" :
+            intent.getBooleanExtra("cycling", false) ? "Fietsen" : "Lopen";
+        activation = alerts ? "Kies daarna Autostart → " + sport + " en geef de gevraagde rechten."
+            : "Dit plan heeft geen seintjes. Autostart blijft uit.";
+        LinearLayout offer = Kit.card(content);
+        if (resultOnly) offer.setVisibility(View.GONE);
+        Kit.text(offer, "Je plan", 20, Kit.INK);
+        Kit.text(offer, proposal.summary(), 17, Kit.ACCENT);
+        Kit.text(offer, "Open FuelPlan op je horloge en tik op ‘Van telefoon’. Hou beide apps open en tik hieronder op Stuur naar mijn horloge.", 16, Kit.INK);
+        Kit.text(offer, "Alleen de duur en het ritme gaan mee. Je bevestigt het voorstel op je horloge via Overnemen. " + activation, 15, Kit.MUTED);
+        send = Kit.button(offer, "Stuur naar mijn horloge", true, v -> request(false));
         send.setFilterTouchesWhenObscured(true);
-        send.setOnClickListener(view -> send(false));
-        content.addView(send, -1, -2);
-        label(content, "Na je training", 21);
-        label(content, "Kies ‘Deel resultaat’ op je horloge om je tijd, schema en bevestigde innames op te halen.", 16);
-        fetch = new Button(this);
-        fetch.setText("Haal resultaat op");
-        fetch.setAllCaps(false);
-        fetch.setFilterTouchesWhenObscured(true);
-        fetch.setOnClickListener(view -> send(true));
-        content.addView(fetch, -1, -2);
-        copy = new Button(this);
-        copy.setText("Kopieer resultaatcode");
-        copy.setVisibility(View.GONE);
-        copy.setAllCaps(false);
-        copy.setFilterTouchesWhenObscured(true);
-        copy.setOnClickListener(view -> copyResult());
-        content.addView(copy, -1, -2);
-        status = label(content, "", 17);
+        status = Kit.text(content, "", 16, Kit.ACCENT);
+        status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        LinearLayout result = Kit.card(content);
+        Kit.text(result, "Na je training", 20, Kit.INK);
+        Kit.text(result, "Kies ‘Deel resultaat’ op je horloge en laat het scherm open. Je kan je tijd, schema en bevestigde innames op deze telefoon bewaren.", 15, Kit.MUTED);
+        fetch = Kit.button(result, "Haal resultaat op", resultOnly, v -> request(true));
+        fetch.setFilterTouchesWhenObscured(true);
+        details = Kit.text(result, "", 16, Kit.INK);
+        details.setVisibility(View.GONE);
+        save = Kit.button(result, "Bewaar in Historiek", true, v -> saveResult());
+        save.setFilterTouchesWhenObscured(true);
+        save.setVisibility(View.GONE);
+        copy = Kit.button(result, "Kopieer resultaatcode", false, v -> copyResult());
+        copy.setFilterTouchesWhenObscured(true);
+        copy.setVisibility(View.GONE);
+        Kit.button(content, "Galaxy Watch installeren", false, v -> WatchInstallActivity.open(this));
+        Kit.button(content, "Terug naar FuelPlan", false, v -> openHome());
+    }
+
+    private void openHome() {
+        if (isTaskRoot()) startActivity(new Intent(this, HomeActivity.class));
+        finish();
     }
 
     private void copyResult() {
-        if (code == null) return;
-        ClipData clip = ClipData.newPlainText("FuelPlan", code);
+        if (report == null) return;
+        ClipData clip = ClipData.newPlainText("FuelPlan", report.code);
         PersistableBundle extras = new PersistableBundle();
         extras.putBoolean(Build.VERSION.SDK_INT >= 33 ? ClipDescription.EXTRA_IS_SENSITIVE :
             "android.content.extra.IS_SENSITIVE", true);
         clip.getDescription().setExtras(extras);
         getSystemService(ClipboardManager.class).setPrimaryClip(clip);
-        status.setText("Gekopieerd. Open FuelPlan in Chrome, kies je Galaxy Watch en plak de code bij ‘Training van je horloge bewaren’.");
+        message("Gekopieerd. De code bevat je training en innames.", false);
     }
 
-    private void finishAttempt(int id, String result, boolean received) {
-        if (attempt != id) return;
-        attempt++;
-        handler.removeCallbacksAndMessages(null);
-        status.setText(result);
-        if (received) send.setText("Opnieuw sturen");
-        send.setEnabled(true);
-        fetch.setEnabled(true);
+    private void saveResult() {
+        if (report == null || !save.isEnabled()) return;
+        boolean added = report.save(this);
+        save.setEnabled(false);
+        save.setText(added ? "Bewaard in Historiek" : "Niet toegevoegd");
+        message(added ? "Je training staat in Historiek op deze telefoon." :
+            "Al bewaard of ouder dan je laatste 50 trainingen.", false);
+    }
+
+    private void message(String text, boolean warning) {
+        status.setTextColor(warning ? Kit.WARN : Kit.ACCENT);
+        status.setText(text);
+        status.setVisibility(View.VISIBLE);
         status.post(() -> status.requestRectangleOnScreen(new android.graphics.Rect(0, 0,
             status.getWidth(), status.getHeight())));
     }
 
-    private void send(boolean result) {
+    private void finishAttempt(int id, String result, boolean success) {
+        if (attempt != id) return;
+        attempt++;
+        handler.removeCallbacksAndMessages(null);
+        message(result, !success);
+        send.setEnabled(true);
+        fetch.setEnabled(true);
+    }
+
+    private boolean busy() {
+        return PhoneAlarm.current(this) != null || PhoneAlarm.store(this).getString("testWatch", null) != null;
+    }
+
+    private void request(boolean result) {
         if (!send.isEnabled()) return;
+        if (!result && busy()) {
+            message(BUSY, true);
+            return;
+        }
         send.setEnabled(false);
         fetch.setEnabled(false);
-        code = null;
-        copy.setVisibility(View.GONE);
+        if (result) {
+            report = null;
+            copy.setVisibility(View.GONE);
+            save.setVisibility(View.GONE);
+            details.setVisibility(View.GONE);
+        }
         String failure = result ? "Geen resultaat ontvangen. Rond af, kies ‘Deel resultaat’ en probeer opnieuw." : FAILED;
         int id = ++attempt;
-        status.setText("Horloge zoeken…");
+        message("Horloge zoeken…", false);
         handler.postDelayed(() -> finishAttempt(id, failure, false), 15_000);
-        Wearable.getCapabilityClient(this)
-            .getCapability(result || proposal.v2 ? Transfer.CAPABILITY_V2 : Transfer.CAPABILITY, CapabilityClient.FILTER_REACHABLE)
-            .addOnCompleteListener(found -> {
-                if (id != attempt) return;
-                if (!found.isSuccessful()) {
-                    finishAttempt(id, "Controleer Google Play-services en de Wear OS-koppeling.", false);
-                    return;
-                }
-                Node watch = null;
-                for (Node node : found.getResult().getNodes()) {
-                    if (!node.isNearby()) continue;
-                    if (watch != null) {
-                        finishAttempt(id, "Meerdere horloges in de buurt. Verbind slechts één horloge.", false);
-                        return;
-                    }
-                    watch = node;
-                }
-                if (watch == null) {
-                    finishAttempt(id, "Geen compatibel horloge in de buurt. Controleer bluetooth en installeer beide apps uit dezelfde build van 0.4.0.", false);
-                    return;
-                }
-                status.setText("Wachten op ontvangst…");
+        find(this, result || proposal.v2 ? Transfer.CAPABILITY_V2 : Transfer.CAPABILITY, (watch, note) -> {
+            if (attempt != id) return;
+            if (watch == null || (!result && busy())) {
+                finishAttempt(id, watch == null ? note : BUSY, false);
+                return;
+            }
+            message("Wachten op ontvangst…", false);
+            try {
                 Wearable.getMessageClient(this)
                     .sendRequest(watch.getId(), result ? Transfer.REPORT : Transfer.PATH,
                         result ? new byte[] {1} : proposal.encode(System.currentTimeMillis()))
-                    .addOnCompleteListener(reply -> {
+                    .addOnCompleteListener(this, reply -> {
                         if (id != attempt) return;
                         byte[] data = reply.isSuccessful() ? reply.getResult() : null;
                         if (result) {
-                            String value = data != null && data.length <= 100 ?
-                                new String(data, StandardCharsets.US_ASCII) : "";
-                            if (!value.matches("FPW1:[0-9]{13}(:[0-9]{1,5}){7}")) {
+                            report = WatchResult.parse(data, System.currentTimeMillis());
+                            if (report == null) {
                                 finishAttempt(id, failure, false);
                                 return;
                             }
-                            code = value;
+                            details.setText(report.summary(this));
+                            details.setVisibility(View.VISIBLE);
                             copy.setVisibility(View.VISIBLE);
-                            finishAttempt(id, "Resultaat ontvangen. Kopieer de code om je training in de webapp te bewaren.", false);
+                            save.setText("Bewaar in Historiek");
+                            save.setVisibility(View.VISIBLE);
+                            save.setEnabled(true);
+                            finishAttempt(id, "Resultaat ontvangen. Controleer je training en tik op Bewaar.", true);
                             return;
                         }
                         boolean received = data != null && data.length == 1 && data[0] == Transfer.RECEIVED;
+                        if (received) send.setText("Opnieuw sturen");
                         finishAttempt(id, received
-                            ? "Ontvangen op het horloge. Bevestig binnen 60 seconden. Kies op je horloge Autostart voor een volgende training of Start voor de losse timer."
+                            ? "Voorstel ontvangen op je horloge. Tik daar binnen 60 seconden op Overnemen. " + activation
                             : FAILED, received);
                     });
-            });
+            } catch (RuntimeException unavailable) {
+                finishAttempt(id, failure, false);
+            }
+        });
     }
 
     @Override protected void onPause() {
         if (send != null && !send.isEnabled()) finishAttempt(attempt, "Overdracht onderbroken. Kijk op je horloge en probeer opnieuw.", false);
         super.onPause();
+    }
+
+    /** Decode the stopped timer's summary, independently of the phone's current plan. */
+    static final class WatchResult {
+        final String code;
+        final long start;
+        final int seconds, duration, interval, drink, ml, grams, drinks;
+
+        private WatchResult(String value) {
+            code = value;
+            String[] fields = value.split(":");
+            start = Long.parseLong(fields[1]);
+            seconds = Integer.parseInt(fields[2]);
+            duration = Integer.parseInt(fields[3]);
+            interval = Integer.parseInt(fields[4]);
+            drink = Integer.parseInt(fields[5]);
+            ml = Integer.parseInt(fields[6]);
+            grams = Integer.parseInt(fields[7]);
+            drinks = Integer.parseInt(fields[8]);
+        }
+
+        static WatchResult parse(byte[] data, long now) {
+            if (data == null || data.length > 100) return null;
+            String value = new String(data, StandardCharsets.US_ASCII);
+            if (!value.matches("FPW1:[0-9]{13}:[0-9]{1,5}:[0-9]{2,3}:[0-9]{1,3}:[0-9]{1,2}:[0-9]{1,3}:[0-9]{1,3}:[0-9]{1,2}")) return null;
+            WatchResult r = new WatchResult(value);
+            if (r.start < 1577836800000L || r.start + r.seconds * 1000L > now + 60_000L ||
+                r.seconds < 1 || r.duration < 15 || r.duration > 720 || r.seconds > r.duration * 60) return null;
+            if (r.interval != 0 && (r.interval < 30 || r.interval > 120 || r.interval % 5 != 0 || r.duration <= 75)) return null;
+            if (r.drink != 0 && r.drink != 15 && r.drink != 20 && r.drink != 30 && r.drink != 60) return null;
+            if ((r.ml != 0 && r.ml != 100 && r.ml != 150 && r.ml != 200) || r.ml * 60 > 600 * r.drink) return null;
+            int active = Math.min(r.seconds, r.duration * 60 - 1);
+            if (r.grams % 30 != 0 || r.grams > (r.interval == 0 ? 0 : active / (r.interval * 60) * 30)
+                    || r.drinks > (r.drink == 0 ? 0 : active / (r.drink * 60))) return null;
+            return r;
+        }
+
+        String summary(Context context) {
+            return DateUtils.formatDateTime(context, start, DateUtils.FORMAT_SHOW_DATE |
+                DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_SHOW_YEAR) + " · " +
+                seconds / 60 + " min " + seconds % 60 + " s\n" + grams + " g · " +
+                (ml > 0 ? ml * drinks + " ml" : drinks + " keer gedronken");
+        }
+
+        boolean save(Context context) {
+            return Logbook.saveWatch(context, start, seconds * 1000L, duration, interval, grams, drinks, ml, drink);
+        }
     }
 }
