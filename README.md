@@ -185,6 +185,10 @@ FUELPLAN_FUELING_CORE_URL
 FUELPLAN_PYTHON_BIN
 ```
 
+### Limieten voor meldingen en COROS
+
+De limieten voor verzoeken volgen dezelfde opslagkeuze als trainingssessies. Met een Blob-token gebruikt FuelPlan private Blob-opslag met versiecontrole. Hierdoor blijft de controle werken als er nog oude Redis-instellingen aanwezig zijn. Per groep bewaart FuelPlan enkel een hash, het aantal verzoeken en de vervaltijd. Verlopen tellers verdwijnen bij de volgende update van dezelfde groep. Zonder Blob gebruikt FuelPlan geconfigureerde Redis-opslag of voor lokale tests het procesgeheugen. Test naast de planningsdienst ook de registratiecontrole voor een nieuwe installatie en de terugkeer na een geannuleerde COROS-aanmelding.
+
 ## Lokaal draaien
 
 ```bash
