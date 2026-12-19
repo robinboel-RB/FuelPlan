@@ -14,3 +14,9 @@ android {
         versionName '0.1.0'
     }
 }
+
+android.sourceSets.main.java.srcDir 'shared'
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+}

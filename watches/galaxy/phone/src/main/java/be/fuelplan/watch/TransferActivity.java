@@ -1,0 +1,124 @@
+package be.fuelplan.watch;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.google.android.gms.wearable.CapabilityClient;
+import com.google.android.gms.wearable.Node;
+import com.google.android.gms.wearable.Wearable;
+
+/** Foreground, user-initiated, one nearby watch only. No server or background retry. */
+public final class TransferActivity extends Activity {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Transfer proposal;
+    private TextView status;
+    private Button send;
+    private int attempt;
+    private static final String FAILED =
+        "Geen ontvangst bevestigd. Kijk eerst op je horloge. Open daar ‘Van telefoon’ en probeer opnieuw.";
+
+    private TextView label(LinearLayout content, String text, int size) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(Color.WHITE);
+        view.setPadding(0, 0, 0, Math.round(16 * getResources().getDisplayMetrics().density));
+        content.addView(view, -1, -2);
+        return view;
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        content.setPadding(pad, pad * 2, pad, pad * 2);
+        scroll.addView(content);
+        setContentView(scroll);
+        label(content, "FuelPlan · Galaxy Watch", 24);
+        if (Intent.ACTION_VIEW.equals(getIntent().getAction())) {
+            proposal = Transfer.parse(getIntent().getDataString());
+        }
+        if (proposal == null) {
+            label(content, "Geen geldig timerplan. Open FuelPlan in Chrome en kies bij Horloges de Galaxy Watch.", 18);
+            return;
+        }
+        label(content, proposal.summary(), 21);
+        label(content, "Controleer de waarden. Open op je horloge FuelPlan en tik op ‘Van telefoon’. " +
+            "Hou beide apps open en je horloge in de buurt.", 17);
+        label(content, "Enkel de timerinstellingen gaan mee. Je bevestigt en start apart op je horloge. " +
+            "Gebruik maar één meldingsbron.", 17);
+        send = new Button(this);
+        send.setText("Stuur naar mijn horloge");
+        send.setAllCaps(false);
+        send.setFilterTouchesWhenObscured(true);
+        send.setOnClickListener(view -> send());
+        content.addView(send, -1, -2);
+        status = label(content, "", 17);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    }
+
+    private void finishAttempt(int id, String result, boolean received) {
+        if (attempt != id) return;
+        attempt++;
+        handler.removeCallbacksAndMessages(null);
+        status.setText(result);
+        if (received) send.setText("Opnieuw sturen");
+        send.setEnabled(true);
+    }
+
+    private void send() {
+        if (!send.isEnabled()) return;
+        send.setEnabled(false);
+        int id = ++attempt;
+        status.setText("Horloge zoeken…");
+        handler.postDelayed(() -> finishAttempt(id, FAILED, false), 15_000);
+        Wearable.getCapabilityClient(this)
+            .getCapability(Transfer.CAPABILITY, CapabilityClient.FILTER_REACHABLE)
+            .addOnCompleteListener(found -> {
+                if (id != attempt) return;
+                if (!found.isSuccessful()) {
+                    finishAttempt(id, "Controleer Google Play-services en de Wear OS-koppeling.", false);
+                    return;
+                }
+                Node watch = null;
+                for (Node node : found.getResult().getNodes()) {
+                    if (!node.isNearby()) continue;
+                    if (watch != null) {
+                        finishAttempt(id, "Meerdere horloges in de buurt. Verbind slechts één horloge.", false);
+                        return;
+                    }
+                    watch = node;
+                }
+                if (watch == null) {
+                    finishAttempt(id, "Geen FuelPlan-horloge in de buurt. Controleer Bluetooth en installeer beide apps uit dezelfde build.", false);
+                    return;
+                }
+                status.setText("Wachten op ontvangst…");
+                Wearable.getMessageClient(this)
+                    .sendRequest(watch.getId(), Transfer.PATH, proposal.encode(System.currentTimeMillis()))
+                    .addOnCompleteListener(reply -> {
+                        byte[] data = reply.isSuccessful() ? reply.getResult() : null;
+                        boolean received = data != null && data.length == 1 && data[0] == Transfer.RECEIVED;
+                        finishAttempt(id, received
+                            ? "Ontvangen op het horloge. Bevestig daar binnen 60 seconden en tik daarna zelf op Start."
+                            : FAILED, received);
+                    });
+            });
+    }
+
+    @Override protected void onPause() {
+        if (send != null && !send.isEnabled()) finishAttempt(attempt, FAILED, false);
+        super.onPause();
+    }
+}

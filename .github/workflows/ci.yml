@@ -74,12 +74,34 @@ jobs:
           mkdir -p build/check
           javac -d build/check src/main/java/be/fuelplan/watch/Plan.java tests/PlanTest.java
           java -cp build/check be.fuelplan.watch.PlanTest
-      - name: Build and lint Wear OS app
-        run: gradle assembleDebug lintDebug --no-daemon
+          javac -cp build/check -d build/check shared/be/fuelplan/watch/Transfer.java tests/TransferTest.java
+          java -cp build/check be.fuelplan.watch.TransferTest
+      - name: Build and lint the paired Android and Wear OS apps
+        run: gradle :assembleDebug :phone:assembleDebug :lintDebug :phone:lintDebug --no-daemon
+      - name: Verify both APKs have the same application ID and signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for device in watch phone; do
+            folder=build/outputs/apk/debug
+            if [[ "$device" == phone ]]; then folder=phone/$folder; fi
+            "$tools/aapt" dump badging "$folder"/*.apk > "build/$device-package.txt"
+            grep -q "^package: name='be.fuelplan.watch'" "build/$device-package.txt"
+            "$tools/apksigner" verify --print-certs "$folder"/*.apk | grep 'certificate SHA-256 digest:' > "build/$device-cert.txt"
+          done
+          cmp build/watch-cert.txt build/phone-cert.txt
       - name: Save test APK
         uses: actions/upload-artifact@v4
         with:
           name: FuelPlan-Galaxy-Watch-debug
           path: watches/galaxy/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save Android phone companion APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-Android-phone-debug
+          path: watches/galaxy/phone/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

@@ -18,6 +18,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.android.gms.tasks.TaskCompletionSource;
+import com.google.android.gms.wearable.MessageClient;
+import com.google.android.gms.wearable.Wearable;
+
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
@@ -118,6 +122,90 @@ public final class MainActivity extends Activity {
         save();
     }
 
+    private final Transfer.Window transfer = new Transfer.Window();
+    private MessageClient.RpcService receiver;
+    private final Runnable expire = () -> closeTransfer("Overdracht verlopen.");
+
+    private boolean canReceive() {
+        return resumed && !plan.running() && plan.saved == 0;
+    }
+
+    private void stopReceiving() {
+        transfer.close();
+        handler.removeCallbacks(expire);
+        scroll.setKeepScreenOn(false);
+        if (receiver != null) {
+            Wearable.getMessageClient(this).removeRpcService(receiver);
+            receiver = null;
+        }
+    }
+
+    private void closeTransfer(String notice) {
+        stopReceiving();
+        if (resumed) {
+            render();
+            if (notice != null) Toast.makeText(this, notice, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showTransfer() {
+        handler.removeCallbacks(expire);
+        handler.postDelayed(expire, Transfer.WINDOW_MS);
+        scroll.setKeepScreenOn(true);
+        column.removeAllViews();
+        scroll.scrollTo(0, 0);
+        Transfer pending = transfer.preview();
+        if (pending == null) {
+            label("Van telefoon", 17);
+            label("Stuur je plan binnen 60 seconden via de Android-app.", 15);
+        } else {
+            label("Van telefoon", 15);
+            label(pending.summary(), 17);
+            if (pending.interval != 0) label("18+ · enkel voorgrond. Zet telefoonseintjes uit.", 14);
+            button("Overnemen", () -> {
+                Transfer selected = transfer.accept(SystemClock.elapsedRealtime(), canReceive());
+                if (selected == null) {
+                    closeTransfer("Geen geldig plan meer.");
+                    return;
+                }
+                plan.reset();
+                plan.duration = selected.duration;
+                if (selected.interval != 0) {
+                    plan.interval = selected.interval;
+                    plan.mode = Plan.VISIBLE;
+                }
+                save();
+                closeTransfer("Plan klaar. Start zelf.");
+            });
+        }
+        button("Annuleren", () -> closeTransfer(null));
+    }
+
+    private void receive() {
+        if (!canReceive() || receiver != null) return;
+        transfer.open(SystemClock.elapsedRealtime());
+        showTransfer();
+        // Bind callbacks to this window, even if a previous removal is still in flight.
+        MessageClient.RpcService service = new MessageClient.RpcService() {
+            @Override public com.google.android.gms.tasks.Task<byte[]> onRequest(
+                    String node, String path, byte[] data) {
+                TaskCompletionSource<byte[]> reply = new TaskCompletionSource<>();
+                handler.post(() -> {
+                    boolean received = receiver == this && transfer.offer(path, data,
+                        System.currentTimeMillis(), SystemClock.elapsedRealtime(), canReceive());
+                    if (received) showTransfer();
+                    reply.setResult(new byte[] { received ? Transfer.RECEIVED : Transfer.UNAVAILABLE });
+                });
+                return reply.getTask();
+            }
+        };
+        receiver = service;
+        Wearable.getMessageClient(this).addRpcService(service, Transfer.PATH)
+            .addOnFailureListener(error -> {
+                if (receiver == service) closeTransfer("Controleer Google Play-services of stel manueel in.");
+            });
+    }
+
     private void render() {
         handler.removeCallbacks(tick);
         column.removeAllViews();
@@ -130,6 +218,7 @@ public final class MainActivity extends Activity {
                 save();
                 render();
             });
+            button("Van telefoon", this::receive);
             label("Jonger dan 18? Kies enkel de timer.", 13);
             button("Seintjes uit", () -> choose(Plan.OFF));
             label("18+ · eigen plan", 13);
@@ -142,7 +231,7 @@ public final class MainActivity extends Activity {
             interval = label("", 16);
             more = button("Interval +5 min", () -> { plan.interval = Math.min(120, plan.interval + 5); settings(); });
             less = button("Interval −5 min", () -> { plan.interval = Math.max(30, plan.interval - 5); settings(); });
-            label("Neem je eigen plan over. Geen sync. Tot en met 75 min geen seintjes.", 13);
+            label("Geen live sync. Tot en met 75 min geen seintjes.", 13);
             settings();
             return;
         }
@@ -256,6 +345,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        stopReceiving();
         handler.removeCallbacks(tick);
         if (plan.running()) {
             long now = SystemClock.elapsedRealtime();
