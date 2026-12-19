@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clockPlan } from "@/engine/clockPlan";
+import { DEFAULT_COACH_INPUT } from "@/engine/fuelingEngine";
 import { hashInstallSecret } from "@/lib/push/auth";
 import { PUSH_AUTH_HEADERS } from "@/lib/push/identity";
 import { sendPushRecordsWithStore } from "@/lib/push/delivery";
@@ -64,7 +66,7 @@ describe("closed-app watch test", () => {
     vi.useRealTimers();
   });
 
-  it.each(["garmin", "coros", "galaxy"])("schedules exactly one %s test and delivers a local code", async watchTest => {
+  it.each(["garmin", "coros", "galaxy", "apple"])("schedules exactly one %s test and delivers a local code", async watchTest => {
     const started = Date.now();
     const request = { watchTest, mobilePlanId };
     const result = await startServerSession(post(request));
@@ -95,10 +97,51 @@ describe("closed-app watch test", () => {
     const receipt = await worker.records.get("/__wrist/" + watchTag)?.clone().json();
     expect(receipt).toEqual({ code: expect.stringMatching(/^\d{4}$/), at: triggerAt });
     expect(title.startsWith(receipt.code)).toBe(true);
+    if (watchTest === "apple") expect(title).toContain("Apple Watch");
     expect(options).toMatchObject({ tag: watchTag, data: { url: "/#log" } });
     const restarted = loadWorker(worker.records);
     await restarted.push(payload);
     expect(restarted.notify).not.toHaveBeenCalled();
+  });
+
+  it("delivers hydration, food and combined reminders once with no open app", async () => {
+    const plan = clockPlan({
+      ...DEFAULT_COACH_INPUT, segmentDurationMin: 120, plannedCarbsPerHour: 60,
+      drinkInterval: 20, drinkMl: 150
+    });
+    const timeline = plan.triggers.map(({ minute, title, body, tag }) => ({
+      delaySeconds: minute * 60, title, body, tag, eventType: tag.split("-")[1], url: "/live-session"
+    }));
+    const request = { mobilePlanId, timeline };
+    expect((await startServerSession(post({ ...request, simulation: true }))).status).toBe(400);
+    expect(publishJSON).not.toHaveBeenCalled();
+    const start = await startServerSession(post(request));
+    expect(start.body).toMatchObject({ ok: true, scheduledEventCount: 7, failedScheduleCount: 0 });
+    const worker = loadWorker();
+    const events = start.body.events!;
+    expect(events.map(e => e.tag)).toEqual([
+      "fuelplan-drink-20", "fuelplan-carb-30", "fuelplan-drink-40", "fuelplan-both-60",
+      "fuelplan-drink-80", "fuelplan-carb-90", "fuelplan-drink-100"
+    ]);
+    for (const [i, event] of events.entries()) {
+      vi.setSystemTime(event.triggerAt);
+      const callback = { sessionId: mobilePlanId, eventId: event.eventId };
+      await Promise.all([triggerServerSessionEvent(callback), triggerServerSessionEvent(callback)]);
+      expect(sendPushRecordsWithStore).toHaveBeenCalledTimes(i + 1);
+      const payload = vi.mocked(sendPushRecordsWithStore).mock.calls[i][1];
+      await worker.push(payload);
+      expect(worker.notify).toHaveBeenCalledTimes(i + 1);
+      const [title, options] = worker.notify.mock.calls[i];
+      expect(options).toMatchObject({ tag: event.tag, data: { url: "/live-session" } });
+      const visible = title + " " + options.body;
+      expect(/30\s*g\b/i.test(visible)).toBe(event.eventType !== "drink");
+      expect(/150\s*ml\b/i.test(visible)).toBe(event.eventType !== "carb");
+      // The push service can still forward a stale message after a network interruption.
+      vi.setSystemTime(event.triggerAt + 120_000);
+      await worker.push(payload);
+      expect(worker.notify).toHaveBeenCalledTimes(i + 1);
+    }
+    expect(worker.records.size).toBe(0);
   });
 
   it("rejects unauthenticated, forged and mixed tests", async () => {

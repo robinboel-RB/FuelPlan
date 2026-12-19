@@ -1,18 +1,13 @@
 <resources>
     <bitmap id="Icon" filename="icon.svg"/>
     <string id="AppName">FuelPlan</string>
-    <string id="DurationTitle">Geplande minuten (0 = uit)</string>
-    <string id="IntervalTitle">Minuten tussen porties van 30 g koolhydraten</string>
+    <string id="PlanTitle">Plancode uit FuelPlan (0 = uit, 1 = test)</string>
     <properties>
-        <property id="DurationMin" type="number">0</property>
-        <property id="IntervalMin" type="number">60</property>
+        <property id="PlanCode" type="number">0</property>
     </properties>
     <settings>
-        <setting propertyKey="@Properties.DurationMin" title="@Strings.DurationTitle">
-            <settingConfig type="numeric" min="0" max="1440" required="true"/>
-        </setting>
-        <setting propertyKey="@Properties.IntervalMin" title="@Strings.IntervalTitle">
-            <settingConfig type="numeric" min="30" max="120" required="true"/>
+        <setting propertyKey="@Properties.PlanCode" title="@Strings.PlanTitle">
+            <settingConfig type="numeric" min="0" max="144024396" required="true"/>
         </setting>
     </settings>
 </resources>

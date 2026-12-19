@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { PlanMoment } from "@/engine/nutrition";
 import { Icon } from "./Navigation";
 import "./simulation.css";
 
 // Deliberately independent of the live session, push, export and history code.
 // The dashboard unmounts this component on navigation.
-export function GuidancePanel({ duration, schedule }: { duration: number; schedule: number[] }) {
+export function GuidancePanel({ duration, moments }: { duration: number; moments: PlanMoment[] }) {
+  const schedule = moments.map(m => m.minute);
   const [running, setRunning] = useState(false);
   const [started, setStarted] = useState(false);
   const [minute, setMinute] = useState(0);
@@ -15,7 +17,12 @@ export function GuidancePanel({ duration, schedule }: { duration: number; schedu
   const due = [...schedule].reverse().find(m => m <= minute);
   const next = schedule.find(m => m > minute);
   const pending = !done && due !== undefined && !answers[due];
-  const total = Object.values(answers).filter(a => a === "Genomen").length * 30;
+  const action = moments.find(m => m.minute === due);
+  const taken = moments.filter(m => answers[m.minute] === "Genomen");
+  const total = taken.reduce((sum,m) => sum + m.carbDoseG, 0);
+  const drinks = taken.filter(m => m.drink);
+  const label = [action?.carbDoseG ? "30 g" : "", action?.drink ?
+    (action.drinkMl ? action.drinkMl + " ml bij dorst" : "Dorstcheck") : ""].filter(Boolean).join(" + ");
 
   useEffect(() => {
     if (!running || done) return;
@@ -60,11 +67,12 @@ export function GuidancePanel({ duration, schedule }: { duration: number; schedu
     </div>
     <div className={"demo-portion" + (pending ? " demo-pending" : "")}>
       <div className="flex items-center gap-3">
-        <Icon name={done ? "check" : pending ? "fuel" : "time"} size={25}/>
+        <Icon name={done ? "check" : pending ? (action?.carbDoseG ? "fuel" : "water") : "time"} size={25}/>
         <div>
-          <p role="status" className="font-semibold">{done ? "Simulatie afgerond" : pending ? "Testmelding · 30 g op minuut " + due :
+          <p role="status" className="font-semibold">{done ? "Simulatie afgerond" : pending ? "Testmelding · " + label + " op minuut " + due :
             next ? "Volgende testmelding op minuut " + next : schedule.length ? "Geen volgende testmelding" : "Geen eetmeldingen in dit plan"}</p>
-          <p className="fp-copy">Gesimuleerde inname · {total} g</p>
+          <p className="fp-copy">Gesimuleerde inname · {total} g
+            {!!drinks.length && " · " + (drinks[0].drinkMl ? drinks.length * drinks[0].drinkMl + " ml" : drinks.length + "× gedronken")}</p>
         </div>
       </div>
       {pending && due !== undefined && <div className="demo-actions">

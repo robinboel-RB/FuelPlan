@@ -33,18 +33,33 @@ public final class Reminder extends BroadcastReceiver {
         p.duration = store.getInt("duration", 120);
         p.interval = store.getInt("interval", 60);
         p.saved = store.getLong("saved", 0);
-        p.seen = store.getInt("seen", 0);
+        p.seen = store.getInt("seenMinute", store.getInt("seen", 0) * p.interval);
+        p.pending = store.getInt("pending", 0);
+        p.drink = store.getInt("drink", 0);
+        p.ml = store.getInt("ml", 0);
+        p.grams = store.getInt("grams", 0);
+        p.drinks = store.getInt("drinks", 0);
+        p.startUtc = store.getLong("startUtc", 0);
+        p.finished = store.getBoolean("finished", p.saved >= p.end());
         p.mode = store.getInt("mode", Plan.OFF);
         int current = boot(context);
         boolean same = current >= 0 && current == store.getInt("boot", -1);
         p.started = same ? store.getLong("started", -1) : -1;
+        if (!same) p.pending = 0;
         return !same && store.getLong("started", -1) >= 0;
     }
 
     static void save(Context context, Plan p) {
         prefs(context).edit().putInt("duration", p.duration).putInt("interval", p.interval)
             .putLong("saved", p.saved).putLong("started", p.started)
-            .putInt("mode", p.mode).putInt("seen", p.seen).putInt("boot", boot(context)).apply();
+            .putInt("drink", p.drink).putInt("ml", p.ml)
+            .putLong("startUtc", p.startUtc).putBoolean("finished", p.finished)
+            .putInt("grams", p.grams).putInt("drinks", p.drinks).putInt("pending", p.pending)
+            .putInt("mode", p.mode).putInt("seenMinute", p.seen).putInt("boot", boot(context)).apply();
+    }
+
+    static boolean exact(Context c) {
+        return Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager.class).canScheduleExactAlarms();
     }
 
     static boolean allowed(Context c) {
@@ -72,8 +87,16 @@ public final class Reminder extends BroadcastReceiver {
         prefs(c).edit().putLong("target", target).apply();
         PendingIntent alarm = PendingIntent.getBroadcast(c, ID, intent(c).putExtra("target", target),
             PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP, target, alarm);
+        AlarmManager alarms = c.getSystemService(AlarmManager.class);
+        try {
+            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, target, alarm);
+                return;
+            }
+        } catch (SecurityException ignored) {
+            // Access may have been revoked since the settings check.
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, target, alarm);
     }
 
     @Override public void onReceive(Context c, Intent intent) {
@@ -88,18 +111,24 @@ public final class Reminder extends BroadcastReceiver {
         if (ttl <= 0) return;
 
         NotificationManager manager = c.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,
-            "Plancontrole", NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel channel = new NotificationChannel(CHANNEL,
+            "Plancontrole", NotificationManager.IMPORTANCE_HIGH);
+        channel.enableVibration(true);
+        manager.createNotificationChannel(channel);
         PendingIntent open = PendingIntent.getActivity(c, ID, new Intent(c, MainActivity.class),
             PendingIntent.FLAG_IMMUTABLE);
         Notification notice = new Notification.Builder(c, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("FuelPlan")
-            .setContentText("Controleer je plan voor dit interval.")
+            .setContentTitle(p.label(p.pending))
+            .setContentText("Tik om te noteren. Haal niets in.")
             .setLocalOnly(true).setAutoCancel(true).setTimeoutAfter(ttl)
             .setContentIntent(open).build();
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return;
-        manager.notify(ID, notice);
+        try {
+            manager.notify(ID, notice);
+        } catch (SecurityException ignored) {
+            // A simultaneous permission change must not crash the receiver.
+        }
     }
 }

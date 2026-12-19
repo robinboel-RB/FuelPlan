@@ -107,6 +107,65 @@ public class PlanTest {
         check(!plan.prompt(30*m) && plan.claimAlarm(35*m, 35*m) == 0);
         check(plan.prompt(60*m));
         check(!plan.skipNext(175*m));
-        System.out.println("OK: 912 plans in both modes, OFF, pause/resume, reset, expiry and duplicates.");
+        for (int duration = 15; duration <= 720; duration += 15) {
+            for (int interval : new int[]{0, 30, 60}) {
+                for (int drink : new int[]{0, 15, 20, 30, 60}) {
+                    plan.reset();
+                    plan.mode = Plan.LOCAL;
+                    plan.interval = interval;
+                    plan.duration = duration;
+                    plan.drink = drink;
+                    plan.ml = drink == 0 ? 0 : 150;
+                    plan.start(0);
+                    check(plan.report() == null);
+                    int grams = 0, glasses = 0;
+                    for (int minute = 1; minute <= duration; minute++) {
+                        boolean food = duration > 75 && minute < duration && interval > 0 && minute % interval == 0;
+                        boolean water = minute < duration && drink > 0 && minute % drink == 0;
+                        boolean alert = food || water;
+                        long due = minute*m;
+                        check((plan.alarmAt(due - 1) == due) == alert);
+                        check((plan.claimAlarm(due, due) > 0) == alert);
+                        check(!plan.prompt(due));
+                        check(plan.confirm(due, minute, Plan.FOOD) == food);
+                        check(!plan.confirm(due, minute, Plan.FOOD));
+                        check(plan.confirm(due, minute, Plan.WATER) == water);
+                        check(!plan.confirm(due, minute, Plan.WATER));
+                        if (food) grams += 30;
+                        if (water) glasses++;
+                        check(plan.grams == grams && plan.drinks == glasses);
+                    }
+                    plan.pause(duration*m);
+                    check(plan.report().endsWith(":" + grams + ":" + glasses));
+                    plan.start(duration*m);
+                    check(!plan.running());
+                }
+            }
+        }
+        plan.reset();
+        plan.mode = Plan.LOCAL;
+        plan.interval = 30;
+        plan.duration = 120;
+        plan.drink = 20;
+        plan.ml = 150;
+        plan.start(0);
+        plan.startUtc = 1_800_000_000_000L;
+        check(plan.prompt(20*m));
+        check(!plan.confirm(22*m, 20, Plan.WATER));
+        check(plan.prompt(30*m) && plan.confirm(30*m, 30, Plan.FOOD));
+        check(plan.prompt(40*m) && plan.confirm(40*m, 40, Plan.WATER));
+        plan.pause(50*m);
+        check(plan.report() == null);
+        plan.start(55*m);
+        check(plan.alarmAt(60*m) == 65*m);
+        check(plan.claimAlarm(65*m, 65*m) > 0);
+        check(!plan.confirm(65*m, 40, Plan.WATER));
+        check(plan.confirm(65*m, 60, Plan.WATER));
+        check(plan.confirm(65*m, 60, Plan.FOOD));
+        plan.pause(125*m);
+        check("FPW1:1800000000000:7200:120:30:20:150:60:2".equals(plan.report()));
+        plan.reset();
+        check(plan.report() == null && plan.drinks == 0 && plan.grams == 0);
+        System.out.println("OK: 912 food plans, 720 combined plans, pause/resume, reset, expiry and duplicates.");
     }
 }

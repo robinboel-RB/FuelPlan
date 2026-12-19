@@ -17,6 +17,11 @@ const settings = {
     path: "Horloge-instellingen → Meldingen → App-meldingen",
     tip: "Toon meldingen ook bij telefoongebruik. Zet de slaapstand en Niet storen uit."
   },
+  "Apple Watch": {
+    app: "Watch op je iPhone",
+    path: "Mijn Watch → Meldingen → Spiegel iPhone-meldingen",
+    tip: "Draag je ontgrendelde Watch. Controleer je focus en vergrendel de iPhone voor de test."
+  },
   Garmin: {
     app: "Garmin Connect",
     path: "Meer → Instellingen → Meldingen → App-meldingen",
@@ -33,9 +38,12 @@ function WatchFace({name}: {name: Device}) {
   return <svg viewBox="0 0 42 46" width="38" height="42" aria-hidden="true"
     fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 10l2-8h14l2 8M12 36l2 8h14l2-8" opacity=".6"/>
-    <circle cx="21" cy="23" r="15"/>
+    {name === "Apple Watch" ? <rect x="7" y="7" width="28" height="32" rx="9"/> : <circle cx="21" cy="23" r="15"/>}
     {name === "Galaxy Watch" ? <>
       <path d="M38 15v4m0 7v4M21 15v8l6 3M12 23h1m16 0h1"/>
+      <circle cx="21" cy="23" r="1" fill="currentColor"/>
+    </> : name === "Apple Watch" ? <>
+      <path d="M37 16v5m0 4v5M21 14v9l6 3M12 23h2m14 0h2M21 31v2"/>
       <circle cx="21" cy="23" r="1" fill="currentColor"/>
     </> : name === "Garmin" ? <>
       <path d="M3 16v3m0 3v2m0 3v3m35-14v4m0 6v3"/>
@@ -51,6 +59,11 @@ function WatchFace({name}: {name: Device}) {
 function WatchSteps({device}: {device: Device}) {
   const config = settings[device];
   const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (device === "Apple Watch") return <ol className="wrist-list">
+    <li><div>Open FuelPlan via het beginscherm van de gekoppelde iPhone. Sta meldingen toe voor FuelPlan in <strong>Instellingen → Meldingen</strong>.</div></li>
+    <li><div>Kijk in <strong>Watch → Mijn Watch → Meldingen</strong> of de meldingen van FuelPlan worden gespiegeld. Laat bluetooth en internet aan.</div></li>
+    <li><div>{config.tip} Test ook met je sportfocus actief.</div></li>
+  </ol>;
   if (ios && device === "Galaxy Watch") return <p className="fp-notice">Vanaf de Galaxy Watch4 heb je een gekoppelde Android-telefoon nodig. Open FuelPlan daar. Bij een ouder gekoppeld model controleer je de meldingen in de Galaxy Watch-app.</p>;
   return <ol className="wrist-list">
     <li><div>Open <strong>{config.app}</strong>. Controleer bluetooth en internet op je telefoon.</div></li>

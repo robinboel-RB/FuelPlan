@@ -1,10 +1,10 @@
-const SW_VERSION = "fuelplan-pwa-v6";
+const SW_VERSION = "fuelplan-pwa-v7";
 const APP_SHELL_CACHE = `${SW_VERSION}-app-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const OFFLINE_URL = "/offline";
 const WRIST_CACHE = "fuelplan-wrist-v1";
 const WRIST_RECEIPT_TTL = 5 * 60 * 1000;
-const WRIST_NAMES = { garmin: "Garmin", coros: "COROS", galaxy: "Galaxy Watch" };
+const WRIST_NAMES = { garmin: "Garmin", coros: "COROS", galaxy: "Galaxy Watch", apple: "Apple Watch" };
 const pendingWatchTests = new Map();
 
 const APP_SHELL_URLS = [
@@ -92,7 +92,7 @@ self.addEventListener("push", (event) => {
   const payload = readPushPayload(event);
   if (Number.isFinite(payload.expiresAt) && Date.now() >= payload.expiresAt) return;
   if (typeof payload.tag === "string" && payload.tag.startsWith("fuelplan-watch-")) {
-    const watch = /^fuelplan-watch-(garmin|coros|galaxy)-[a-f0-9]{32}$/.exec(payload.tag)?.[1];
+    const watch = /^fuelplan-watch-(garmin|coros|galaxy|apple)-[a-f0-9]{32}$/.exec(payload.tag)?.[1];
     if (!watch || payload.url !== "/#log" || !Number.isFinite(payload.expiresAt)) return;
     // Share one notification across concurrent deliveries, even before cache.put resolves.
     if (!pendingWatchTests.has(payload.tag)) {

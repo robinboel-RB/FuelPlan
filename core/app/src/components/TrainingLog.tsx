@@ -5,10 +5,12 @@ import { Activity, HISTORY_KEY, readHistory, recordActivity, importedRow, findMa
 
 import { WatchSetup } from "./WatchSetup";
 import { GarminTransfer } from "./GarminTransfer";
-import { CorosTransfer } from "./CorosTransfer";
+import { brands, type Device } from "./WristTest";
+import { GalaxyTransfer } from "./GalaxyTransfer";
+import { AppleTransfer } from "./AppleTransfer";
+import { CorosImport, CorosTransfer } from "./CorosTransfer";
 
-const devices = ["Galaxy Watch", "Garmin", "COROS"] as const;
-type Device = typeof devices[number];
+const devices = Object.keys(brands) as Device[];
 const DEVICE_KEY = "fuelplan.watchChoice.v1";
 
 function elapsed(seconds: number) {
@@ -17,7 +19,8 @@ function elapsed(seconds: number) {
     .filter(Boolean).join(" ") || "0 s";
 }
 
-export function TrainingLog({ interval, duration, view, busy }: { interval: number; duration: number; view: "history" | "watch"; busy: boolean }) {
+export function TrainingLog({ interval, duration, drinkInterval, drinkMl, view, busy }: { drinkInterval: number; drinkMl: number; interval: number; duration: number; view: "history" | "watch"; busy: boolean }) {
+  const transfer = { duration, interval, drinkInterval, drinkMl };
   const [device, select] = useState<Device>("Galaxy Watch");
   function choose(name: Device) {
     select(name);
@@ -42,6 +45,7 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
     try {
       const last = localStorage.getItem(DEVICE_KEY);
       if (devices.some(name => name === last)) select(last as Device);
+      else if (/iPhone/i.test(navigator.userAgent)) select("Apple Watch");
       setRows(readHistory());
       setUnreadable(false);
     } catch { setUnreadable(true); }
@@ -65,6 +69,18 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
     } catch { report("Kon deze activiteit niet bewaren. Controleer je opslag en de laatste 50 sessies."); }
   }
 
+  function reviewImport(row: Activity) {
+    try {
+      const previous = readHistory();
+      const match = findMatch(previous, row);
+      if (match && !isDuplicate(previous, row)) {
+        setPending({file: row, match});
+        report("Mogelijk dezelfde training als " + match.source + " van " +
+          new Date(match.startMs).toLocaleString("nl-BE") + ". Controleer de duur en starttijd.");
+      } else saveImport(row);
+    } catch { report("Controleer eerst de lokale opslag van je historiek."); }
+  }
+
   async function importFile(file: File) {
     setPending(null);
     setLoading(true);
@@ -76,13 +92,7 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
         ? (await import("@/integrations/watch/fitImport")).parseFit(new Uint8Array(await file.arrayBuffer()))
         : parseActivity(await file.text());
       const row = importedRow(x, device + (fit ? " · FIT" : " · TCX"));
-      const previous = readHistory();
-      const match = findMatch(previous, row);
-      if (match && !isDuplicate(previous, row)) {
-        setPending({file: row, match});
-        report("Mogelijk dezelfde training als " + match.source + " van " +
-          new Date(match.startMs).toLocaleString("nl-BE") + ". Controleer de duur en starttijd.");
-      } else saveImport(row);
+      reviewImport(row);
     } catch (e) {
       report(e instanceof Error && /TCX|FIT/.test(e.message) ? e.message :
         "Importeren mislukt. Controleer het bestand en de lokale opslag.");
@@ -97,12 +107,13 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
   if (view === "watch") return <section id="log" className="fp-card space-y-4">
     {busy ? <p className="fp-notice">Rond eerst je webtraining af en controleer of je meldingen gestopt zijn. Zo vermijd je dubbele seintjes.</p> : <>
       <WatchSetup device={device} choose={choose}/>
-      {device !== "Galaxy Watch" && <details className="fp-details" key={device}>
+      <details className="fp-details fp-offline" key={device}>
         <summary>Zonder telefoon trainen</summary>
         <p className="fp-copy mb-3">Optioneel voor {duration} min. Laat automatische meldingen op je telefoon uit als je deze optie gebruikt.</p>
-        {device === "Garmin" ? <GarminTransfer duration={duration} interval={interval}/> :
-          <CorosTransfer duration={duration} interval={interval}/>}
-      </details>}
+        {device === "Garmin" ? <GarminTransfer {...transfer}/> :
+          device === "Galaxy Watch" ? <GalaxyTransfer {...transfer} onImport={() => setRows(readHistory())}/> :
+          device === "Apple Watch" ? <AppleTransfer {...transfer}/> : <CorosTransfer {...transfer}/>}
+      </details>
     </>}
     <div className="account-foot">
       <a href="#home" className="fp-text-link">Terug naar Home</a>
@@ -178,6 +189,7 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
       </div>}
 
       <div className="fp-card account-import">
+        <CorosImport disabled={loading || unreadable || busy} onImport={x => reviewImport(importedRow(x, "COROS · FIT"))}/>
         <details className="fp-details">
           <summary>Importeer een FIT of TCX</summary>
           <div className="space-y-3 pb-3">
@@ -220,6 +232,10 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
             </div>
             <p className="account-duration">{elapsed(x.durationSeconds)}{x.distanceMeters !== null && " · " + (x.distanceMeters / 1000).toLocaleString("nl-BE",{minimumFractionDigits:2,maximumFractionDigits:2}) + " km"}</p>
             {x.carbs != null && <p className="account-carbs">Genoteerd {x.carbs} g{x.planned != null && <span> · Gepland {x.planned} g</span>}</p>}
+            {(!!x.drinks || !!x.plannedDrinks) && <p className="fp-copy">
+              {x.drinks || 0}× gedronken{(x.waterMl || 0) > 0 && " · " + x.waterMl + " ml"}
+              {x.plannedDrinks !== undefined && " · " + x.plannedDrinks + " gepland"}
+            </p>}
             <label className="account-feedback">Hoe voelde het?
               <select value={x.notes ?? ""} onChange={event => feedback(x.id,event.target.value)}>
                 <option value="">Nog geen feedback</option><option>Goed verdragen</option>

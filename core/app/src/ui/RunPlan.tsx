@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { drinkPlan, DRINK_INTERVALS, DRINK_VOLUMES, plannedMoments } from "@/engine/nutrition";
 import type { CoachInput } from "@/engine/fuelingEngine";
 import { formatPaceInput } from "@/utils/format";
 import { Icon, type useWatchState } from "./Navigation";
@@ -51,6 +52,9 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
   const pace = formatPaceInput(input.speedMPerMin).replace(/^0(?=\d:)/,"");
   const distance = (input.speedMPerMin * duration / 1000).toLocaleString("nl-BE",{maximumFractionDigits:1});
   const ageLimited = input.age < 18;
+  const { drinkInterval, drinkMl } = drinkPlan(input);
+  const moments = plannedMoments(duration, input.age, input.plannedCarbsPerHour, input);
+  const drinks = moments.filter(m => m.drink);
   const locked = ageLimited || duration <= 75;
   const readyWatch = watch.device && watch.step === 5;
   const hours = Math.floor(duration / 60);
@@ -127,21 +131,61 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
             duration <= 75 ? "Uit voor trainingen tot en met 75 minuten." : "Je hebt de meldingen uitgezet."}</p>)}
       </div>
       <div className="fp-open">
-        <button className="fp-primary" disabled={invalid || !ready} onClick={open}>
+        <button className="fp-primary" disabled={invalid || !ready || watch.pending} onClick={open}>
           Open livecoach <Icon name="arrow"/>
         </button>
         {error && <p role="alert" className="fp-notice">{error}</p>}
-        <p role="status">{invalid ? "Kies een geldige trainingsduur." : !ready && !error ? "Plan berekenen…" :
+        <p role="status">{watch.pending ? "Rond eerst je polstest af bij Horloges." : invalid ? "Kies een geldige trainingsduur." : !ready && !error ? "Plan berekenen…" :
           offline ? "Tijdschema op dit toestel. Energieschatting niet beschikbaar." :
           "De timer start pas als je zelf op start tikt."}</p>
       </div>
     </section>
     <section className="fp-options" aria-label="Je training voorbereiden">
+      <div className="fp-card fp-drinks">
+        <label className="fp-rhythm">
+          <span><Icon name="water" size={18}/>Drinkmomenten</span>
+          <span className="fp-select">
+            <select aria-label="Drinkmomenten" disabled={ageLimited || invalid} value={drinkInterval}
+              onChange={event => {
+                const next = { ...input, drinkInterval: Number(event.target.value) };
+                onChange({ ...next, ...drinkPlan(next) });
+              }}>
+              {DRINK_INTERVALS.map(m => <option key={m} value={m}>{m ? "Om de " + m + " min" : "Uit"}</option>)}
+            </select>
+            {!ageLimited && <Icon name="down" size={16}/>}
+          </span>
+        </label>
+        {drinkInterval > 0 && <>
+          <label className="fp-rhythm">
+            <span>Per drinkmoment</span>
+            <span className="fp-select">
+              <select aria-label="Per drinkmoment" value={drinkMl} disabled={invalid}
+                onChange={event => onChange({ ...input, drinkMl: Number(event.target.value) })}>
+                {DRINK_VOLUMES.filter(ml => !ml || drinkPlan({ ...input, drinkMl: ml }).drinkMl === ml)
+                  .map(ml => <option key={ml} value={ml}>{ml ? ml + " ml" : "Op dorst"}</option>)}
+              </select>
+              <Icon name="down" size={16}/>
+            </span>
+          </label>
+          {!invalid && <p className="fp-copy" role="status">{!drinks.length ? "Je training eindigt vóór het eerste drinkmoment." :
+            drinks.length + (drinks.length === 1 ? " drinkmoment" : " drinkmomenten") +
+            (drinkMl ? " · " + (drinks.length * drinkMl) + " ml voorzien" : " · op dorst") +
+            ". Drink naar behoefte. Haal niets in."}</p>}
+          {!!drinks.length && !invalid && <details className="fp-details">
+            <summary>Eten en drinken · {moments.length} seintjes</summary>
+            <ol className="fp-cues">{moments.map(m => <li key={m.minute}>
+              <time>{time(m.minute)}</time>
+              <span>{m.carbDoseG > 0 && "30 g"}{m.drink && m.carbDoseG > 0 && " + "}
+                {m.drink && (m.drinkMl ? m.drinkMl + " ml bij dorst" : "Dorstcheck")}</span>
+            </li>)}</ol>
+          </details>}
+        </>}
+      </div>
       <a href="#log" className="fp-entry">
         <Icon name="watch" size={23}/><div>
           <h3>{watch.pending ? "Bevestig je horlogetest" : readyWatch ? watch.device : watch.step > 1 ? "Verder met instellen" : "Horloge instellen"}</h3>
           <p>{watch.pending ? "Vul de code van je pols in" : readyWatch ? watch.automatic ? "Automatische meldingen aan" : "Automatische meldingen uit" :
-            watch.step > 1 ? (watch.device || "Horloge") + " · Stap " + watch.step + " van 4" : "Galaxy Watch, Garmin of COROS"}</p>
+            watch.step > 1 ? (watch.device || "Horloge") + " · Stap " + watch.step + " van 4" : "Galaxy Watch, Garmin, COROS of Apple Watch"}</p>
         </div><Icon name="chevron" size={18}/>
       </a>
       <a href="#simulation" className="fp-entry">

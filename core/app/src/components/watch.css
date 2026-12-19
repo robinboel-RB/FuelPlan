@@ -27,7 +27,7 @@
 .wrist-progress [aria-current] { color: var(--accent); }
 .wrist-picker {
   display: grid;
-  grid-template-columns: 1.22fr 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .4rem;
 }
 .wrist-picker button {
@@ -38,7 +38,7 @@
   justify-content: center;
   gap: .35rem;
   padding: .6rem .1rem;
-  font-size: clamp(.74rem, 3.15vw, .87rem);
+  font-size: clamp(.67rem, 2.85vw, .87rem);
   letter-spacing: -.025em;
   line-height: 1.2;
   min-width: 0;
@@ -168,4 +168,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .wrist-count circle:last-child { transition: stroke-dashoffset .35s ease-out; }
   .wrist-picker button { transition: color .16s, background-color .16s, border-color .16s; }
+}
+.fp-offline { overflow-wrap: anywhere; border-top: 1px solid var(--line); padding-top: .5rem; }
+.fp-offline > summary { color: var(--accent); }
+@media(max-width: 380px) {
+  .wrist-picker button { padding-inline: .04rem; letter-spacing: -.03em; overflow-wrap: anywhere; }
+  .wrist-picker button > span { min-height: 2.4em; display: grid; align-items: center; }
 }

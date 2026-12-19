@@ -9,6 +9,17 @@ import { LIVE_KEY, SERVER_PLAN_KEY } from "@/state/history";
 import { useFuelingSession } from "@/state/useFuelingSession";
 import type { Reminder as FuelingCoreTrigger } from "@/engine/clockPlan";
 
+function portion(t: FuelingCoreTrigger) {
+  return [t.carbDoseG ? t.carbDoseG + " g" : "", t.drink ?
+    (t.drinkMl ? t.drinkMl + " ml bij dorst" : "Dorstcheck") : ""].filter(Boolean).join(" + ");
+}
+
+function loggedLabel(event: { type: string; amount: number }) {
+  if (event.type === "skip") return "Overgeslagen";
+  if (event.type === "hydration") return event.amount ? event.amount + " ml" : "Gedronken";
+  return event.amount + " g";
+}
+
 type BrowserNotificationStatus =
   | "unsupported"
   | "permission-needed"
@@ -351,7 +362,7 @@ export function LiveSessionClient() {
         .filter(trigger => trigger.minute * 60 > elapsed && !session.firedTriggerMinutes.includes(trigger.minute))
         .map(trigger => ({
           delaySeconds: trigger.minute * 60 - elapsed,
-          eventType: "carb", title: trigger.title, body: trigger.body,
+          eventType: !trigger.drink ? "carb" : trigger.carbDoseG ? "both" : "drink", title: trigger.title, body: trigger.body,
           tag: trigger.tag, url: "/live-session"
         }));
       if (!timeline.length) {
@@ -512,10 +523,19 @@ export function LiveSessionClient() {
   const paused = session.liveSessionStatus === "paused";
   const idle = session.liveSessionStatus === "idle";
   const scheduled = session.calculatedFuelingPlan?.triggers ?? [];
-  const current = running && scheduled.some(t => t.minute === session.elapsedMinute) &&
-    !session.intakeEvents.some(e => e.minute === session.elapsedMinute);
+  const moment = running ? scheduled.find(t => t.minute === session.elapsedMinute) : undefined;
+  const atMinute = session.intakeEvents.filter(e => e.minute === session.elapsedMinute);
+  const needFood = moment?.carbDoseG && !atMinute.some(e => e.type === "carbs");
+  const needDrink = moment?.drink && !atMinute.some(e => e.type === "hydration");
+  const current = moment && !atMinute.some(e => e.type === "skip") && (needFood || needDrink)
+    ? { ...moment, carbDoseG: needFood ? moment.carbDoseG : 0, drink: !!needDrink } : null;
   const duration = session.plan.sessionDurationMin;
-  const planned = scheduled.filter(t => t.minute <= session.elapsedMinute).length * 30;
+  const planned = session.summary.carbTargetByNow;
+  const foodCount = scheduled.filter(t => t.carbDoseG).length;
+  const drinkCount = scheduled.filter(t => t.drink).length;
+  const drinkLog = session.intakeEvents.filter(e => e.type === "hydration");
+  const drinkTotal = session.plan.hydrationDoseMl ? session.summary.actualHydration + " ml" : drinkLog.length + "× gedronken";
+  const counts = [foodCount ? foodCount + " × 30 g" : "", drinkCount ? drinkCount + "× drinken" : ""].filter(Boolean).join(" · ");
   const serverState = serverStatus?.session?.status;
   const channel = binding?.state === "active" ?
     (serverMessage === "Status van je meldingen is niet beschikbaar." ? serverMessage :
@@ -579,17 +599,18 @@ export function LiveSessionClient() {
                 <div><strong>{session.summary.actualCarbs} g</strong>Genoteerd</div>
                 <div><strong>{planned} g</strong>Gepland tot nu</div>
               </div>
+              {drinkCount > 0 && <p className="lc-water">Genoteerd · {drinkTotal}</p>}
               <p className="fp-copy">Registreerde je ook op je horloge? Stop daar dan de activiteit.</p>
               <a className="fp-primary" href="/#history">Bekijk historiek</a>
             </> : <>
               <div className={"lc-next" + (current ? " lc-due" : "")}>
-                <Icon name="fuel"/>
-                {current ? <p role="status">Nu gepland <strong>30 g</strong></p> :
-                  nextTrigger ? <p><span>{idle ? "Eerste" : "Volgende"} portie van 30 g {idle ? "na" : "over"}</span> <strong>{idle ? nextTrigger.minute + " min" : formatTime(secondsToNextAction)}</strong></p> :
+                <Icon name={(current ?? nextTrigger)?.drink ? "water" : "fuel"}/>
+                {current ? <p role="status">Nu gepland <strong>{portion(current)}</strong></p> :
+                  nextTrigger ? <p><span>{nextTrigger.drink ? portion(nextTrigger) : (idle ? "Eerste" : "Volgende") + " portie van 30 g"} {idle ? "na" : "over"}</span> <strong>{idle ? nextTrigger.minute + " min" : formatTime(secondsToNextAction)}</strong></p> :
                     <p>{scheduled.length ? "Geen volgende portie gepland" : "Geen eetmomenten gepland"}</p>}
               </div>
               {idle && <>
-                <p className="fp-copy">{scheduled.length > 0 && <strong>{scheduled.length} × 30 g voorzien. </strong>}Start je ook een activiteit op je horloge? Doe dat apart.</p>
+                <p className="fp-copy">{scheduled.length > 0 && <strong>{counts} voorzien. </strong>}Start je ook een activiteit op je horloge? Doe dat apart.</p>
                 <button className="fp-primary lc-action" onClick={startOrResume}>
                   <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2v16l13-8z" fill="currentColor"/></svg>
                   Start echte training
@@ -597,19 +618,24 @@ export function LiveSessionClient() {
               </>}
               {(running || paused) && <>
                 <div className="lc-record">
-                  <p role="status">{session.summary.actualCarbs} g genoteerd</p>
+                  <p role="status">{session.summary.actualCarbs} g genoteerd
+                    {!!drinkCount && <span className="lc-water"> · {drinkTotal}</span>}</p>
                   {last && <button className="lc-undo" aria-label="Laatste inname ongedaan maken" onClick={session.undoIntake}>
                     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m7 3-5 5 5 5M3 8h9a5 5 0 0 1 0 10h-2"/>
                     </svg>
-                    {last.amount} g wissen
+                    {loggedLabel(last)} wissen
                   </button>}
                 </div>
                 {running && <div className="lc-portions">
                   {([15, 30] as const).map(amount =>
                     <button className="fp-secondary" key={amount} aria-label={"Noteer " + amount + " g"}
                       onClick={() => session.logPortion(amount)}>+ {amount} g</button>)}
+                  {!!drinkCount && <button className="fp-secondary lc-drink" aria-label="Gedronken" onClick={session.logDrink}>
+                    <Icon name="water" size={18}/> Gedronken{session.plan.hydrationDoseMl ? " · " + session.plan.hydrationDoseMl + " ml" : ""}
+                  </button>}
                 </div>}
+                {current && <button className="fp-text-link mx-auto" onClick={session.skipReminder}>Dit moment overslaan</button>}
                 {running && <p className="lc-note">Noteer enkel wat je innam. Haal niets in.</p>}
                 <button className="fp-primary lc-action" onClick={paused ? startOrResume : session.pauseSession}>
                   <svg aria-hidden="true" viewBox="0 0 20 20"><path d={paused ? "M4 2v16l13-8z" : "M4 3h4v14H4zM12 3h4v14h-4z"} fill="currentColor"/></svg>
@@ -668,26 +694,26 @@ export function LiveSessionClient() {
             </details>
           </section>}
           {scheduled.length > 0 && <details className="fp-card fp-details lc-list">
-            <summary>Je tijdschema · {scheduled.length} × 30 g</summary>
+            <summary>Je tijdschema · {counts}</summary>
             <ul>
               {scheduled.map(t => {
                 const event = serverEvents.find(e => e.tag === t.tag);
                 const past = t.minute * 60 <= session.elapsedSeconds;
                 const label = event ? eventLabels[event.status] : eventStatuses[t.minute]?.browser === "sent" ? "Gemeld" :
                   past ? "Voorbij" : finished ? "Vervallen" : "Gepland";
-                return <li key={t.tag}><span>Na {t.minute} min · 30 g</span><span>{label}</span></li>;
+                return <li key={t.tag}><span>Na {t.minute} min · {portion(t)}</span><span>{label}</span></li>;
               })}
             </ul>
           </details>}
           {last && <details className="fp-card fp-details lc-list">
             <summary>Je innames · {session.intakeEvents.length}</summary>
             <ul>{session.intakeEvents.slice().reverse().map(e =>
-              <li key={e.id}><span>Na {e.minute} min</span><strong>{e.amount} g</strong></li>)}</ul>
+              <li key={e.id}><span>Na {e.minute} min</span><strong>{loggedLabel(e)}</strong></li>)}</ul>
           </details>}
           {session.offlinePlan && <p className="fp-copy">Enkel tijdschema op dit toestel. Geen verbruiksberekening.</p>}
           <dialog className="lc-confirm" ref={finish} aria-labelledby="lc-confirm-title" aria-describedby="lc-confirm-copy">
             <h2 className="fp-title" id="lc-confirm-title">Training afronden?</h2>
-            <p id="lc-confirm-copy" className="fp-copy">Je bewaart {session.summary.actualCarbs} g in je historiek. {running ? "Je timer loopt door tot je bevestigt." : "Je timer staat op pauze."}</p>
+            <p id="lc-confirm-copy" className="fp-copy">Je bewaart {session.summary.actualCarbs} g{drinkCount > 0 && " en " + drinkTotal} in je historiek. {running ? "Je timer loopt door tot je bevestigt." : "Je timer staat op pauze."}</p>
             <button className="fp-secondary w-full" onClick={() => finish.current?.close()}>Annuleren</button>
             <button className="fp-primary" onClick={() => {
               finish.current?.close();

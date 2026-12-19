@@ -74,7 +74,7 @@ export interface ServerSessionStore {
 const BLOB_SESSION_PREFIX = "fuelplan/sessions/";
 const UPSTASH_ACTIVE_SESSIONS_KEY = "fuelplan:sessions:active";
 const DEFAULT_SESSION_EXPIRY_MS = 6 * 60 * 60 * 1000;
-export const MAX_TIMELINE_EVENTS = 200;
+export const MAX_TIMELINE_EVENTS = 288;
 
 let store: ServerSessionStore | null = null;
 

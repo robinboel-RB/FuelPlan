@@ -153,31 +153,35 @@ export async function startServerSession(
     return jsonResult(409, { ok: false, error: "Deze planning bestaat al." });
   }
 
+  // Bound concurrency while preserving order. Sequential publication can exceed
+  // the phone's deadline before a long session has finished scheduling.
   const scheduledEvents: ServerSessionEvent[] = [];
-
-  for (const event of session.events) {
+  async function publish(event: ServerSessionEvent): Promise<ServerSessionEvent> {
     try {
       const qstashMessageId = await scheduleSessionEvent({
         sessionId: session.sessionId,
         event
       });
-      scheduledEvents.push({
+      return {
         ...event,
         qstashMessageId,
         status: "scheduled",
         updatedAt: Date.now()
-      });
+      };
     } catch (error) {
-      scheduledEvents.push({
+      return {
         ...event,
         status: "failed",
         attempts: event.attempts + 1,
         lastError: error instanceof Error ? error.message : "QStash scheduling failed",
         updatedAt: Date.now()
-      });
+      };
     }
   }
 
+  for (let first = 0; first < session.events.length; first += 8) {
+    scheduledEvents.push(...await Promise.all(session.events.slice(first, first + 8).map(publish)));
+  }
   const scheduledEventCount = scheduledEvents.filter(
     (event) => event.status === "scheduled"
   ).length;
@@ -715,7 +719,7 @@ function parseTimeline(body: unknown): SessionTimelineInputEvent[] {
     const { watchTest, mobilePlanId } = candidate;
     const nonce = typeof mobilePlanId === "string" && MOBILE_PLAN_ID.exec(mobilePlanId)?.[1];
     if (!nonce || Object.keys(candidate).length !== 2 ||
-        (watchTest !== "garmin" && watchTest !== "coros" && watchTest !== "galaxy")) return [];
+        (watchTest !== "garmin" && watchTest !== "coros" && watchTest !== "galaxy" && watchTest !== "apple")) return [];
     return [{
       eventType: "watch-test",
       delaySeconds: 30,
@@ -733,7 +737,11 @@ function parseTimeline(body: unknown): SessionTimelineInputEvent[] {
 
   if (source.some(item => !item || typeof item !== "object" || Array.isArray(item) ||
       (typeof item.tag === "string" && item.tag.trim().startsWith("fuelplan-watch-")) ||
-      (item.eventType !== undefined && item.eventType !== "carb"))) return [];
+      (item.eventType !== undefined && !["carb", "drink", "both"].includes(item.eventType)) ||
+      (["drink", "both"].includes(item.eventType) && (
+        typeof item.tag !== "string" || !new RegExp("^fuelplan-" + item.eventType + "-[1-9][0-9]{0,3}$").test(item.tag) ||
+        typeof item.body !== "string" || !item.body.trim() || typeof item.title !== "string" || !item.title.trim() ||
+        (item.url !== undefined && item.url !== "/live-session"))))) return [];
   return (source as Record<string, unknown>[])
     .map((item) => ({
       minute: typeof item.minute === "number" ? item.minute : undefined,

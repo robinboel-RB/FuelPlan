@@ -1,4 +1,4 @@
-import { nutrition } from "@/engine/nutrition";
+import { CARB_DOSE_G, describeMoment, drinkSettings, plannedMoments, type PlanMoment } from "@/engine/nutrition";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -10,7 +10,6 @@ import type {
 } from "@/types/fuelingCore";
 
 const PYTHON_TIMEOUT_MS = 10_000;
-const CARB_DOSE_G = 30;
 const FUELING_CORE_SERVICE_PATH = "/api/fueling_core";
 
 export function parseFuelingCoreInput(
@@ -33,6 +32,13 @@ export function parseFuelingCoreInput(
   if (candidate.sessionPoints.length > 4320 ||
       (candidate.plannedCarbsPerHour != null && ![0, 30, 60].includes(candidate.plannedCarbsPerHour))) {
     return { ok: false, error: "Ongeldige sessieduur of hoeveelheid koolhydraten." };
+  }
+
+  // Reject invalid wire values. Age policy is applied when constructing the plan.
+  const drinks = drinkSettings(candidate);
+  if ((candidate.drinkInterval !== undefined && candidate.drinkInterval !== drinks.drinkInterval) ||
+      (candidate.drinkMl !== undefined && candidate.drinkMl !== drinks.drinkMl)) {
+    return { ok: false, error: "Controleer je drinkinterval en de hoeveelheid per melding." };
   }
 
   const requiredUserFields: Array<keyof FuelingCoreInput["user"]> = [
@@ -94,11 +100,11 @@ export function parseFuelingCoreInput(
 
     if (
       point.carbsEatenG !== undefined &&
-      !isFiniteNumber(point.carbsEatenG)
+      (!isFiniteNumber(point.carbsEatenG) || point.carbsEatenG < 0)
     ) {
       return {
         ok: false,
-        error: `sessionPoints[${index}].carbsEatenG must be a finite number`
+        error: `sessionPoints[${index}].carbsEatenG must be a non-negative finite number`
       };
     }
   }
@@ -169,9 +175,12 @@ export function normalizeFuelingCoreResult(raw: unknown, input?: FuelingCoreInpu
     cumulativeKcal: point.cumulative_kcal
   })) satisfies FuelingCoreTimelinePoint[];
 
-  const timeForCarbs = input
-    ? nutrition(input.sessionPoints.length, input.user.age, input.plannedCarbsPerHour).schedule
-    : result.time_for_carbs;
+  // Public calculations always include input and never suggest eating based on
+  // a raw energy threshold. Only the legacy raw-result decoder has no input.
+  const moments = input
+    ? plannedMoments(input.sessionPoints.length, input.user.age, input.plannedCarbsPerHour, input)
+    : result.time_for_carbs.map(minute => ({ minute, carbDoseG: CARB_DOSE_G, drink: false, drinkMl: 0 }));
+  const timeForCarbs = moments.filter(m => m.carbDoseG > 0).map(m => m.minute);
 
   return {
     derived: {
@@ -184,7 +193,7 @@ export function normalizeFuelingCoreResult(raw: unknown, input?: FuelingCoreInpu
     },
     timeline,
     timeForCarbs,
-    triggers: buildTriggers(timeForCarbs, timeline),
+    triggers: buildTriggers(moments, timeline),
     totalCarbsBurnedG: result.total_carbs_burned_g,
     totalKcal: result.total_kcal
   };
@@ -342,29 +351,18 @@ function resolveEngineDir() {
 }
 
 function buildTriggers(
-  timeForCarbs: number[],
+  moments: PlanMoment[],
   timeline: FuelingCoreTimelinePoint[]
 ): FuelingCoreTrigger[] {
-  return timeForCarbs.map((minute) => {
-    const point = findTimelinePoint(minute, timeline);
-
+  const points = new Map(timeline.map(point => [point.minute, point]));
+  return moments.map(moment => {
+    const point = points.get(moment.minute);
     return {
-      minute,
-      title: "Geplande portie",
-      body: "Neem 30g carbs",
-      tag: `fuelplan-carb-${minute}`,
-      carbDoseG: CARB_DOSE_G,
+      ...describeMoment(moment),
       carbReservoirG: point?.carbReservoirWithEatingG ?? 0,
       cumulativeCarbsG: point?.cumulativeCarbsG ?? 0
     };
   });
-}
-
-function findTimelinePoint(
-  minute: number,
-  timeline: FuelingCoreTimelinePoint[]
-) {
-  return timeline.find((point) => Math.round(point.minute) === Math.round(minute));
 }
 
 function isFiniteNumber(value: unknown): value is number {

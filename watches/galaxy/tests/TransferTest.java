@@ -68,6 +68,17 @@ public final class TransferTest {
             check(window.accept(now + (i == 2 ? Transfer.WINDOW_MS : 1), i != 3) == null);
             check(window.preview() == null);
         }
-        System.out.println("OK: 4956 plan inputs, URI, wire, expiry, replay, cancel, active and paused timer.");
+        String v2 = "fuelplan://plan/v2?duration=95&interval=30&drink=20&ml=200";
+        Transfer full = Transfer.parse(v2);
+        check(full.v2 && full.drink == 20 && full.ml == 200);
+        Transfer echo = Transfer.decode(full.encode(UTC), UTC);
+        check(echo.duration == 95 && echo.interval == 30 && echo.drink == 20 && echo.ml == 200);
+        check(Transfer.parse("fuelplan://plan/v2?duration=60&interval=0&drink=15&ml=0") != null);
+        for (String invalid : new String[]{v2.replace("v2", "v1"), v2.replace("drink=20", "drink=15"),
+                v2.replace("drink=20", "drink=0"), v2 + "&start=1", v2 + "&ml=0", v2 + "#x",
+                v2.replace("ml=200", "ml=250"), v2.replace("95", "75")})
+            check(Transfer.parse(invalid) == null);
+        check(Transfer.decode(ByteBuffer.wrap(full.encode(UTC)).putInt(16, 15).array(), UTC) == null);
+        System.out.println("OK: 4956 v1 inputs, v2 drink settings, URI, wire, expiry, replay, cancel and active timer.");
     }
 }

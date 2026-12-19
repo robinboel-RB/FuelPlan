@@ -69,7 +69,7 @@ describe("fueling core API helpers", () => {
     expect(result.timeForCarbs).toEqual([16]);
     expect(result.triggers[0]).toMatchObject({
       minute: 16,
-      body: "Neem 30g carbs",
+      body: "30 g koolhydraten. Haal niets in.",
       tag: "fuelplan-carb-16"
     });
   });

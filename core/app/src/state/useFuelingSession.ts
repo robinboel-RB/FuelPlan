@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LIVE_KEY, recordActivity } from "./history";
 import { clockPlan, clockSummary, type SessionPlan, type Reminder } from "@/engine/clockPlan";
-import type { FuelPlanWatchOutput } from "@/integrations/watch/types";
+import { readPending } from "./wrist";
 import {
   CoachInput,
-  CoachPlan,
+  createFuelPlanWatchOutput,
   DEFAULT_COACH_INPUT,
   IntakeEvent,
   buildFuelingCoreInput,
@@ -129,7 +129,10 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
           id: "phone-" + started.current, startMs: started.current, source: "Telefoon",
           sport: "Lopen", durationSeconds: Math.min(elapsedSeconds, sessionEndMinute * 60),
           distanceMeters: null, carbs: intakeEvents.reduce((sum,e) => sum + (e.type === "carbs" ? e.amount : 0), 0),
-          planned: calculatedFuelingPlan.triggers.filter(t => t.minute * 60 <= elapsedSeconds).length * 30
+          planned: calculatedFuelingPlan.triggers.filter(t => t.minute * 60 <= elapsedSeconds).reduce((sum,t) => sum + t.carbDoseG, 0),
+          waterMl: intakeEvents.reduce((sum,e) => sum + (e.type === "hydration" ? e.amount : 0), 0),
+          drinks: intakeEvents.filter(e => e.type === "hydration").length,
+          plannedDrinks: calculatedFuelingPlan.triggers.filter(t => t.drink && t.minute * 60 <= elapsedSeconds).length
         });
         localStorage.removeItem(LIVE_KEY);
       } else if (liveSessionStatus === "running" || liveSessionStatus === "paused") {
@@ -214,11 +217,15 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     [calculatedFuelingPlan, firedTriggerMinutes]
   );
   const watchOutput = useMemo(
-    () => createWatchOutput(plan),
+    () => createFuelPlanWatchOutput(undefined, plan),
     [plan]
   );
 
   const startSession = () => {
+    if (mode === "live" && readPending()) {
+      setStorageError("Rond je polstest eerst af bij Horloges. De training is nog niet gestart.");
+      return;
+    }
     if (mode === "live") started.current = Date.now();
     setScreen("guidance");
     setElapsedMinute(0);
@@ -295,12 +302,19 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     });
   };
 
-  const skipReminder = () => {
-    if (plan.dueCarbMinute === null) {
-      return;
-    }
+  const logDrink = () => {
+    if (!isRunning || !input.drinkInterval) return;
+    appendEvent({
+      id: `water-${Date.now()}-${intakeEvents.length}`, minute: elapsedMinute,
+      clockLabel: formatClockLabel(elapsedMinute), type: "hydration",
+      amount: plan.hydrationDoseMl, unit: "ml"
+    });
+  };
 
-    markTriggerFired(plan.dueCarbMinute);
+  const skipReminder = () => {
+    const trigger = calculatedFuelingPlan?.triggers.find(t => t.minute === elapsedMinute);
+    if (!trigger || !isRunning) return;
+    markTriggerFired(elapsedMinute);
     appendEvent({
       id: `skip-${Date.now()}`,
       minute: elapsedMinute,
@@ -308,7 +322,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
       type: "skip",
       amount: 0,
       unit: "",
-      targets: ["carbs"]
+      targets: trigger.drink ? (trigger.carbDoseG ? ["carbs", "hydration"] : ["hydration"]) : ["carbs"]
     });
   };
 
@@ -402,6 +416,7 @@ export function useFuelingSession(options: UseFuelingSessionOptions = {}) {
     backToSetup,
     takeCarbs: () => logPortion(30),
     logPortion,
+    logDrink,
     undoIntake: () => setIntakeEvents(events => events.slice(0, -1)),
     skipReminder,
     markTriggerFired,
@@ -453,18 +468,4 @@ function resolveNextPendingTrigger(
     plan.triggers.find((trigger) => !firedTriggerMinutes.includes(trigger.minute)) ??
     null
   );
-}
-
-function createWatchOutput(plan: CoachPlan): FuelPlanWatchOutput {
-  const hasCarbAction = plan.dueCarbMinute !== null || plan.nextCarbMinute < plan.sessionDurationMin;
-
-  return {
-    nextFuelAction: hasCarbAction ? "carbs" : "none",
-    carbsDoseGrams: hasCarbAction ? plan.carbDoseG : 0,
-    drinkDoseMl: 0,
-    nextActionTimerSeconds: Math.max(0, plan.nextFuelActionInMin * 60),
-    fuelBufferGrams: plan.fuelBufferG,
-    fuelDeficitGrams: plan.fuelDeficitG,
-    message: plan.fuelMessage
-  };
 }

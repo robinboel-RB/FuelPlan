@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { drinkPlan } from "@/engine/nutrition";
 import { DEFAULT_COACH_INPUT, sanitizeCoachInput, type CoachInput } from "@/engine/fuelingEngine";
 import { formatPaceInput, parsePaceToSpeedMPerMin } from "@/utils/format";
 
@@ -70,13 +71,14 @@ export function restoreProfile() {
       if (!validPlan({ ...prefs, age: input.age })) throw Error();
       input.segmentDurationMin = input.cumulativeTimeMin = prefs.segmentDurationMin;
       input.plannedCarbsPerHour = prefs.plannedCarbsPerHour;
+      Object.assign(input, drinkPlan({ ...prefs, age: input.age }));
     }
   } catch { warnings.push("Controleer je duur en meldingsritme. Je voorkeuren konden niet geladen worden."); }
   return { input, saved, warning: warnings.join(" ") };
 }
 
-export function savePreferences({ segmentDurationMin, plannedCarbsPerHour }: CoachInput) {
-  localStorage.setItem(PREFERENCES, JSON.stringify({ segmentDurationMin, plannedCarbsPerHour }));
+export function savePreferences({ segmentDurationMin, plannedCarbsPerHour, drinkInterval, drinkMl }: CoachInput) {
+  localStorage.setItem(PREFERENCES, JSON.stringify({ segmentDurationMin, plannedCarbsPerHour, drinkInterval, drinkMl }));
 }
 
 interface SetupPanelProps {
@@ -173,7 +175,8 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
     if (!validProfile(next)) return setError("Controleer de ingevulde waarden.");
     const clean = sanitizeCoachInput(next);
     try {
-      const { segmentDurationMin, cumulativeTimeMin, plannedCarbsPerHour, ...profile } = clean;
+      const { segmentDurationMin, cumulativeTimeMin, plannedCarbsPerHour, drinkInterval, drinkMl, ...profile } = clean;
+      savePreferences(clean);
       localStorage.setItem(PROFILE, JSON.stringify(profile));
     } catch {
       setError("Bewaren mislukt. Controleer of deze browser lokale opslag toelaat.");
@@ -238,7 +241,7 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
         {issue("pace") && <p className="account-error" id="error-pace">{issue("pace")}</p>}
       </div>
     </div>
-    {!errors.age && next.age < 18 && <p className="fp-notice">Voor lopers jonger dan 18 jaar staan eetmeldingen uit.</p>}
+    {!errors.age && next.age < 18 && <p className="fp-notice">Voor lopers jonger dan 18 jaar staan eet- en drinkmeldingen uit.</p>}
     <details ref={advancedPanel} className="fp-details account-advanced">
       <summary>Geavanceerde instellingen</summary>
       <fieldset>

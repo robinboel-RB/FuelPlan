@@ -32,8 +32,8 @@ def validate_sources():
     icon = resources.find("bitmap[@id='Icon']")
     require(icon is not None and app.get("launcherIcon") == "@Drawables.Icon", "Missing launcher icon")
     ET.parse(ROOT / "resources" / icon.attrib["filename"])
-    for key, default, minimum, maximum in (("DurationMin", "0", "0", "1440"),
-                                            ("IntervalMin", "60", "30", "120")):
+    require(app.get("minApiLevel") == "3.2.0", "DataFieldAlert requires API 3.2.0")
+    for key, default, minimum, maximum in (("PlanCode", "0", "0", "144024396"),):
         prop = resources.find(f"properties/property[@id='{key}']")
         require(prop is not None and prop.get("type") == "number" and prop.text == default, key)
         field = resources.find(f"settings/setting[@propertyKey='@Properties.{key}']")
@@ -44,7 +44,7 @@ def validate_sources():
     require(f"class {app.attrib['entry']} extends Application.AppBase" in source, "Unknown entry point")
     tests = (ROOT / "source/Tests.mc").read_text()
     names = re.findall(r"\(:test\)\s+function\s+(\w+)\(", tests)
-    require({"boundaries", "inactive"}.issubset(names), "Missing device tests")
+    require({"boundaries", "inactive", "hydration", "rehearsal"}.issubset(names), "Missing device tests")
     print("XML, resource references and device matrix OK (not a native build).", flush=True)
     return names
 

@@ -116,3 +116,26 @@ jobs:
           path: watches/galaxy/phone/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  apple-workout:
+    runs-on: macos-15
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: watches/apple
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check plan links, timing and merged steps
+        run: |
+          swiftc Sources/Plan.swift Sources/Summary.swift Tests/main.swift -o "$RUNNER_TEMP/plan-check"
+          "$RUNNER_TEMP/plan-check"
+      - name: Build unsigned iPhone app with WorkoutKit
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -project FuelPlan.xcodeproj -target FuelPlan -configuration Debug \
+            -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build

@@ -80,7 +80,7 @@
   background:#2c3b30;
   color:var(--accent);
 }
-.account-devices { grid-template-columns:1.35fr 1fr 1fr; }
+.account-devices { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .account-devices button { font-size:clamp(.8rem,3.55vw,.9rem); }
 .account-stats {
   display:flex;

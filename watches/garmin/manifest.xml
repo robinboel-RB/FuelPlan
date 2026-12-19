@@ -1,7 +1,7 @@
 <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
     <iq:application id="2269f79434754509ae2a666dc52dc4c8" type="datafield"
         name="@Strings.AppName" entry="FuelPlanApp" launcherIcon="@Drawables.Icon"
-        minApiLevel="2.4.0">
+        minApiLevel="3.2.0">
         <iq:products>
             <iq:product id="fr255"/>
             <iq:product id="fr265"/>

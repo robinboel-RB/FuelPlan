@@ -70,3 +70,7 @@
   .lc-next { padding-block: .6rem; }
   .fp-live .lc-portions button { min-height: 3.25rem; }
 }
+.lc-water { color: #88d9fb; }
+.fp-live .lc-portions .lc-drink { grid-column: 1 / -1; color: #9ce3ff; font-size: 1rem; min-height: 3rem; background: #112931; border-color: #285466; }
+.lc-next.lc-due p { flex-wrap: wrap; }
+.lc-next.lc-due strong { flex-shrink: 1; white-space: normal; overflow-wrap: anywhere; }

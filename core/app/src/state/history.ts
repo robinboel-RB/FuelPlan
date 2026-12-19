@@ -9,6 +9,9 @@ export type Activity = ActivitySummary & {
   importId?: string;
   carbs?: number;
   planned?: number;
+  waterMl?: number;
+  drinks?: number;
+  plannedDrinks?: number;
   notes?: string;
 };
 
@@ -18,7 +21,7 @@ function validRow(x: Activity) {
     Number.isSafeInteger(x.durationSeconds) && x.durationSeconds >= 0 &&
     (x.distanceMeters === null || (Number.isFinite(x.distanceMeters) && x.distanceMeters >= 0)) &&
     (x.notes === undefined || typeof x.notes === "string") &&
-    [x.carbs, x.planned].every(n => n === undefined || (Number.isFinite(n) && n >= 0));
+    [x.carbs, x.planned, x.waterMl, x.drinks, x.plannedDrinks].every(n => n === undefined || (Number.isFinite(n) && n >= 0));
 }
 
 export function readHistory(): Activity[] {

@@ -387,3 +387,12 @@ button, a { overflow-wrap:anywhere; }
   .fp-nav a[aria-current], .fp-shell [aria-pressed=true] { outline:2px solid Highlight; outline-offset:-3px; }
   .fp-primary, .fp-secondary { border:1px solid ButtonText; }
 }
+
+.fp-drinks { padding-block: .52rem; margin-bottom: .35rem; }
+.fp-drinks .fp-rhythm:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.fp-drinks .fp-rhythm + .fp-rhythm { margin-top: .35rem; }
+.fp-drinks .fp-rhythm span:first-child svg, .fp-drinks .fp-select { color: #88d9fb; }
+.fp-drinks p { padding: .5rem 0; font-size: .85rem; }
+.fp-cues { max-height: 15rem; overflow: auto; font-variant-numeric: tabular-nums; }
+.fp-cues li { display: flex; padding: .5rem 0; gap: 1.2rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.fp-cues time { color: var(--muted); min-width: 4ch; }

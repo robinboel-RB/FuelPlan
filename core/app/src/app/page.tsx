@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { LIVE_KEY, SERVER_PLAN_KEY } from "@/state/history";
 import { ACTIVE_SESSION_INPUT_KEY, useFuelingSession } from "@/state/useFuelingSession";
 import { TrainingLog } from "@/components/TrainingLog";
-import { nutrition } from "@/engine/nutrition";
+import { drinkPlan, nutrition, plannedMoments } from "@/engine/nutrition";
 import type { CoachInput } from "@/engine/fuelingEngine";
 import { GuidancePanel } from "@/ui/GuidancePanel";
 import { Navigation, pages, useWatchState, type Page } from "@/ui/Navigation";
@@ -83,8 +83,14 @@ export default function HomePage() {
   }, [page, loaded]);
 
   const { interval, schedule } = nutrition(input.segmentDurationMin, input.age, input.plannedCarbsPerHour);
+  const moments = plannedMoments(input.segmentDurationMin, input.age, input.plannedCarbsPerHour, input);
   const latest = session.calculationStatus === "ready" && session.plan.sessionDurationMin === input.segmentDurationMin &&
-    session.plan.carbSchedule.join() === schedule.join();
+    session.plan.carbSchedule.join() === schedule.join() &&
+    session.calculatedFuelingPlan?.triggers.length === moments.length &&
+    moments.every((m, i) => {
+      const t = session.calculatedFuelingPlan?.triggers[i];
+      return t?.minute === m.minute && !!t.drink === m.drink && (t.drinkMl || 0) === m.drinkMl;
+    });
   const watchInput = active ? active.input : input;
   function changePlan(next: CoachInput) {
     setInput(next);
@@ -115,7 +121,7 @@ export default function HomePage() {
         {page === "home" && !active && <RunPlan watch={watch} input={input} saved={saved} schedule={schedule} onChange={changePlan}
           ready={latest} offline={session.offlinePlan} energy={session.plan.totalKcal} error={session.calculationError} open={session.startLiveSession}/>}
         {(page === "history" || page === "log") && (watchInput || page === "history" ?
-          <TrainingLog duration={watchInput?.segmentDurationMin ?? input.segmentDurationMin}
+          <TrainingLog {...drinkPlan(watchInput ?? input)} duration={watchInput?.segmentDurationMin ?? input.segmentDurationMin}
             busy={!!active || !!serverWarning}
             interval={active?.input ? nutrition(active.input.segmentDurationMin, active.input.age, active.input.plannedCarbsPerHour).interval : interval}
             view={page === "history" ? "history" : "watch"}/> :
@@ -126,7 +132,7 @@ export default function HomePage() {
           setWarning("");
         }}/>}
         {page === "simulation" && (active ? <p className="fp-notice">Rond eerst je echte training af om de simulatie te testen.</p> :
-          <GuidancePanel duration={input.segmentDurationMin} schedule={schedule}/>)}
+          <GuidancePanel duration={input.segmentDurationMin} moments={moments}/>)}
       </>}
     </main>
   </div>;

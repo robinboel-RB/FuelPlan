@@ -1,0 +1,35 @@
+name: FuelPlan
+targets:
+  FuelPlan:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: be.fuelplan.workout
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    entitlements:
+      path: FuelPlan.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: FuelPlan Work-out
+        NSHealthShareUsageDescription: Bekijk recente trainingen en bewaar zelf één samenvatting voor je lokale FuelPlan-historiek.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.garmin.tcx
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [tcx]
+        CFBundleURLTypes:
+          - CFBundleURLName: be.fuelplan.workout
+            CFBundleURLSchemes: [fuelplanworkout]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
