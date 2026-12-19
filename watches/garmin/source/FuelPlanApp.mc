@@ -27,62 +27,116 @@ class FuelPlanApp extends Application.AppBase {
 
 class FuelPlanField extends WatchUi.SimpleDataField {
     private var _timer;
+    private var _profile;
+    private var _receipt;
 
     function initialize() {
         SimpleDataField.initialize();
         label = "FuelPlan";
         _timer = new PlanTimer();
+        try {
+            _receipt = Application.Storage.getValue("LastFuelCue");
+        } catch (e) {
+            _receipt = null;
+        }
         loadPlan();
     }
 
-    function loadPlan() {
-        _timer.configure(Application.Properties.getValue("PlanCode"));
+    function sport() {
+        var profile = Activity.getProfileInfo();
+        return profile == null ? null : profile.sport;
     }
+
+    function loadPlan() {
+        _profile = sport();
+        _timer.configureSport(_profile,
+            Application.Properties.getValue("PlanCode"),
+            Application.Properties.getValue("BikeCode"));
+    }
+
+    // START is also sent after a manual stop and when the field is loaded
+    // mid-activity. Only a reset, or a new activity identity, clears history.
+    function onTimerStart() {
+        loadPlan();
+        _timer.resume();
+    }
+
+    function onTimerPause() { _timer.suspend(); }
+    function onTimerStop() { _timer.suspend(); }
+    function onTimerResume() { _timer.resume(); }
 
     function onTimerReset() {
         _timer.reset();
+        _timer.suspend();
+        _receipt = null;
     }
 
     function compute(info) {
+        if (sport() != _profile) { loadPlan(); }
+        if (info.timerState == Activity.TIMER_STATE_ON && info.startTime != null) {
+            _timer.identify(info.startTime.value(), _receipt);
+        }
         var message = _timer.update(info.timerTime, info.timerState);
         if (_timer.notifyNow) {
             try {
-                showAlert(new PlanAlert(message));
+                showAlert(new PlanAlert(message, _timer));
             } catch (e) {
-                // A competing Garmin alert must not interrupt the data field.
+                _timer.retry();
             }
         }
         return message;
     }
 }
 
-// API 3.2+: the activity's Connect IQ alert setting must be enabled.
-// Only vibrate when Garmin presents this alert. A redraw is not a new event.
+// Garmin can paint after a pause or after another alert. Recheck the live
+// activity on first display and redraw; a queued view is not proof of display.
 class PlanAlert extends WatchUi.DataFieldAlert {
     private var _message;
+    private var _timer;
+    private var _ticket;
     private var _shown = false;
 
-    function initialize(message) {
+    function initialize(message, timer) {
         DataFieldAlert.initialize();
         _message = message;
+        _timer = timer;
+        _ticket = timer.ticket;
     }
 
     function onUpdate(dc) {
+        var info = Activity.getActivityInfo();
+        var id = info.startTime == null ? null : info.startTime.value();
+        var valid = _timer.isCurrent(_ticket, info.timerTime, info.timerState, id);
+        var text = valid ? _message : "Vervallen";
         var w = dc.getWidth();
         var h = dc.getHeight();
         var align = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var font = Graphics.FONT_MEDIUM;
-        if (dc.getTextWidthInPixels(_message, font) > w * 9 / 10) {
+        if (dc.getTextWidthInPixels(text, font) > w * 9 / 10) {
             font = Graphics.FONT_SMALL;
         }
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         dc.drawText(w / 2, h / 3, Graphics.FONT_SMALL, "FuelPlan", align);
         dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_BLACK);
-        dc.drawText(w / 2, h * 3 / 5, font, _message, align);
-        if (!_shown && (Attention has :vibrate)) {
+        dc.drawText(w / 2, h * 3 / 5, font, text, align);
+        if (valid && !_shown) {
             _shown = true;
-            Attention.vibrate([new Attention.VibeProfile(80, 450)]);
+            var receipt = _timer.displayed();
+            if (receipt != null) {
+                try {
+                    Application.Storage.setValue("LastFuelCue", receipt);
+                } catch (e) {
+                    // In-memory de-duplication remains active if storage is full.
+                }
+            }
+            if (Attention has :vibrate) {
+                try {
+                    Attention.vibrate([new Attention.VibeProfile(80, 450)]);
+                } catch (e) {
+                    // A device without vibration still shows the data field.
+                }
+            }
         }
     }
 }
@@ -95,17 +149,86 @@ class PlanTimer {
     private var _drink = 0;
     private var _volume = 0;
     private var _test = false;
+    private var _code = -1;
+    private var _start = null;
     private var _last = -1;
+    private var _queued = -1;
+    private var _suspended = false;
+    private var _failures = 0;
+    private var _failureMinute = -1;
     var notifyNow = false;
+    var ticket = 0;
 
     function initialize() {}
 
-    function reset() {
-        _last = -1;
+    function cancelAlert() {
+        if (_queued >= 0) { ticket++; }
+        _queued = -1;
         notifyNow = false;
     }
 
+    function reset() {
+        cancelAlert();
+        _last = -1;
+        _start = null;
+        _failures = 0;
+        _suspended = false;
+    }
+
+    function suspend() {
+        cancelAlert();
+        _suspended = true;
+    }
+
+    function resume() {
+        _suspended = false;
+    }
+
+    function identify(start, receipt) {
+        if (_start == start) { return; }
+        if (_start != null) {
+            cancelAlert();
+            _last = -1;
+            _failures = 0;
+        }
+        _start = start;
+        if (receipt instanceof Lang.Array && receipt.size() == 2 &&
+            receipt[0] == start && receipt[1] instanceof Lang.Number &&
+            receipt[1] > _last && receipt[1] < 1440) {
+            _last = receipt[1];
+            if (_queued > 0 && _queued <= _last) { cancelAlert(); }
+        }
+    }
+
+    function isCurrent(token, ms, state, start) {
+        return token == ticket && _queued > 0 && !_suspended &&
+            state == Activity.TIMER_STATE_ON && ms != null &&
+            ms / 60000 == _queued && (_start == null || start == null || start == _start);
+    }
+
+    function displayed() {
+        _last = _queued;
+        return _start == null ? null : [_start, _last];
+    }
+
+    // Limit synchronous showAlert failures to three attempts per active minute.
+    function retry() {
+        _failureMinute = _queued;
+        _failures++;
+        cancelAlert();
+    }
+
+    function configureSport(sport, running, cycling) {
+        if (sport == Activity.SPORT_RUNNING) { configure(running); }
+        else if (sport == Activity.SPORT_CYCLING) { configure(cycling); }
+        else { configure(0); }
+    }
+
     function configure(code) {
+        if (code instanceof Lang.Number && code == _code && code >= 0) { return; }
+        _code = code;
+        cancelAlert();
+        _failures = 0;
         // Fail closed on bad input. Never reuse an earlier valid plan.
         _duration = -1;
         _food = 0;
@@ -151,18 +274,22 @@ class PlanTimer {
         if (!_test && _food == 0 && _drink == 0) { return "Uit"; }
         if (ms == null || ms < 0 || state == null) { return "--"; }
         var minute = ms / 60000;
-        if (minute >= _duration) { return "Einde"; }
-        if (state != Activity.TIMER_STATE_ON) {
+        if (minute != _failureMinute) { _failures = 0; }
+        if (_queued >= 0 && _queued != minute) { cancelAlert(); }
+        if (state != Activity.TIMER_STATE_ON || _suspended) {
+            cancelAlert();
             return state == Activity.TIMER_STATE_OFF ? "Start" : "Pauze";
         }
+        if (minute >= _duration) { return "Einde"; }
 
         // A combined event occupies one active minute. Never look back to
         // earlier windows, and never re-alert after a pause or Auto Pause.
         var food = _food > 0 && minute > 0 && minute % _food == 0;
         var drink = _drink > 0 && minute > 0 && minute % _drink == 0;
         if (food || drink || (_test && minute == 1)) {
-            if (_last < minute) {
-                _last = minute;
+            if (_last < minute && _queued != minute && _failures < 3) {
+                ticket++;
+                _queued = minute;
                 notifyNow = true;
             }
             if (_test) { return "TEST"; }

@@ -2,20 +2,34 @@
 
 Gebruik voor een training **met je telefoon** de [gewone installatie](../../README.md) en de polstest. Je hebt dan geen aparte watch-app nodig. De onderstaande optie is voor wie op de pols wil trainen **zonder telefoon**.
 
-## Versie 0.3.0 voor Wear OS
+## Autostart in testversie 0.4.0
+
+De plancode werkt met enkel de Wear OS-app. Voor deze route heb je geen Android-app op je telefoon nodig.
+
+1. Open [je horlogeplan](https://app-phi-flame-83.vercel.app/?start=watch#log). Onder **Hoe installeer ik de horlogeapp?** vind je de eenmalige stappen voor de APK via een computer en [draadloze foutopsporing](https://developer.samsung.com/health/sensor/guide/connect-watch.html). De testapp staat niet in de Play Store.
+2. Kies op Home je sport, duur en ritme. Tik op het horloge in FuelPlan op **Plancode → Bekijk plan → Overnemen**. Vergelijk je schema. De code bevat alleen de duur en beide intervallen met een eventuele drinkportie. De controlecijfers helpen tikfouten herkennen. Je sport kies je op het horloge.
+3. Kies **Autostart → Lopen of Fietsen → 18+ · Inschakelen**. Geef de gevraagde rechten en controleer het gekozen profiel. Voor een nieuw plan herhaal je stap 2 en 3. De telefoon past het plan op de pols nooit vanzelf aan.
+4. Start de sport op je horloge. Bij **FuelPlan gestart** loopt het plan. Controleer de [eerste test](../../docs/POLSTEST.md) voordat je op de meldingen vertrouwt. Pauzeer en hervat ook in FuelPlan. Als een eindsignaal uitblijft, stop je op de pols via **Pauze → Afronden**.
+5. Een ontvangen eindsignaal sluit de timer af. Je plan blijft klaar voor de volgende training. De laatste tien resultaten blijven op het horloge onder **Vorige trainingen**. De optionele Android-app is alleen nodig voor de overdracht van resultaten of als alternatief voor de plancode.
+
+De app vraagt [passieve trainingsstatus](https://developer.android.com/reference/androidx/health/services/client/PassiveMonitoringClient) op het horloge. Alleen een nieuwe, actieve training van een andere app met een bekend, passend sporttype en een starttijd van maximaal twee minuten geleden telt. Lopen omvat ook de loopband, fietsen omvat ook hometrainer en mountainbike. Deze koppeling leest geen hartslag, locatie of privémeldingen. De timer verwerkt bij de start de verstreken seconden. Hij stopt bij een passieve status of slaap. Bij herstart van het horloge wordt de luisterfunctie opnieuw geregistreerd en wordt een onderbroken automatische training afgesloten. Een lopende manuele timer houdt voorrang.
+
+Wear OS en de sportapp moeten de [status en het sporttype](https://developer.android.com/reference/androidx/health/services/client/data/UserActivityInfo) delen. De app controleert wat het toestel ondersteunt. Dat garandeert geen tijdige signalen van Samsung Health. Bij een ontbrekende startmelding open je FuelPlan en controleer je eerst de timer. Staat hij stil, start hem dan op het horloge. Gebruik telkens één bron voor seintjes.
+
+## Optionele overdracht via Android
 
 De Android-app kan nu je eet- én drinkritme naar de zelfstandige timer sturen. Samenvallende momenten geven één melding. Je bevestigt eten en drinken apart, kan pauzeren en neemt na afloop je bevestigde innames mee naar Historiek. De overdracht loopt via Google Play-services. Het trainingsschema werkt na ontvangst op het horloge zelf.
 
 De doeltoestellen zijn [Galaxy Watch4 en latere Galaxy Watches met Wear OS](https://developer.samsung.com/galaxy-watch-tizen/notice.html) vanaf API 30. De koppeling vraagt een Android-telefoon vanaf API 26 die aan de vereisten van je horloge voldoet. De testapps horen bij dezelfde build en ondertekening. De oudere Tizen-horloges ondersteunen deze app niet. Fysieke controle blijft nodig.
 
-### Plan klaarzetten
+### Plan overdragen met twee apps
 
-1. Koppel je horloge aan je telefoon en zet bluetooth en automatische tijd aan. Installeer op beide toestellen de bijbehorende testapp uit dezelfde build van versie 0.3.0 of hoger. Voor deze optie zijn twee installaties nodig.
+1. Koppel je horloge aan je telefoon en zet bluetooth en automatische tijd aan. Installeer op beide toestellen de bijbehorende testapp uit dezelfde build van versie 0.4.0. Voor deze optie zijn twee installaties nodig.
 2. Open FuelPlan in Chrome op Android. Maak op Home je plan van 15 tot 720 hele minuten. Als volwassene kan je voor een training langer dan 75 minuten 30 g om de 30 of 60 minuten kiezen. Drinkmeldingen kan je apart instellen op 15, 20, 30 of 60 minuten. Kies een dorstcheck of je eigen vooraf geteste portie. De app laat voor dit schema maximaal 600 ml per uur toe. Dit is een softwaregrens.
 3. Kies **Horloges → Galaxy Watch → Zonder telefoon trainen → Ik heb de twee testapps**. Laat de telefoontimer uit. Op je horloge kies je **Van telefoon**. Laat dat scherm open. Tik binnen 60 seconden in Chrome op **Open FuelPlan op Android**. Controleer het voorstel en kies **Stuur naar mijn horloge**.
 4. Ontvangst betekent dat je horloge het voorstel toont. Alleen **Overnemen** op het horloge vervangt je instellingen. Tik binnen 60 seconden of kies **Annuleren**. Een lopende of gepauzeerde sessie blokkeert de overdracht.
-5. Kies op het horloge **Ook achtergrond** voor een seintje als het scherm slaapt. Geef toestemming voor meldingen. Zie je **Exacte alarmen toestaan**, dan kan je die speciale toegang inschakelen voor een betere timing. Controleer de status bovenaan vóór je op **Start** tikt.
-6. Laat je telefoon pas achter nadat je de instellingen en trillingen op je eigen toestel hebt getest. De browser leest de toestand van het horloge niet uit. Start en pauzeer een eventuele sportregistratie in Samsung Health apart.
+5. Kies **Autostart** zoals hierboven, of werk met de manuele timer. Kies daarvoor op het horloge **Ook achtergrond** voor een seintje als het scherm slaapt. Geef toestemming voor meldingen. Zie je **Exacte alarmen toestaan**, dan kan je die speciale toegang inschakelen voor een betere timing. Controleer de status bovenaan vóór je op **Start** tikt.
+6. Laat je telefoon pas achter nadat je de instellingen en trillingen op je eigen toestel hebt getest. De browser leest de toestand van het horloge niet uit. Pauzeer en hervat ook in FuelPlan.
 
 ### Tijdens en na de training
 
@@ -27,7 +41,7 @@ De doeltoestellen zijn [Galaxy Watch4 en latere Galaxy Watches met Wear OS](http
 
 ### Timing en manuele bediening
 
-Je kan ook rechtstreeks op het horloge een timer starten. **Seintjes uit** is standaard en is de stand voor wie jonger is dan 18. Volwassenen met een eigen plan kunnen **Voorgrond** of **Ook achtergrond** kiezen en hun intervallen manueel instellen. Op de pols kan je een dorstcheck om de 30 minuten kiezen. Voor andere drinkritmes stuur je het schema vanuit Chrome.
+Je kan ook rechtstreeks op het horloge een timer starten. **Seintjes uit** is standaard en is de stand voor wie jonger is dan 18. Volwassenen met een eigen plan kunnen **Voorgrond** of **Ook achtergrond** kiezen en hun intervallen manueel instellen. Op de pols kan je een dorstcheck om de 30 minuten kiezen. Voor andere drinkritmes neem je de plancode over of stuur je het schema vanuit Chrome.
 
 * Op de [voorgrond](https://developer.android.com/training/wearables/always-on) probeert de app één korte trilling te geven zodra een moment begint. Een verlopen seintje wordt niet opnieuw afgespeeld.
 * Op de achtergrond gebruikt de app [lokale Android-alarmen](https://developer.android.com/develop/background-work/services/alarms). Met toestemming gebruikt ze een exact alarm. Bij ontbrekende speciale toegang plant ze een minder precies alarm en toont ze een waarschuwing. Bij geweigerde [meldingen](https://developer.android.com/develop/ui/compose/notifications/notification-permission) blijft alleen de voorgrondstand beschikbaar. Controleer het kanaal **Plancontrole**.

@@ -4,6 +4,7 @@ import { parseActivity, MAX_ACTIVITY_BYTES } from "@/integrations/watch/activity
 import { Activity, HISTORY_KEY, readHistory, recordActivity, importedRow, findMatch, isDuplicate } from "@/state/history";
 
 import { type Sport } from "@/engine/fuelingEngine";
+import { prefersWatch, readPending } from "@/state/wrist";
 import { WatchSetup } from "./WatchSetup";
 import { GarminTransfer } from "./GarminTransfer";
 import { brands, type Device } from "./WristTest";
@@ -44,9 +45,13 @@ export function TrainingLog({ sport, interval, duration, drinkInterval, drinkMl,
     setPending(null);
     report("");
     try {
-      const last = localStorage.getItem(DEVICE_KEY);
+      const last = (view === "watch" && readPending()?.device) || localStorage.getItem(DEVICE_KEY);
       if (devices.some(name => name === last)) select(last as Device);
-      else if (/iPhone/i.test(navigator.userAgent)) select("Apple Watch");
+      else {
+        const preferred = /iPhone/i.test(navigator.userAgent) ? "Apple Watch" : "Galaxy Watch";
+        select(preferred);
+        if (view === "watch" && prefersWatch()) localStorage.setItem(DEVICE_KEY, preferred);
+      }
       setRows(readHistory());
       setUnreadable(false);
     } catch { setUnreadable(true); }
@@ -107,16 +112,15 @@ export function TrainingLog({ sport, interval, duration, drinkInterval, drinkMl,
   </div>;
   if (view === "watch") return <section id="log" className="fp-card space-y-4">
     {busy ? <p className="fp-notice">Rond eerst je webtraining af en controleer of je meldingen gestopt zijn. Zo vermijd je dubbele seintjes.</p> : <>
-      <WatchSetup device={device} choose={choose}/>
-      {device !== "Ander horloge" && <details className="fp-details fp-offline" key={device}>
-        <summary>Zonder telefoon trainen</summary>
-        <p className="fp-copy mb-3">Optioneel voor {duration} min. Laat automatische meldingen op je telefoon uit als je deze optie gebruikt.</p>
-        {sport === "triathlon" && device !== "Galaxy Watch" ?
+      <WatchSetup device={device} choose={choose}>
+      <div className="fp-offline" key={device + ":" + sport + ":" + duration}>
+        {sport === "triathlon" ?
           <p className="fp-notice">Voor de combinatie van fietsen en lopen gebruik je de livecoach na het zwemmen. Voor een afzonderlijke discipline kies je Lopen of Fietsen op Home.</p> :
           device === "Garmin" ? <GarminTransfer {...transfer}/> :
           device === "Galaxy Watch" ? <GalaxyTransfer {...transfer} sport={sport} onImport={() => setRows(readHistory())}/> :
           device === "Apple Watch" ? <AppleTransfer {...transfer}/> : <CorosTransfer {...transfer}/>}
-      </details>}
+      </div>
+      </WatchSetup>
     </>}
     <div className="account-foot">
       <a href="#home" className="fp-text-link">Terug naar Home</a>

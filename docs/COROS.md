@@ -2,6 +2,37 @@
 
 Kies voor de start één bron voor je meldingen. Met je telefoon krijg je de tekst van FuelPlan. Zonder telefoon gebruik je het herhaalde alarm van het horloge zelf. Een melding telt nooit automatisch als inname. De accountkoppeling geeft geen livehartslag door. Je kan op sommige modellen apart [hartslag uitzenden](https://support.coros.com/hc/en-us/articles/360040256991-Broadcasting-Heart-Rate) en in een geschikte browser een bluetoothverbinding maken met de livecoach.
 
+## Start alleen op je horloge
+
+Stel vooraf in FuelPlan je sport, duur en ritmes in. Ga naar **Horloges → COROS → Zonder telefoon trainen**. Kies de methode die bij je schema past. Bij de start van je activiteit kan je je telefoon thuislaten. Het horloge geeft de seintjes zelf. COROS opent de FuelPlan-webapp niet en registreert geen bevestigde innames voor je.
+
+| Plan van drie uur | Eenmalig klaarzetten | Wat je op de dag zelf start |
+| --- | --- | --- |
+| Elke 30 minuten eten | Nutrition Alert om de 30 minuten | Dezelfde sport op je COROS |
+| Elke 30 minuten eten en om de 15 minuten een drinkmoment | Nutrition Alert om de 15 minuten. Elke tweede keer vallen beide samen. | Dezelfde sport op je COROS |
+| Elke 30 minuten eten en om de 20 minuten een drinkmoment | Drie sets van vier tijdsblokken van 20, 10, 10 en 20 minuten. Zet Nutrition Alert uit. | De opgeslagen training met Auto Advance |
+| Geen momenten vóór de finish | Schakel een eerder alarm uit | Je gewone activiteit |
+
+### Eén vast alarm op je horloge
+
+1. Kies je sportmodus. Open **Activity Alert → Nutrition Alert** en stel de getoonde tijd zelf in. COROS ondersteunt [intervallen van 5 tot 60 minuten](https://support.coros.com/hc/en-us/articles/4956724088468-Setting-Up-Nutrition-Alerts) voor bepaalde sporten. Voor een korte proef kan je tijdelijk vijf minuten kiezen. Zet daarna je eigen ritme terug.
+2. Druk op **Start** bij die sport. Je krijgt telkens hetzelfde seintje. Bekijk dus vooraf welke porties bij welke trainingstijd horen. Wijzig bij een ander plan ook het alarm op het horloge.
+3. Pauzeer, hervat en stop op het horloge. Een vast alarm kent de geplande eindtijd niet. Sla een seintje op de finish over. Controleer op jouw model of de timing na een pauze klopt en of je de trilling voelt.
+
+### Een opgeslagen training voor wisselende intervallen
+
+Met de [COROS-trainingsbibliotheek](https://support.coros.com/hc/en-us/articles/47285577958932-Create-Custom-Workouts-in-Your-COROS-App) kan je vooraf een loop- of fietstraining aanmaken die op de juiste tijdstippen van blok wisselt. Deze methode werkt ook als je sportmodus geen Nutrition Alert heeft, maar wel gestructureerde trainingen ondersteunt.
+
+1. Neem in FuelPlan de **blokduren** over. **Kopieer blokken en momenten** maakt een tekstlijst voor eigen gebruik. Je maakt de training zelf aan in de COROS-app. Deel de lijst alleen als je dat wilt.
+2. Kies in de COROS-app **Profile → Workout Library → Create → Run** of **Bike**. Gebruik de naam uit FuelPlan. Maak elk blok aan als **Training** met doel **Time** en intensiteit **Not set**. Sleep herhaalde blokken op elkaar om een set te maken en stel het aantal herhalingen in. Voeg een eventuele restduur toe na de laatste volledige set. Extra opwarming, rust of afkoeling zou de timing wijzigen.
+3. Kies **Save → Send to Device**. Open **Workouts** op je horloge. Controleer onder **View** de volgorde, de duur van het eerste blok en de totale duur. Bij zeer lange trainingen kan de app of het toestel een limiet opleggen. Start alleen met een volledig overgenomen plan.
+4. Zet **Nutrition Alert** uit en [**Auto Advance**](https://support.coros.com/hc/en-us/articles/360044426251-How-to-Follow-Structured-Workouts-on-COROS-Watches) aan. Kies eventueel **Finish Pause** voor een automatische pauze aan de finish. Test eerst met twee blokken van één minuut. Controleer of je een waarschuwing krijgt en de volgende stap vanzelf begint.
+5. Kies bij vertrek **Workouts → je opgeslagen training → Start**. Een gewone losse activiteit volgt deze blokken niet. Het horloge kondigt de wissel kort van tevoren aan. De tekst en porties uit FuelPlan staan op de plankaart. Kijk naar de trainingstijd en sla geen blokken over. De laatste stap eindigt zonder extra portie.
+
+In het voorbeeld van drie uur vallen de wissels op minuut 20, 30, 40, 60, 80, 90, 100, 120, 140, 150 en 160. Op minuut 60 en 120 vallen beide momenten samen. Minuut 180 is het einde. Een melding telt nooit automatisch als inname. Haal gemiste porties niet in.
+
+Een geplande hoeveelheid drinken is je eigen keuze en kan je aanpassen aan je dorst. De grens van 600 ml per uur in de app is een softwarelimiet, geen persoonlijk streefdoel. Zie de [richtlijn over individuele vochtbehoefte](https://pmc.ncbi.nlm.nih.gov/articles/PMC5634236/).
+
 ## Met je telefoon
 
 1. Kies **Horloges → COROS**. Geef FuelPlan toestemming om meldingen te sturen en zet de app of de browser aan in de COROS-app. Op sommige telefoons valt die onder **Other**.
@@ -9,21 +40,6 @@ Kies voor de start één bron voor je meldingen. Met je telefoon krijg je de tek
 3. Start de livecoach met internet en bluetooth. Wacht tot de meldingen zijn ingepland. Pauzeer en hervat je horloge en de livecoach afzonderlijk. Registreer je inname op je telefoon wanneer dat veilig kan.
 
 Volgens [COROS](https://support.coros.com/hc/en-us/articles/360039841292-Using-Notifications-During-Workouts) kan je meldingen tijdens een activiteit niet uitklappen of beheren. De oorspronkelijke PACE ondersteunt deze doorgifte tijdens trainingen niet.
-
-## Zonder telefoon
-
-Open **Horloges → COROS → Zonder telefoon trainen**. De kaart berekent het ritme van de geplande eetmomenten en drinkmomenten samen. COROS kan één vast alarm om de 5 tot 60 minuten herhalen. Controleer op je eigen horloge of de sportmodus [Nutrition Alert](https://support.coros.com/hc/en-us/articles/4956724088468-Setting-Up-Nutrition-Alerts) aanbiedt.
-
-| Plan voor 180 minuten | Wat je op de COROS instelt |
-| --- | --- |
-| Elke 30 minuten eten | 30 min. Je geplande momenten zijn 30, 60, 90, 120 en 150 min. |
-| Elke 30 minuten eten en elke 15 minuten een drinkmoment | 15 min. Elke tweede keer vallen beide samen. |
-| Elke 30 minuten eten en elke 20 minuten een drinkmoment | Laat het vaste alarm uit. Gebruik de telefoon voor het wisselende ritme. |
-| Geen momenten vóór de finish | Laat het alarm uit. |
-
-Kies je sport op het horloge, open **Activity Alert → Nutrition Alert** en stel de getoonde tijd zelf in. Het alarm geeft telkens hetzelfde signaal. Bekijk vooraf de porties op de kaart. Een geplande hoeveelheid drinken is je eigen keuze en kan je aanpassen aan je dorst. De grens van 600 ml per uur in de app is een softwarelimiet, geen persoonlijk streefdoel. Zie de [richtlijn over individuele vochtbehoefte](https://pmc.ncbi.nlm.nih.gov/articles/PMC5634236/).
-
-Start, pauzeer, hervat en stop op je horloge. Start geen tweede meldingenschema in de livecoach. Sla een seintje aan de finish over. Synchroniseer na je training met de COROS-app.
 
 ## Eenmalig ophalen via je COROS-account
 
@@ -61,7 +77,7 @@ De tests in `core/app/tests/unit/activityImport.test.ts`, `core/app/tests/unit/f
 
 De test importeert in beide volgordes twee rondes van 5 km met 122 meetpunten en een pauze van twee minuten. Verwacht resultaat na herladen is één training van 10 km en 60 actieve minuten. De test controleert ook de inhoud van de lokale browseropslag en de netwerkverzoeken tijdens de import. De export en het alarm op een fysiek COROS-horloge zijn nog niet getest.
 
-De tests `corosPlan.test.ts` en `corosMcp.test.ts` behandelen het samenvallen van meldingen, de finish, ongeldige intervallen, geweigerde aanmelding, OAuth met PKCE, de regiokeuze, de eenmalige FIT-import en de afwijzing van downloadlinks. `coros-offline.spec.ts` controleert de kaart op een smal scherm, de bevestiging vóór import, het weigeren van dubbele activiteiten en het annuleren van de aanmelding.
+De tests `corosPlan.test.ts` en `corosMcp.test.ts` controleren onder meer de duur en herhaling van tijdsblokken, het samenvallen van meldingen, de finish, ongeldige intervallen, geweigerde aanmelding, OAuth met PKCE, de regiokeuze, de eenmalige FIT-import en de afwijzing van downloadlinks. `coros-offline.spec.ts` controleert de kaart op een smal scherm, het kopiëren van blokken, de fietsmodus, de afwezigheid van een telefoontimer, de bevestiging vóór import, het weigeren van dubbele activiteiten en het annuleren van de aanmelding.
 
 De accountimport vereist HTTPS op de productie-URL, een Vercel-URL van de huidige deployment of het adres uit `NEXT_PUBLIC_APP_URL`. De callback op `/api/coros` gebruikt uitsluitend vaste regionale COROS-hosts. In een lokale HTTP-omgeving blijven de kaart en de gewone bestandsimport beschikbaar.
 

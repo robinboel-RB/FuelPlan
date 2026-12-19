@@ -175,3 +175,15 @@
   .wrist-picker button { padding-inline: .04rem; letter-spacing: -.03em; overflow-wrap: anywhere; }
   .wrist-picker button > span { min-height: 2.4em; display: grid; align-items: center; }
 }
+.wrist-mode { display:grid; grid-template-columns:1.55fr 1fr; gap:.2rem; background:#0a1111; border-radius:1rem; padding:.23rem; border:1px solid var(--wrist-line); }
+.wrist-mode button { background:transparent; min-height:42px; border:0; border-radius:.8rem; color:var(--muted); font-weight:650; line-height:1.22; padding:.28rem .4rem; font-size:clamp(.76rem,3vw,.9rem); }
+.wrist-mode button[aria-pressed=true] { color:#101710; background:var(--accent); }
+.wrist .fp-offline { padding-top:0; border-top:0; min-width:0; }
+.wrist .fp-offline h3 { font-weight:700; font-size:1.15rem; line-height:1.25; color:white; letter-spacing:-.03em; }
+.wrist .watch-code { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; padding:.7rem .95rem; background:#1b2b21; border:1px solid #455a41; border-radius:.95rem; }
+.wrist .watch-code output { color:var(--accent); font-variant-numeric:tabular-nums; font-size:1.55rem; font-weight:750; letter-spacing:.06em; user-select:all; }
+@media (max-width:380px) {
+  .wrist:not([data-step="watch"]) .wrist-picker button > span { min-height:1em; }
+  .wrist:not([data-step="watch"]) .wrist-picker button { padding-block:.42rem; }
+  .wrist:not([data-step="watch"]) .wrist-picker svg:first-child { width:27px; height:27px; }
+}

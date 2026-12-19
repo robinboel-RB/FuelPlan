@@ -142,7 +142,7 @@ public final class TransferActivity extends Activity {
                     watch = node;
                 }
                 if (watch == null) {
-                    finishAttempt(id, "Geen compatibel horloge in de buurt. Controleer bluetooth en installeer beide apps uit dezelfde build vanaf 0.3.0.", false);
+                    finishAttempt(id, "Geen compatibel horloge in de buurt. Controleer bluetooth en installeer beide apps uit dezelfde build van 0.4.0.", false);
                     return;
                 }
                 status.setText("Wachten op ontvangst…");
@@ -166,7 +166,7 @@ public final class TransferActivity extends Activity {
                         }
                         boolean received = data != null && data.length == 1 && data[0] == Transfer.RECEIVED;
                         finishAttempt(id, received
-                            ? "Ontvangen op het horloge. Bevestig daar binnen 60 seconden en tik daarna zelf op Start."
+                            ? "Ontvangen op het horloge. Bevestig binnen 60 seconden. Kies op je horloge Autostart voor een volgende training of Start voor de losse timer."
                             : FAILED, received);
                     });
             });

@@ -1,8 +1,14 @@
 # FuelPlan
 
-## Eén app installeren
+## Start op je horloge
 
-Open [FuelPlan op je telefoon](https://app-phi-flame-83.vercel.app/#log) op de telefoon die gekoppeld is aan je horloge. De webapp in `core/app` bevat het trainingsplan, de livecoach, de installatiegids, de test, je profiel, je historiek en de simulatie. Je hoeft geen apart FuelPlan-bestand op je telefoon of horloge te zetten.
+Stel eenmalig je sport, duur, eetritme en drinkmomenten in op **Home**. Open [Zonder telefoon trainen](https://app-phi-flame-83.vercel.app/?start=watch#log). Kies je merk en neem je schema over. Bij vertrek start je alleen op je horloge. Laat de livecoach op je telefoon uit. Kies na een planwijziging opnieuw je schema op het horloge.
+
+Op de [Galaxy Watch met Wear OS](watches/galaxy/README.md) luistert de testapp 0.4.0 naar een nieuwe loop- of fietstraining. Controleer of **FuelPlan gestart** verschijnt. Test eerst de [start, het eerste seintje en het stoppen](docs/POLSTEST.md) met je eigen sportapp. Pauzeer en hervat ook in FuelPlan. De webapp kan het horloge niet uitlezen. Voor [Garmin](watches/garmin/README.md), [COROS](docs/COROS.md) en [Apple Watch](docs/APPLE.md) kies je een ondersteund sportprofiel of een vooraf klaargezette training.
+
+## Starten via je telefoon
+
+Open [FuelPlan op je telefoon](https://app-phi-flame-83.vercel.app/?start=phone#log) op de telefoon die gekoppeld is aan je horloge. De webapp in `core/app` bevat het trainingsplan, de livecoach, de installatiegids, de test, je profiel, je historiek en de simulatie. Je hoeft geen apart FuelPlan-bestand op je telefoon of horloge te zetten.
 
 1. Kies **Galaxy Watch**, **Garmin**, **COROS** of **Apple Watch**. Voor andere modellen met doorgestuurde meldingen kies je **Ander horloge**. Tik op **FuelPlan installeren** als je de knop ziet. De gids toont anders de stappen via het browsermenu. Open het icoon op je beginscherm en ga naar **Horloges**.
 2. Tik op **Verder naar meldingen**. Sta meldingen toe en wacht tot je telefoon is aangemeld.
@@ -11,7 +17,7 @@ Open [FuelPlan op je telefoon](https://app-phi-flame-83.vercel.app/#log) op de t
 
 Een test start geen training en maakt geen historiek aan. **Geen melding op je horloge?** geeft per situatie een oplossing. De test werkt per merk, automatisch plannen geldt voor deze installatie op je telefoon. Geef een code die je alleen op je telefoon zag niet in.
 
-## Starten en stoppen
+## Starten en stoppen via de livecoach
 
 1. Controleer **Profiel**. Tik bovenaan op **Lopen** om van sport te wisselen. Stel op **Home** de duur, eetmeldingen en eventueel drinkmomenten in. Bij fietsen telt de actieve fietstijd. Kies bij triatlon de duur voor fietsen en lopen samen en start na het zwemmen. Alleen bij lopen schat FuelPlan de energie en afstand.
 2. Tik op **Open livecoach → Start echte training**. Wacht bij automatische meldingen tot je **Meldingen ingepland** ziet. Neem je telefoon met internet en bluetooth mee. Gebruik één meldingsbron tegelijk.
@@ -89,10 +95,10 @@ Kies **Horloges → Zonder telefoon trainen**. Volg de [polstest](docs/POLSTEST.
 
 | Toestel | Plan op je horloge | Na afloop |
 | --- | --- | --- |
-| [Garmin](watches/garmin/README.md) | Zet de FIT-training op een compatibel toestel. Test eerst de korte proeftraining. | Importeer de geregistreerde activiteit als FIT of TCX. |
-| [Galaxy Watch met Wear OS](watches/galaxy/README.md) | De twee bij elkaar horende testapps sturen je plan naar de zelfstandige timer op het horloge. | Haal je resultaat op in de telefoonapp en bevestig de resultaatcode in de webapp. Samsung Health bedien je apart. |
-| [COROS](docs/COROS.md) | Neem een vast interval manueel over als Nutrition Alert. Gebruik bij wisselende intervallen de telefoon. | Importeer een bestand lokaal of geef eenmalig toegang tot een afgeronde activiteit via je COROS-account. Bij die laatste optie verwerkt de server het bestand tijdelijk. |
-| [Apple Watch](docs/APPLE.md) | Neem stappen over in Work-out of importeer vaste tijdstippen in Agenda. Die schuiven niet mee bij een pauze. | De optionele iPhone-bèta voor WorkoutKit en HealthKit vereist een eigen Xcode-installatie en ondertekening. |
+| [Garmin](watches/garmin/README.md) | Kies de FIT-training of stel een terugkerend alarm in. Het Connect IQ-veld voor het gewone sportprofiel vereist een eigen build en toesteltest. | Importeer de geregistreerde activiteit als FIT of TCX. |
+| [Galaxy Watch met Wear OS](watches/galaxy/README.md) | Gebruik Plancode en kies Autostart voor één sport. Werkt als Health Services de trainingsstatus met sporttype doorgeeft. | De laatste tien resultaten van Autostart blijven lokaal. Voor import in de webapp kan je de bijbehorende Android-testapp gebruiken. |
+| [COROS](docs/COROS.md) | Neem een vast interval manueel over als Nutrition Alert. Neem wisselende intervallen vooraf over in een gestructureerde training en start die op je horloge. | Importeer een bestand lokaal of geef eenmalig toegang tot een afgeronde activiteit via je COROS-account. Bij die laatste optie verwerkt de server het bestand tijdelijk. |
+| [Apple Watch](docs/APPLE.md) | Start de bewaarde training in Work-out. De watchOS-bèta kan via WorkoutKit een training openen en vereist installatie via Xcode. | De optionele iPhone-bèta voor WorkoutKit en HealthKit vereist een eigen Xcode-installatie en ondertekening. |
 
 ### Hartslag en meldingen
 

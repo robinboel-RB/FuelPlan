@@ -52,7 +52,8 @@ function Transfer(plan: GarminPlan & {code: number}) {
   }
 
   return <section aria-label="Garmin instellen" className="space-y-3 text-sm leading-6">
-    <p>Je Garmin speelt het plan zelf af. Je hebt een computer met USB en een model met gestructureerde trainingen nodig.</p>
+    <h3>Starten op je Garmin</h3>
+    <p>Start de klaargezette FuelPlan-training op je horloge. Je Garmin volgt de actieve tijd, ook bij pauzes. Laat de telefoontimer uit.</p>
     <div role="group" aria-label="Sport op Garmin" className="account-switch" style={{gridTemplateColumns:"1fr 1fr"}}>
       {(["running","cycling"] as const).map(s => <button key={s} type="button" disabled={status === "busy"}
         aria-pressed={s === sport} onClick={() => { choose(s); setStatus("idle"); }}>
@@ -68,6 +69,14 @@ function Transfer(plan: GarminPlan & {code: number}) {
         </li>)}
       </ol>
     </details> : <p className="fp-notice">Eén stap zonder seintjes. Pas je plan op Home aan als je herinneringen wil.</p>}
+    <details className="fp-details">
+      <summary>Ik heb het FuelPlan-veld voor Connect IQ</summary>
+      <p>Alleen voor de aparte testversie op Forerunner 255, 265 en 965. Het veld staat nog niet in de Connect IQ Store. Kies het veld óf de FIT-training.</p>
+      <p className="my-2">Voeg het veld één keer toe aan je activiteit. Vul bij <strong>Plancode {exercise.toLowerCase()}</strong> in de veldinstellingen deze cijfers in.</p>
+      <output aria-label="Plancode Garmin" className="select-all text-2xl font-bold tracking-wider text-[var(--accent)]">{plan.code}</output>
+      <p className="mt-2">Schakel in je sportprofiel onder Meldingen → Connect IQ het veld FuelPlan in. Code 1 test het signaal na één minuut. Vul daarna je eigen code in. Code 0 zet het veld uit. Start daarna gewoon {exercise} op je horloge. Het veld volgt de timer van die sport. Neem een gewijzigde code opnieuw over.</p>
+    </details>
+    <p className="fp-copy">Zonder Connect IQ zet je het FIT-bestand via USB op een Garmin die gestructureerde trainingen ondersteunt. Kies voor elke sessie de FuelPlan-training in je sportprofiel.</p>
     <button type="button" disabled={status === "busy"} onClick={() => download(false)} className="fp-primary">
       {status === "busy" ? "Training aanmaken…" : "Download Garmin-training (.fit)"}
     </button>
@@ -91,13 +100,6 @@ function Transfer(plan: GarminPlan & {code: number}) {
       <summary>Geen training of seintje te zien?</summary>
       <p>Controleer de datakabel, vrije ruimte en ingestelde trillingen. Op sommige modellen heb je een Windows-pc nodig. Menu’s, stapnamen en trillingen verschillen per toestel.</p>
       <p>Je kan één gestructureerde training tegelijk volgen. Gebruik bij twijfel alleen de telefoontimer.</p>
-    </details>
-    <details className="fp-details">
-      <summary>Ik heb het FuelPlan-veld voor Connect IQ</summary>
-      <p>Alleen voor de aparte testversie op Forerunner 255, 265 en 965. Het veld staat nog niet in de Connect IQ Store. Kies het veld óf de FIT-training.</p>
-      <p className="my-2">Vul bij <strong>Plancode</strong> in de veldinstellingen deze cijfers in.</p>
-      <output aria-label="Plancode Garmin" className="select-all text-2xl font-bold tracking-wider text-[var(--accent)]">{plan.code}</output>
-      <p className="mt-2">Schakel in je sportprofiel onder Meldingen → Connect IQ het veld FuelPlan in. Code 1 test het signaal na één minuut. Vul daarna je eigen code in. Code 0 zet het veld uit.</p>
     </details>
     <p className="fp-copy">Na afloop kan je de opgenomen activiteit importeren in Historiek. Het trainingsplan zelf telt niet als resultaat.</p>
   </section>;

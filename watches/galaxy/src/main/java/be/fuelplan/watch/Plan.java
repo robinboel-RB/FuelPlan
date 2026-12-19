@@ -10,7 +10,7 @@ final class Plan {
     int duration = 120, interval = 60, drink, ml;
     long saved, started = -1, startUtc;
     int seen, pending, grams, drinks; // seen is an elapsed minute, including a skipped one
-    boolean finished;
+    boolean finished, automatic;
     boolean idle() { return !running() && saved == 0 && startUtc == 0; }
     boolean running() { return started >= 0; }
     long end() { return duration * MIN; }
@@ -41,7 +41,7 @@ final class Plan {
         mode = OFF;
         drink = ml = 0;
         if (interval <= 0) interval = 60;
-        finished = false;
+        finished = automatic = false;
     }
     int kinds(int minute) {
         if (minute <= 0 || minute >= duration) return 0;

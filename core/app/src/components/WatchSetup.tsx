@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { InstallGuide } from "./InstallGuide";
 import { PushNotificationManager } from "./PushNotificationManager";
 import { brands, Device, PENDING_KEY, readPending, WristTest } from "./WristTest";
+import { prefersWatch, WATCH_MODE_KEY } from "@/state/wrist";
 import "./watch.css";
 
 const autoKey = "fuelplan.autoPush.v1";
@@ -83,7 +84,9 @@ function verifiedOn(name: Device) {
   return Number.isFinite(time) && time > 0 && time <= Date.now() ? time : 0;
 }
 
-export function WatchSetup({ device, choose }: {device: Device; choose: (next: Device) => void}) {
+export function WatchSetup({ device, choose, children }: {device: Device; choose: (next: Device) => void; children: React.ReactNode}) {
+  const [standalone, setStandalone] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [step, setStep] = useState(0);
   const [automatic, setAutomatic] = useState(false);
   const [confirmed, setConfirmed] = useState(0);
@@ -96,6 +99,19 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
       setError("");
       try {
         const pending = readPending();
+        setTesting(!!pending);
+        const mode = !pending && device !== "Ander horloge" && prefersWatch();
+        setStandalone(mode);
+        // Keep the guide choice on the next launch without marking a wrist test as verified.
+        if (!pending && device !== "Ander horloge") {
+          const url = new URL(window.location.href);
+          const start = url.searchParams.get("start");
+          if (start === "watch" || start === "phone") {
+            localStorage.setItem(WATCH_MODE_KEY, start);
+            url.searchParams.delete("start");
+            window.history.replaceState(window.history.state, "", url);
+          }
+        }
         if (pending && pending.device !== device) { choose(pending.device); return; }
         const verified = verifiedOn(device);
         const stage = Number(localStorage.getItem(stepKey(device)));
@@ -109,19 +125,31 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
     }
     restore();
     function sync(event: StorageEvent) {
-      if (!event.key || [PENDING_KEY, ...devices.map(verifiedKey), stepKey(device), autoKey].includes(event.key)) restore();
+      if (!event.key || [PENDING_KEY, WATCH_MODE_KEY, ...devices.map(verifiedKey), stepKey(device), autoKey].includes(event.key)) restore();
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   // choose only updates the parent's selection. Avoid resetting a step on unrelated renders.
   }, [device]);
 
+  function pickMode(useWatch: boolean) {
+    if (readPending()) return;
+    setStandalone(useWatch);
+    try {
+      localStorage.setItem(WATCH_MODE_KEY, useWatch ? "watch" : "phone");
+      localStorage.setItem("fuelplan.watchChoice.v1", device);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("start");
+      window.history.replaceState(window.history.state, "", url);
+    } catch { setError("Je keuze kon niet worden bewaard."); }
+  }
+
   function changeDevice(next: Device) {
     if (device === next || readPending()) return;
     try {
       // Installation and permission belong to this phone. Only the watch settings
       // and wrist confirmation have to be done again for a different brand.
-      if (step > 1 && !localStorage.getItem(stepKey(next))) {
+      if (!standalone && step > 1 && !localStorage.getItem(stepKey(next))) {
         localStorage.setItem(stepKey(next), String(Math.min(step, 3)));
       }
     } catch { setError("Je toestel kan de voortgang niet bewaren."); }
@@ -129,6 +157,7 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
   }
 
   function go(next: number) {
+    if (next !== 4) setTesting(false);
     setError("");
     try {
       localStorage.setItem("fuelplan.watchChoice.v1", device);
@@ -160,26 +189,33 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
   }
 
   if (!step) return <p role="status">Instellingen ophalen…</p>;
-  return <div className="wrist" data-step={step}>
+  const watchOnly = standalone && device !== "Ander horloge" && !testing;
+  const locked = !watchOnly && step === 4;
+  return <div className="wrist" data-step={watchOnly ? "watch" : step}>
+    {!locked && device !== "Ander horloge" && <div className="wrist-mode" role="group" aria-label="Waar start je de training?">
+      <button type="button" aria-pressed={watchOnly} onClick={() => pickMode(true)}>Zonder telefoon trainen</button>
+      <button type="button" aria-pressed={!watchOnly} onClick={() => pickMode(false)}>Via telefoon</button>
+    </div>}
     <h2 className="fp-kicker" ref={heading} tabIndex={-1} aria-live="polite">
-      {step < 5 ? "Stap " + step + " van 4" : "Polstest bevestigd"}
+      {watchOnly ? "Start op je horloge" : step < 5 ? "Stap " + step + " van 4" : "Polstest bevestigd"}
     </h2>
-    {step < 5 && <ol className="wrist-progress" aria-label="Voortgang">
+    {!watchOnly && step < 5 && <ol className="wrist-progress" aria-label="Voortgang">
       {labels.map((label, i) => <li key={label} aria-current={step === i + 1 ? "step" : undefined}
         className={i < step ? "reached" : ""}>{label}</li>)}
     </ol>}
-    {step !== 4 && <div role="group" aria-label="Kies je horloge" className="wrist-picker">
+    {!locked && <div role="group" aria-label="Kies je horloge" className="wrist-picker">
       {devices.filter(name => name !== "Ander horloge").map(name => <button key={name} type="button" aria-pressed={name === device}
         onClick={() => changeDevice(name)}>
         <WatchFace name={name}/>
         <span>{name}</span>
-        {verifiedBrands.includes(name) && <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="wrist-check">
+        {!watchOnly && verifiedBrands.includes(name) && <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="wrist-check">
           <circle fill="currentColor" cx="8" cy="8" r="8"/>
           <path d="M4.5 8l2.2 2.2 4.8-4.8" fill="none" stroke="#101814" strokeWidth="1.8"/>
         </svg>}
       </button>)}
     </div>}
-    {step === 4 && <button type="button" aria-pressed="true" disabled className="wrist-locked"><WatchFace name={device}/>{device}</button>}
+    {locked && <button type="button" aria-pressed="true" disabled className="wrist-locked"><WatchFace name={device}/>{device}</button>}
+    {watchOnly ? children : <>
     {device === "Ander horloge" && step !== 4 && <p className="wrist-status">Ander horloge · Test of je toestel meldingen van je telefoon toont. Herhaal de test bij elke toestelwissel.</p>}
     {step === 1 && <InstallGuide onContinue={() => go(2)}/>}
     {step === 2 && <PushNotificationManager onContinue={() => go(3)}/>}
@@ -211,6 +247,7 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
     {(step === 2 || step === 3) && <button className="fp-text-link wrist-back" onClick={() => go(step-1)}>Terug</button>}
     {step !== 4 && device !== "Ander horloge" &&
       <button className="fp-text-link wrist-centered" onClick={() => changeDevice("Ander horloge")}>Ander horloge</button>}
+    </>}
     {error && <p role="alert" className="fp-notice">{error}</p>}
   </div>;
 }

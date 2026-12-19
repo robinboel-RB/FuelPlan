@@ -41,6 +41,7 @@ public final class Reminder extends BroadcastReceiver {
         p.drinks = store.getInt("drinks", 0);
         p.startUtc = store.getLong("startUtc", 0);
         p.finished = store.getBoolean("finished", p.saved >= p.end());
+        p.automatic = store.getBoolean("automatic", false);
         p.mode = store.getInt("mode", Plan.OFF);
         int current = boot(context);
         boolean same = current >= 0 && current == store.getInt("boot", -1);
@@ -53,7 +54,7 @@ public final class Reminder extends BroadcastReceiver {
         prefs(context).edit().putInt("duration", p.duration).putInt("interval", p.interval)
             .putLong("saved", p.saved).putLong("started", p.started)
             .putInt("drink", p.drink).putInt("ml", p.ml)
-            .putLong("startUtc", p.startUtc).putBoolean("finished", p.finished)
+            .putLong("startUtc", p.startUtc).putBoolean("automatic", p.automatic).putBoolean("finished", p.finished)
             .putInt("grams", p.grams).putInt("drinks", p.drinks).putInt("pending", p.pending)
             .putInt("mode", p.mode).putInt("seenMinute", p.seen).putInt("boot", boot(context)).apply();
     }
@@ -105,11 +106,26 @@ public final class Reminder extends BroadcastReceiver {
         prefs(c).edit().remove("target").apply();
         Plan p = new Plan();
         if (restore(c, p) || !allowed(c)) return;
+        if (p.automatic && (AutoStart.sport(c) == null || !AutoStart.permitted(c))) {
+            AutoStart.lost(c);
+            return;
+        }
         long ttl = p.claimAlarm(SystemClock.elapsedRealtime(), target);
         save(c, p);
         schedule(c, p);
         if (ttl <= 0) return;
 
+        notify(c, p.label(p.pending), "Tik om te noteren. Haal niets in.", ttl);
+    }
+
+    static void started(Context c, String sport, Plan p) {
+        long next = p.next(0);
+        if (next < 0 || !allowed(c)) return;
+        notify(c, "FuelPlan gestart", sport + " · " + p.label(p.kinds((int) (next / Plan.MIN))) +
+            " na " + (next / Plan.MIN) + " min", 25_000);
+    }
+
+    private static void notify(Context c, String title, String body, long ttl) {
         NotificationManager manager = c.getSystemService(NotificationManager.class);
         NotificationChannel channel = new NotificationChannel(CHANNEL,
             "Plancontrole", NotificationManager.IMPORTANCE_HIGH);
@@ -119,8 +135,8 @@ public final class Reminder extends BroadcastReceiver {
             PendingIntent.FLAG_IMMUTABLE);
         Notification notice = new Notification.Builder(c, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(p.label(p.pending))
-            .setContentText("Tik om te noteren. Haal niets in.")
+            .setContentTitle(title)
+            .setContentText(body)
             .setLocalOnly(true).setAutoCancel(true).setTimeoutAfter(ttl)
             .setContentIntent(open).build();
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)

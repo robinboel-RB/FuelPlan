@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { prefersWatch } from "@/state/wrist";
 import { brands, readPending, type Device } from "@/components/WristTest";
 
 export const pages = {
@@ -45,8 +46,8 @@ export function Brand({href="#home"}: {href?: string}) {
   </a>;
 }
 
-type WatchState = { installed: boolean; pending: boolean; device: Device | null; step: number; automatic: boolean };
-const initial = {installed:false, pending:false, device:null, step:0, automatic:false};
+type WatchState = { watchOnly: boolean; installed: boolean; pending: boolean; device: Device | null; step: number; automatic: boolean };
+const initial = {watchOnly:false, installed:false, pending:false, device:null, step:0, automatic:false};
 export function useWatchState(page: Page) {
   const [watch, setWatch] = useState<WatchState>(initial);
   useEffect(() => {
@@ -59,12 +60,12 @@ export function useWatchState(page: Page) {
         const stage = device ? Number(localStorage.getItem("fuelplan.setup.v1." + brands[device])) : 0;
         const granted = "Notification" in window && Notification.permission === "granted";
         const step = !granted && stage > 2 ? 2 : stage;
-        setWatch({installed, device, step, pending: !!readPending(),
+        setWatch({installed, device, step, watchOnly: device !== "Ander horloge" && !readPending() && prefersWatch(), pending: !!readPending(),
           automatic: granted && localStorage.getItem("fuelplan.autoPush.v1") === "on"});
       } catch { setWatch({...initial, installed}); }
     }
     function sync(event: StorageEvent) {
-      if (!event.key || /fuelplan\.(watchChoice|setup|wrist|autoPush|verified)\./.test(event.key)) refresh();
+      if (!event.key || /fuelplan\.(watchChoice|watchMode|setup|wrist|autoPush|verified)\./.test(event.key)) refresh();
     }
     refresh();
     window.addEventListener("pageshow", refresh);
@@ -80,8 +81,8 @@ export function useWatchState(page: Page) {
 }
 
 export function Navigation({current, watch, active}: {current: Page; watch: WatchState; active: boolean}) {
-  const install = !active && current === "home" && !watch.installed && watch.step < 2;
-  const resume = !active && current === "home" && (watch.pending || (watch.step >= 2 && watch.step < 5));
+  const install = !watch.watchOnly && !active && current === "home" && !watch.installed && watch.step < 2;
+  const resume = !watch.watchOnly && !active && current === "home" && (watch.pending || (watch.step >= 2 && watch.step < 5));
   return <header className="fp-header">
     <h1><Brand/></h1>
     <nav aria-label="Hoofdnavigatie" className="fp-nav">

@@ -33,25 +33,66 @@ def validate_sources():
     require(icon is not None and app.get("launcherIcon") == "@Drawables.Icon", "Missing launcher icon")
     ET.parse(ROOT / "resources" / icon.attrib["filename"])
     require(app.get("minApiLevel") == "3.2.0", "DataFieldAlert requires API 3.2.0")
-    prop = resources.find("properties/property[@id='PlanCode']")
-    require(prop is not None and prop.get("type") == "number" and prop.text == "0",
-            "The field must be off after a fresh install")
-    field = resources.find("settings/setting[@propertyKey='@Properties.PlanCode']")
-    require(field is not None and field.attrib["title"] in {"@Strings." + s for s in strings},
-            "Missing plan settings")
-    cfg = field.find("settingConfig")
-    require(cfg is not None and cfg.get("min") == "0" and cfg.get("max") == "144024396",
-            "Unexpected plan code range")
+    for name in ("PlanCode", "BikeCode"):
+        prop = resources.find(f"properties/property[@id='{name}']")
+        require(prop is not None and prop.get("type") == "number" and prop.text == "0",
+                f"{name} must be off after a fresh install")
+        field = resources.find(f"settings/setting[@propertyKey='@Properties.{name}']")
+        require(field is not None and field.attrib["title"] in {"@Strings." + s for s in strings},
+                f"Missing plan setting {name}")
+        cfg = field.find("settingConfig")
+        require(cfg is not None and cfg.get("min") == "0" and cfg.get("max") == "144024396",
+                "Unexpected plan code range")
     source = (ROOT / "source/FuelPlanApp.mc").read_text()
     require(f"class {app.attrib['entry']} extends Application.AppBase" in source, "Unknown entry point")
     tests = (ROOT / "source/Tests.mc").read_text()
     names = re.findall(r"\(:test\)\s+function\s+(\w+)\(", tests)
-    require({"boundaries", "inactive", "hydration", "rehearsal"}.issubset(names), "Missing device tests")
+    for event in ("Start", "Resume", "Pause", "Stop", "Reset"):
+        require(f"function onTimer{event}()" in source, f"Missing timer callback {event}")
+    require({"boundaries", "inactive", "hydration", "rehearsal", "watchStartAndStop",
+             "staleOrInterruptedAlert", "fieldReload", "sportSelection", "boundedRetry"}.issubset(names),
+            "Missing device tests")
+    if shutil.which("node"):
+        subprocess.run(["node", str(ROOT / "model-test.mjs")], cwd=ROOT, timeout=30, check=True)
+    else:
+        print("Timer model skipped (requires Node.js 20+).", flush=True)
     print("XML, resource references and device matrix OK (not a native build).", flush=True)
     return names
 
 
-def run_native(mode, names, devices):
+def checked_code(raw):
+    if raw in ("0", "1"):
+        return raw
+    if not re.fullmatch(r"[1-9][0-9]{5,8}", raw):
+        raise argparse.ArgumentTypeError("Use the numeric plan code from FuelPlan")
+    value, check = divmod(int(raw), 100)
+    duration, digits = divmod(value, 1000)
+    food, rest = divmod(digits, 100)
+    drink, amount = divmod(rest, 10)
+    if (value % 97 != check or duration > 1440 or food > 2 or (duration <= 75 and food) or
+            drink > 4 or amount > 3 or (0, 100, 150, 200)[amount] > (0, 15, 20, 30, 60)[drink] * 10):
+        raise argparse.ArgumentTypeError("Invalid FuelPlan code or unsupported schedule")
+    return raw
+
+
+def private_copy(temp, codes):
+    # Sideloaded fields may not expose Garmin Connect settings. Package only
+    # the explicitly selected defaults without editing the shared source.
+    root = Path(temp) / "personal"
+    root.mkdir()
+    for folder in ("resources", "source"):
+        shutil.copytree(ROOT / folder, root / folder)
+    for name in ("manifest.xml", "monkey.jungle"):
+        shutil.copy(ROOT / name, root / name)
+    path = root / "resources/resources.xml"
+    doc = ET.parse(path)
+    for name, value in codes.items():
+        doc.find(f"properties/property[@id='{name}']").text = value
+    doc.write(path, encoding="utf-8")
+    return root
+
+
+def run_native(mode, names, devices, codes):
     commands = ["monkeyc"] + (["monkeydo", "connectiq"] if mode == "test" else [])
     missing = [c for c in commands if not shutil.which(c)]
     key = Path(os.environ.get("GARMIN_KEY", "")).expanduser().resolve()
@@ -64,12 +105,14 @@ def run_native(mode, names, devices):
     for device in devices:
         # Never pass off an old binary as the result of a failed compilation.
         with tempfile.TemporaryDirectory(dir=output) as temp:
-            filename = "FuelPlan-" + device + ("-test" if mode == "test" else "") + ".prg"
+            root = private_copy(temp, codes) if codes else ROOT
+            suffix = "-personal" if codes else "-test" if mode == "test" else ""
+            filename = "FuelPlan-" + device + suffix + ".prg"
             prg = Path(temp) / filename
             command = ["monkeyc", "-f", "monkey.jungle", "-d", device, "-y", str(key), "-o", str(prg)]
             if mode == "test":
                 command.append("--unit-test")
-            subprocess.run(command, cwd=ROOT, timeout=180, check=True)
+            subprocess.run(command, cwd=root, timeout=180, check=True)
             require(prg.is_file() and prg.stat().st_size > 0, "Empty compiler output")
             if mode == "test":
                 # Launch connectiq once before calling this command on a graphical host.
@@ -89,10 +132,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("check", "build", "test"))
     parser.add_argument("--device", choices=MODELS)
+    parser.add_argument("--run-code", type=checked_code, help="Private sideload build only")
+    parser.add_argument("--bike-code", type=checked_code, help="Private sideload build only")
     args = parser.parse_args()
+    codes = {name: value for name, value in (("PlanCode", args.run_code), ("BikeCode", args.bike_code))
+             if value is not None}
+    if codes and (args.mode != "build" or not args.device):
+        parser.error("Personal codes require build and --device")
     names = validate_sources()
     if args.mode != "check":
-        run_native(args.mode, names, [args.device] if args.device else MODELS)
+        run_native(args.mode, names, [args.device] if args.device else MODELS, codes)
 
 
 if __name__ == "__main__":

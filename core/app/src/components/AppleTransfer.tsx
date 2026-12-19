@@ -94,8 +94,14 @@ export function AppleTransfer(plan: ApplePlan) {
   const steps = [0, ...moments.map(m => m.minute), plan.duration];
   const count = moments.length;
   return <section aria-label="Apple Watch instellen" className="space-y-3 text-sm leading-6 text-[var(--muted)]">
+    <h3>Starten in Apple Work-out</h3>
+    <p>Start de voorbereide FuelPlan-training op je horloge. Een vrije training start je schema niet. Je hebt onderweg geen iPhone nodig.</p>
     <p><strong>{plan.duration} min · {count} {count === 1 ? "seintje" : "seintjes"}</strong><br/>
-      Kies één methode. Laat de meldingen van de livecoach uit als je Work-out of Agenda gebruikt.</p>
+      Kies Work-out voor seintjes tijdens je training. Agenda gebruikt vaste kloktijden en volgt je sport niet.</p>
+    <details className="fp-details">
+      <summary>Ik heb de Apple Watch-bèta</summary>
+      <p>Stel de duur en intervallen eenmalig in op je Watch. Kies <strong>Open in Work-out</strong> en start de FuelPlan-training. Controleer de eerste stapwissel. De testapp is nog niet in de App Store beschikbaar.</p>
+    </details>
     {bridge && <div className="space-y-2">
       <div role="group" aria-label="Sport op Apple Watch" className="account-switch account-devices">
         <button type="button" aria-pressed={sport === "running"} onClick={() => choose("running")}>Lopen</button>

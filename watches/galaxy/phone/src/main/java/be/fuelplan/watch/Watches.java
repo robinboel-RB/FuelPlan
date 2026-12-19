@@ -54,8 +54,14 @@ final class Watches {
         }
         if (!chosen) return;
 
+        if ("galaxy".equals(watch) && !busy) {
+            LinearLayout autostart = Kit.card(parent);
+            Kit.text(autostart, "Starten met je training", 19, Kit.INK);
+            Kit.text(autostart, "Open FuelPlan 0.4.0 op je horloge. Controleer je plan en kies Autostart. Kies Lopen of Fietsen en sta fysieke activiteit en meldingen toe.", 15, Kit.INK);
+            Kit.text(autostart, "Start je sport op je horloge. Wacht op ‘FuelPlan gestart’. Zonder dit bericht controleer je de timer op je horloge. Pauzes regel je ook in FuelPlan. Laat de telefoontimer uit.", 15, Kit.MUTED);
+        }
         LinearLayout setup = Kit.card(parent);
-        Kit.text(setup, "2. Laat meldingen door", 19, Kit.INK);
+        Kit.text(setup, "2. Meldingen via je telefoon", 19, Kit.INK);
         if ("garmin".equals(watch)) {
             Kit.text(setup, "Open Garmin Connect. Controleer bij Meer → Garmin-toestellen of je horloge verbonden is.", 15, Kit.INK);
             Kit.text(setup, "Ga naar Meer → Instellingen → Meldingen → App-meldingen. Geef toegang en zet FuelPlan aan.", 15, Kit.INK);
@@ -115,7 +121,7 @@ final class Watches {
         if ("galaxy".equals(watch)) {
             Kit.text(details, "Open FuelPlan op je Galaxy Watch met Wear OS en kies ‘Van telefoon’. Bevestig het plan op je horloge. " +
                     (interval == 0 ? "Laat de seintjes uit en tik op Start."
-                            : "Kies ‘Ook achtergrond’ voor seintjes met het scherm uit en tik op Start."), 15, Kit.INK);
+                            : "Kies Autostart en start je sport op je horloge zodra alles ingesteld is."), 15, Kit.INK);
             Kit.button(details, "Plan naar Galaxy Watch", false, v -> {
                 Intent offer = new Intent(a, TransferActivity.class)
                         .setAction(Intent.ACTION_VIEW).setData(Uri.parse(link));

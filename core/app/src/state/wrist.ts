@@ -11,3 +11,11 @@ export function readPending(): Pending | null {
       && Number.isFinite(test.due) && Number.isInteger(test.attempts) ? test : null;
   } catch { return null; }
 }
+
+// A setup preference only. The browser has no way to detect a watch workout.
+export const WATCH_MODE_KEY = "fuelplan.watchMode.v1";
+export function prefersWatch() {
+  const start = new URLSearchParams(location.search).get("start");
+  if (start === "watch" || start === "phone") return start === "watch";
+  return localStorage.getItem(WATCH_MODE_KEY) === "watch";
+}

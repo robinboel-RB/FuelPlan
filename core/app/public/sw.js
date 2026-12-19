@@ -1,4 +1,4 @@
-const SW_VERSION = "fuelplan-pwa-v7";
+const SW_VERSION = "fuelplan-pwa-v8";
 const APP_SHELL_CACHE = `${SW_VERSION}-app-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const OFFLINE_URL = "/offline";

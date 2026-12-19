@@ -57,6 +57,7 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
   const moments = plannedMoments(duration, input.age, input.plannedCarbsPerHour, input);
   const drinks = moments.filter(m => m.drink);
   const locked = ageLimited || duration <= 75;
+  const onWrist = watch.watchOnly && sport !== "triathlon";
   const readyWatch = watch.device && watch.step === 5;
   const hours = Math.floor(duration / 60);
   const subtitle = invalid ? "Pas je duur aan" : duration < 60 ? duration + " min" :
@@ -137,11 +138,15 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
             duration <= 75 ? "Uit voor trainingen tot en met 75 minuten." : "Je hebt de meldingen uitgezet."}</p>)}
       </div>
       <div className="fp-open">
-        <button className="fp-primary" disabled={invalid || !ready || watch.pending} onClick={open}>
-          Open livecoach <Icon name="arrow"/>
-        </button>
+        {onWrist ?
+          <button type="button" className="fp-primary" disabled={invalid} onClick={() => { location.hash = "log"; }}>
+            <Icon name="watch"/> Plan op je horloge <Icon name="arrow"/>
+          </button> :
+          <button className="fp-primary" disabled={invalid || !ready || watch.pending} onClick={open}>
+            Open livecoach <Icon name="arrow"/>
+          </button>}
         {error && <p role="alert" className="fp-notice">{error}</p>}
-        <p role="status">{watch.pending ? "Rond eerst je polstest af bij Horloges." : invalid ? "Kies een geldige trainingsduur." : !ready && !error ? "Plan berekenen…" :
+        <p role="status">{watch.pending ? "Rond eerst je polstest af bij Horloges." : invalid ? "Kies een geldige trainingsduur." : onWrist ? "Start je training op je horloge. Neem wijzigingen eerst over." : !ready && !error ? "Plan berekenen…" :
           sport === "triathlon" ? "Plan enkel fietsen en lopen. Start de timer na het zwemmen." :
           sport === "cycling" ? "Tijdschema voor je rit. Je start zelf de timer." :
           offline ? "Tijdschema op dit toestel. Energieschatting niet beschikbaar." :
@@ -191,8 +196,8 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
       </div>
       <a href="#log" className="fp-entry">
         <Icon name="watch" size={23}/><div>
-          <h3>{watch.pending ? "Bevestig je horlogetest" : readyWatch ? watch.device : watch.step > 1 ? "Verder met instellen" : "Horloge instellen"}</h3>
-          <p>{watch.pending ? "Vul de code van je pols in" : readyWatch ? watch.automatic ? "Automatische meldingen aan" : "Automatische meldingen uit" :
+          <h3>{onWrist ? "Startmethode wijzigen" : watch.pending ? "Bevestig je horlogetest" : readyWatch ? watch.device : watch.step > 1 ? "Verder met instellen" : "Horloge instellen"}</h3>
+          <p>{onWrist ? (watch.device || "Horloge") + " · Zonder telefoon" : watch.pending ? "Vul de code van je pols in" : readyWatch ? watch.automatic ? "Automatische meldingen aan" : "Automatische meldingen uit" :
             watch.step > 1 ? (watch.device || "Horloge") + " · Stap " + watch.step + " van 4" : "Kies je merk en test je meldingen"}</p>
         </div><Icon name="chevron" size={18}/>
       </a>
