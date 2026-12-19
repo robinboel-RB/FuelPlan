@@ -6,12 +6,13 @@ import { Activity, HISTORY_KEY, readHistory, recordActivity, importedRow, findMa
 import { GalaxyTransfer } from "./GalaxyTransfer";
 import { GarminTransfer } from "./GarminTransfer";
 import { CorosTransfer } from "./CorosTransfer";
+import { AndroidAlerts } from "./AndroidAlerts";
 
 const devices = ["Galaxy Watch", "Garmin", "COROS"] as const;
 type Device = typeof devices[number];
 const DEVICE_KEY = "fuelplan.watchChoice.v1";
 
-export function TrainingLog({ interval, duration, view }: { interval: number; duration: number; view: "history" | "watch" }) {
+export function TrainingLog({ interval, duration, view, busy }: { interval: number; duration: number; view: "history" | "watch"; busy: boolean }) {
   const [device, select] = useState<Device>("Galaxy Watch");
   function choose(name: Device) {
     select(name);
@@ -77,14 +78,15 @@ export function TrainingLog({ interval, duration, view }: { interval: number; du
     <p className="fp-kicker">Echte training · voorbereiding</p>
     <h2 className="fp-title">Op je horloge</h2>
     {devicePicker}
-    <div className="rounded-2xl border border-slate-600 p-4">
-      <p className="text-lg font-bold">{duration} min · {interval ? '30 g om de ' + interval + ' min' : 'Eetmeldingen uit'}</p>
-      <p className="fp-copy">Kies één toestel voor je seintjes. Start en pauzeer de timer op je horloge zelf.</p>
-    </div>
+    <p className="font-bold">{duration} min · {interval ? '30 g om de ' + interval + ' min' : 'Eetmeldingen uit'}</p>
+    {busy ? <p className="fp-notice">Rond eerst je webtraining af en controleer of je servermeldingen gestopt zijn. Zo vermijd je dubbele seintjes.</p> : <>
+    <AndroidAlerts device={device} duration={duration} interval={interval}/>
+    <h3 className="border-t border-slate-700 pt-4 text-lg font-bold">Of gebruik alleen je {device}</h3>
     {device === "Galaxy Watch" ? <GalaxyTransfer duration={duration} interval={interval}/> :
       device === "Garmin" ? <GarminTransfer duration={duration} interval={interval}/> :
       <CorosTransfer duration={duration} interval={interval}/>}
     <p className="fp-copy">De webapp leest geen livegegevens van dit horloge. Je kan de telefoontimer ook zonder meldingen gebruiken.</p>
+    </>}
     <a href="#home" className="fp-text-link">Terug naar Home</a>
     {device !== "COROS" && <a href="#history" className="fp-text-link ml-3">Naar historiek</a>}
     {status && <p role="status">{status}</p>}

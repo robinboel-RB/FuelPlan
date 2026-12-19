@@ -1,4 +1,9 @@
-# FuelPlan voor Galaxy Watch
+# FuelPlan voor Android en Galaxy Watch
+
+Ga voor de gewone installatie op de telefoon naar [Begin op je Android-telefoon](../../README.md). Die route werkt met de meldingsapp van je horloge en vereist geen installatie op het horloge. Het telefoonproject in `phone` omvat ook de timer, het lokale logboek, de merkgebonden test en de offline Garmin-export. De twee APK’s uit dezelfde build zijn enkel samen nodig voor de rechtstreekse overdracht naar de zelfstandige Wear OS-app.
+
+## Zelfstandige Galaxy Watch
+
 
 Deze zelfstandige Wear OS-app is bedoeld voor Galaxy Watch4 en latere Galaxy Watches met Wear OS vanaf API 30. Watch3 en oudere Tizen-toestellen vallen buiten dit project. [Samsung beschrijft de overstap vanaf Watch4](https://developer.samsung.com/galaxy-watch-tizen/notice.html). De doeltoestellen zijn nog niet fysiek getest.
 
@@ -37,7 +42,7 @@ De zelfstandige timer heeft geen sensoren, netwerk of gekoppelde telefoon nodig.
 Open deze map als apart Android-project. Gebruik JDK 17, Android SDK 35 en een lokale Gradle 8.11.1. Dit project bevat geen wrapper. Zie [AGP 8.9](https://developer.android.com/build/releases/agp-8-9-0-release-notes) en [de Wear OS-manifestvereisten](https://developer.android.com/training/wearables/packaging).
 
 ```sh
-gradle :assembleDebug :phone:assembleDebug :lintDebug :phone:lintDebug
+gradle :assembleDebug :phone:assembleDebug :phone:testDebugUnitTest :lintDebug :phone:lintDebug
 adb devices
 adb -s "$WATCH_SERIAL" install -r build/outputs/apk/debug/*-debug.apk
 adb -s "$PHONE_SERIAL" install -r phone/build/outputs/apk/debug/*-debug.apk
@@ -63,3 +68,4 @@ java -cp build/check be.fuelplan.watch.TransferTest
 ```
 
 De tests controleren 912 timerschema’s, 4.956 invoercombinaties, foutieve links, wire-format, dubbele berichten en geldigheid. Ze simuleren geen Bluetooth, Android-intents of Google Play-services. Schermgedrag, gekoppelde overdracht, hervatting en trillingen vragen verificatie op een emulator of toestel.
+

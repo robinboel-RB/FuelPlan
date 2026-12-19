@@ -45,6 +45,7 @@ public final class TransferActivity extends Activity {
         content.setPadding(pad, pad * 2, pad, pad * 2);
         scroll.addView(content);
         setContentView(scroll);
+        Kit.insets(scroll);
         label(content, "FuelPlan · Galaxy Watch", 24);
         if (Intent.ACTION_VIEW.equals(getIntent().getAction())) {
             proposal = Transfer.parse(getIntent().getDataString());

@@ -95,7 +95,7 @@ export default function HomePage() {
     <main tabIndex={-1} ref={content} aria-label={pages[page][0]}
       className={"fp-content space-y-4" + (page !== "home" || active ? " fp-narrow" : "")}>
       {!loaded ? <p role="status">Je plan laden…</p> : <>
-        {!online && <p className="fp-notice" role="status">Offline · Reken niet op push. Hou de timer open op je toestel.</p>}
+        {!online && <p className="fp-notice" role="status">Offline · Hou de webtimer open. De Android-app heeft een eigen timer.</p>}
         {warning && <p className="fp-notice" role="alert">{warning}</p>}
         {serverWarning && <aside className="fp-notice" role="status">
           <p>{serverWarning}</p>
@@ -112,6 +112,7 @@ export default function HomePage() {
           ready={latest} offline={session.offlinePlan} energy={session.plan.totalKcal} error={session.calculationError} open={session.startLiveSession}/>}
         {(page === "history" || page === "log") && (watchInput || page === "history" ?
           <TrainingLog duration={watchInput?.segmentDurationMin ?? input.segmentDurationMin}
+            busy={!!active || !!serverWarning}
             interval={active?.input ? nutrition(active.input.segmentDurationMin, active.input.age, active.input.plannedCarbsPerHour).interval : interval}
             view={page === "history" ? "history" : "watch"}/> :
           <p role="alert">Kan het lopende plan niet laden. Controleer eerst de livecoach.</p>)}

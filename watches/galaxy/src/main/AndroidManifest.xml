@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.type.watch" />
-    <application android:label="FuelPlan" android:allowBackup="false"
+    <application android:label="FuelPlan" android:allowBackup="false" android:icon="@drawable/ic_fuel"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
         <receiver android:name=".Reminder" android:exported="false" />

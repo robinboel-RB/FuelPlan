@@ -87,11 +87,10 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
     </section>
     <div className="space-y-4">
       <section className="fp-card space-y-3">
-        <h2 className="text-xl font-bold tracking-tight">Waar wil je meldingen?</h2>
-        <p className="fp-copy">De livecoach toont je plan op je telefoon. Push zet je daar apart aan.
-          Gebruik je een horlogetimer, laat push dan uit.</p>
-        <a className="fp-secondary w-full" href="#log">Plan overzetten <span aria-hidden="true">→</span></a>
-        <p className="fp-copy">Geen automatische koppeling. Kies Galaxy Watch, Garmin of COROS voor de stappen.</p>
+        <h2 className="text-xl font-bold tracking-tight">Wil je de webapp sluiten?</h2>
+        <p className="fp-copy">Start je timer in de aparte Android-app of op je horloge. Test vooraf je Galaxy Watch, Garmin of COROS.</p>
+        <a className="fp-secondary w-full" href="#log">Horloge en meldingen instellen <span aria-hidden="true">→</span></a>
+        <p className="fp-copy">De gewone webtimer heeft de pagina nodig voor meldingen. Kies één timer.</p>
       </section>
       <section className="fp-card space-y-3">
         <h2 className="text-xl font-bold tracking-tight">Voor je vertrekt</h2>

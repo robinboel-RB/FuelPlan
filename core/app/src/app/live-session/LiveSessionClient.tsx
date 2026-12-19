@@ -509,7 +509,7 @@ export function LiveSessionClient() {
           {!finished && <section className="fp-card space-y-3">
             <h2 className="text-xl font-bold">Waar wil je een seintje?</h2>
             <p className="fp-copy">Gebruik één bron. Heeft je horloge een eigen timer, laat dan de telefoonmeldingen uit.</p>
-            <a href="/#log" className="fp-text-link">Plan op je horloge zetten</a>
+            {!running && !paused && !binding && <a href="/#log" className="fp-text-link">Webapp sluiten? Kies de Android-app of je horloge</a>}
             {scheduled.length > 0 && <>
               <button className="fp-secondary w-full" disabled={!!binding || browserStatus === "unsupported" || browserStatus === "permission-denied"}
                 onClick={async () => {

@@ -1,10 +1,37 @@
 # FuelPlan
 
-FuelPlan is een Next.js/PWA-app voor sport-fueling tijdens een training. De app
-schat energieverbruik en plant koolhydraatmeldingen op basis van actieve tijd.
-De webapp staat in `core/app`. De aparte horlogeprojecten staan in `watches/`.
+## Begin op je Android-telefoon
 
-## Op je telefoon
+Voor meldingen met een vergrendeld scherm heb je alleen de Android-app op je telefoon nodig. De app werkt lokaal en gebruikt de meldingen van je telefoon. Draag je horloge en hou je gekoppelde telefoon bij je. Je kan de webapp sluiten.
+
+1. Installeer op je telefoon de **Android-versie** uit de testbuild. De aparte Wear OS-app is alleen nodig om een Galaxy Watch zonder telefoon te gebruiken. De testbuild staat niet in de Play Store.
+2. Open **FuelPlan → Horloges**. Kies **Garmin**, **COROS** of **Galaxy Watch**. De knop bij stap 2 opent de bijbehorende app of de pagina in Google Play. Koppel je horloge en schakel meldingen van FuelPlan ook tijdens een activiteit in.
+3. Keer terug naar FuelPlan. Tik op **Test op mijn horloge**. Geef de gevraagde toegang tot meldingen en **Alarmen en herinneringen**. Deze test staat los van je trainingsplan.
+4. Tik op **Test over 30 seconden**, sluit het scherm en vergrendel de telefoon. Noteer de vier cijfers op je pols. Open de melding of ga terug naar **Naar mijn test** in FuelPlan. Vul de cijfers binnen vijf minuten in. Tik alleen op **Gezien op …** als de code op je horloge verscheen.
+5. Vul onder **Profiel** je leeftijd in. Ga naar **Home**, kies de duur en het meldingsritme. Controleer de momenten en tik op **Bekijk en start mijn training → Start training**. Zonder leeftijd start je op Home met een stille timer. Tijdens een training kan je pauzeren, hervatten en zelf je inname noteren. Bij **Stop training → Stop en bewaar** komt de sessie in **Historiek**.
+6. **Simulatie** versnelt de tijd op het scherm en laat de echte timer, je historiek en de meldingen ongemoeid. Gebruik voor de test op je pols altijd **Horloges**.
+
+### Als een melding uitblijft
+
+* **Nergens een melding?** Kijk in FuelPlan bij **Geen melding?**. Controleer de Android-rechten, het meldingskanaal **Training en test** en de batterijinstellingen. Open FuelPlan opnieuw na een gedwongen stop of herstart. Een onderbroken training hervat je zelf.
+* **Alleen op de telefoon?** Kijk of het horloge verbonden is, zet Niet storen uit en activeer appmeldingen ook bij het sporten. Herhaal de proef tijdens een activiteit. Kies het juiste merk voor elke proef. De test onthoudt per merk wat jij bevestigt. De telefoon kan niet nagaan welk horloge trilde. Andere gekoppelde toestellen kunnen dezelfde melding ontvangen.
+* **Twee keer een seintje?** Kies één timer. Laat bij gebruik van de Android-app de webtimer en de voedingstimer van het horloge uit. Pauzeer en stop op je telefoon.
+
+| Merk | Meldingen via je telefoon | Zonder telefoon |
+|---|---|---|
+| Garmin | [Garmin Connect](https://support.garmin.com/nl-NL/?faq=jusyWiwXtF4512Rb8jnLOA) → Meer → Instellingen → Meldingen → App-meldingen → FuelPlan | Bewaar een FIT-looptraining. Kopieer ze naar GARMIN/NewFiles op een compatibel horloge. |
+| COROS | [COROS](https://support.coros.com/hc/en-us/articles/360039841292-Using-Notifications-During-Workouts) → Profiel → horloge → Meldingen. Kies FuelPlan of Other. De originele PACE toont geen meldingen tijdens een activiteit. | Kies op ondersteunde modellen [Nutrition Alert](https://support.coros.com/hc/en-us/articles/4956724088468-Setting-Up-Nutrition-Alerts) en stop zelf bij de finish. |
+| Galaxy Watch | [Galaxy Wearable](https://www.samsung.com/nl/support/mobile-devices/manage-notifications-on-galaxy-watch/) → Horloge-instellingen → Meldingen → App-meldingen → FuelPlan | Installeer de bijpassende Wear OS-testapp op een Galaxy Watch met Wear OS. Kies **Van telefoon** en draag het plan over. Bevestig en start op je horloge. |
+
+De zelfstandige opties vind je onder **Horloges → Zonder telefoon trainen**. Ze synchroniseren geen livegegevens met de telefoon. De Android-app bewaart je profiel, testbevestigingen en de laatste 50 sessies op de telefoon. Het webprofiel en de webhistoriek staan apart. Een andere ondertekening kan ervoor zorgen dat Android een eerdere testversie niet wil bijwerken. Verwijderen wist de lokale gegevens.
+
+De Android-app staat in `watches/galaxy/phone`. De map `watches/galaxy` bevat ook de zelfstandige Wear OS-app. Zie [Bouwen en testen](watches/galaxy/README.md). De Android-app plant per keer het volgende [lokale alarm](https://developer.android.com/develop/background-work/services/alarms). De testmelding verdwijnt na maximaal 30 seconden, een trainingsmelding na maximaal twee minuten of bij de finish. Android kan aflevering vertragen of blokkeren. Een gemist moment wordt niet ingehaald.
+
+## Webversie
+
+De Next.js-webapp staat in `core/app`. Ze bevat ook de energie-inschatting en FIT- en TCX-import. In Chrome op Android kan je via **Horloges** een voorstel met merk, duur en interval openen in de Android-app. Een link alleen start geen training. Rond een lopende webtraining af en stop de servermeldingen voordat je overschakelt.
+
+### In de browser
 
 1. Open **Home** en kies je trainingsduur en meldingsritme. Je kan starten met het voorbeeldprofiel of via **Profiel** je eigen gegevens bewaren.
 2. **Open livecoach** toont het plan. Pas **Start echte training** start de klok in echte tijd. De standaard is een stille schermtimer. Meldingen zet je apart aan.
@@ -55,9 +82,9 @@ andere tab in de app gaat. Tijdens een echte training is de demo geblokkeerd.
 De oude sample-activity exports en dubbele Python engines zijn verwijderd. Er is
 nu één bron voor de Python core: `core/app/fueling_core`.
 
-## Van telefoon naar horloge
+## Horloges en import via de browser
 
-De telefoon bewaart de laatste 50 samenvattingen lokaal. Een FIT of TCX met dezelfde sport, start en duur
+De browser bewaart de laatste 50 samenvattingen lokaal. Een FIT of TCX met dezelfde sport, start en duur
 wordt geweigerd als duplicaat. Is er precies één kandidaat met dezelfde sport,
 een start binnen 60 seconden en een duurverschil van maximaal 2%? Dan kan je
 een telefoonsessie na bevestiging koppelen. De afstand komt uit het bestand,
@@ -209,3 +236,4 @@ Build Command: npm run build
 Output Directory: default / leeg
 Install Command: npm install
 ```
+
