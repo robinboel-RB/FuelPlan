@@ -53,7 +53,7 @@ function WatchFace({
 
   return (
     <div className="mx-auto max-w-[470px]">
-      <div className="relative mx-auto w-[330px] pt-8 sm:w-[410px] sm:pt-10">
+      <div className="relative mx-auto w-full max-w-[410px] pt-8 sm:pt-10">
         <div className="mx-auto h-24 w-32 rounded-[26px] bg-gradient-to-b from-slate-600/70 to-slate-800/70 sm:h-28 sm:w-40" />
         <div className="relative -mt-4 aspect-square w-full rounded-full bg-gradient-to-br from-slate-500 to-slate-700 p-3 shadow-[0_30px_60px_rgba(0,0,0,0.45)]">
           <div className="absolute left-[-8px] top-1/2 h-10 w-4 -translate-y-1/2 rounded-l-full bg-slate-500 sm:h-12 sm:w-5" />

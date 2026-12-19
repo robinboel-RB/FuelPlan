@@ -46,11 +46,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
   }
 
+  const expiration = record.subscription.expirationTime;
+  const expired = expiration != null && expiration <= Date.now();
   return NextResponse.json({
     ok: true,
     storageMode: getPushSubscriptionStorageMode(),
-    hasServerSubscription: true,
-    status: record.status,
+    hasServerSubscription: !expired && record.status === "active",
+    status: expired ? "revoked" : record.status,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     lastSuccessAt: record.lastSuccessAt,

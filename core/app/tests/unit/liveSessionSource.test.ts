@@ -19,6 +19,6 @@ describe("live session source", () => {
 
   it("shows a clear state when no active session exists", () => {
     expect(liveSessionSource).toContain("Geen actieve sessie");
-    expect(liveSessionSource).toContain("Ga naar dashboard en start een sessie.");
+    expect(liveSessionSource).toContain("Maak een trainingsplan op Home");
   });
 });

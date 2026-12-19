@@ -8,10 +8,11 @@ export default defineConfig({
   },
   use: {
     baseURL: "http://127.0.0.1:3100",
+    launchOptions: { executablePath: process.env.CHROMIUM_PATH },
     trace: "on-first-retry"
   },
   webServer: {
-    command: "node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3100",
+    command: `node node_modules/next/dist/bin/next ${process.env.FUELPLAN_E2E_PRODUCTION === "1" ? "start" : "dev"} --hostname 127.0.0.1 --port 3100`,
     url: "http://127.0.0.1:3100",
     env: {
       NEXT_PUBLIC_VAPID_PUBLIC_KEY: "test_public_key"

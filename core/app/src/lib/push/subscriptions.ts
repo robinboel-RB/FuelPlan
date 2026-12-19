@@ -73,6 +73,11 @@ export function getPushSubscriptionStorageMode(): PushSubscriptionStorageMode {
   return hasUpstashConfig() ? "upstash" : "memory";
 }
 
+export function isActiveSubscription(record: StoredPushSubscription) {
+  const expiration = record.subscription.expirationTime;
+  return record.status === "active" && (expiration == null || expiration > Date.now());
+}
+
 export function parsePushSubscription(value: unknown): PushSubscription | null {
   if (!value || typeof value !== "object") {
     return null;
@@ -82,7 +87,8 @@ export function parsePushSubscription(value: unknown): PushSubscription | null {
 
   if (
     typeof candidate.endpoint !== "string" ||
-    !candidate.endpoint ||
+    !candidate.endpoint.startsWith("https://") ||
+    (candidate.expirationTime != null && (!Number.isFinite(candidate.expirationTime) || candidate.expirationTime <= Date.now())) ||
     !candidate.keys ||
     typeof candidate.keys.p256dh !== "string" ||
     typeof candidate.keys.auth !== "string"
@@ -497,9 +503,7 @@ async function putJson(pathname: string, value: unknown) {
 }
 
 async function getJson<T>(pathname: string) {
-  const result = await get(pathname, { access: "private", useCache: false }).catch(
-    () => null
-  );
+  const result = await get(pathname, { access: "private", useCache: false });
 
   if (!result || result.statusCode !== 200 || !result.stream) {
     return null;

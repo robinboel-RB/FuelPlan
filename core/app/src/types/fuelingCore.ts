@@ -25,6 +25,9 @@ export interface FuelingCoreSessionPoint {
 export interface FuelingCoreInput {
   user: FuelingCoreUserInputs;
   sessionPoints: FuelingCoreSessionPoint[];
+  plannedCarbsPerHour?: number | null;
+  drinkInterval?: number;
+  drinkMl?: number;
   carbTriggerSizeG?: number;
 }
 
@@ -62,6 +65,8 @@ export interface FuelingCoreTrigger {
   body: string;
   tag: string;
   carbDoseG: number;
+  drink?: boolean;
+  drinkMl?: number;
   carbReservoirG: number;
   cumulativeCarbsG: number;
 }

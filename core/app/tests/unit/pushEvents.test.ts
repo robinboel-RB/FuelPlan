@@ -50,6 +50,20 @@ describe("push event payloads", () => {
     expect(parsePushSubscription({ endpoint: "" })).toBeNull();
   });
 
+  it("refuses simulated notifications and expired subscriptions", async () => {
+    const store = createMemoryStore();
+    const subscription = {
+      endpoint: "https://push.example.test/subscription", expirationTime: Date.now() - 1,
+      keys: { p256dh: "public-key", auth: "auth-secret" }
+    };
+    expect(parsePushSubscription(subscription)).toBeNull();
+    const auth = {installId: "install_test123", deviceId: "device_test123", installSecretHash: "fixture"};
+    await store.upsert({ ...auth, secretHash: "fixture", subscription });
+    expect(await resolveTargetSubscriptions({ auth, store, isAdmin: false, scope: "own" })).toEqual([]);
+    await store.upsert({ ...auth, secretHash: "fixture", subscription: { ...subscription, expirationTime: null } });
+    expect(await resolveTargetSubscriptions({ auth, store, body: {mode: "simulation"}, isAdmin: true, scope: "all" })).toEqual([]);
+  });
+
   it("can self-heal a missing server record from an owned request subscription", async () => {
     const store = createMemoryStore();
     const records = await resolveTargetSubscriptions({
