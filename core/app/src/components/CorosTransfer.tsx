@@ -7,18 +7,18 @@ export function CorosTransfer({ duration, interval }: { duration: number; interv
   }
 
   return (
-    <section aria-label="COROS instellen" className="space-y-3 text-sm leading-6 text-slate-300">
+    <section aria-label="COROS instellen" className="space-y-3 text-sm leading-6 text-[var(--muted)]">
       <p>Manueel instellen op je horloge. FuelPlan heeft geen liveverbinding met COROS.</p>
       {moments.length > 0 ? (
         <>
-          <ol className="list-decimal space-y-1 pl-5 marker:text-cyan-200">
-            <li>Kies je sport op het horloge. Ga naar <strong>Activity Alert → Nutrition Alert</strong> en kies <strong className="text-cyan-200">{interval} min</strong>.</li>
+          <ol className="list-decimal space-y-1 pl-5 marker:text-[var(--accent)]">
+            <li>Kies je sport op het horloge. Ga naar <strong>Activity Alert → Nutrition Alert</strong> en kies <strong className="text-[var(--accent)]">{interval} min</strong>.</li>
             <li>Laat telefoonmeldingen uit. Start, pauzeer en hervat op het horloge zelf.</li>
             <li>Stop de activiteit bij aankomst. COROS blijft anders seintjes geven. Sla een seintje op de finish over.</li>
           </ol>
-          <div className="rounded-xl bg-slate-950/50 p-3">
+          <div className="rounded-xl bg-black/25 p-3">
             <p className="font-semibold text-white">Eetmomenten in actieve minuten</p>
-            <p className="tabular-nums text-cyan-200">
+            <p className="tabular-nums text-[var(--accent)]">
               {moments.length <= 8 ? moments.join(" · ") :
                 `${moments[0]} · ${moments[1]} · … · ${moments[moments.length - 1]}`} min
             </p>

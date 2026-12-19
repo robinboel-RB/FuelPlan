@@ -66,20 +66,17 @@ function Steps({ device }: { device: ReturnType<typeof platform> }) {
   const rows = device === "ios" ? [
     <>Open deze pagina in <strong>Safari</strong> en tik op <strong>Deel</strong>.</>,
     <>Kies <strong>Zet op beginscherm</strong>. Zet <strong>Open als webapp</strong> aan als je die optie ziet en tik op <strong>Voeg toe</strong>.</>,
-    <>Open <strong>FuelPlan</strong> op je beginscherm en ga naar <strong>Horloges</strong> om verder te gaan.</>
+    <>Open <strong>FuelPlan</strong> op je beginscherm en ga naar <strong>Horloges</strong>.</>
   ] : device === "android" ? [
-    <>Open deze pagina in <strong>Chrome</strong>. Tik naast de adresbalk op <strong aria-label="Meer">⋮</strong>.</>,
+    <>Tik in <strong>Chrome</strong> op <strong aria-label="Meer">⋮</strong></>,
     <>Kies <strong>Installeren en snelkoppeling maken</strong> of <strong>Toevoegen aan startscherm</strong>.</>,
-    <>Tik op <strong>Installeren</strong> en open <strong>FuelPlan</strong> op je telefoon.</>
+    <>Tik op <strong>Installeren</strong>. Open FuelPlan en kies <strong>Horloges</strong>.</>
   ] : [
     <>Open in <strong>Chrome</strong> het menu <strong aria-label="Meer">⋮</strong> rechtsboven.</>,
     <>Kies <strong>Casten, opslaan en delen</strong> en daarna <strong>Pagina installeren als app</strong>.</>
   ];
-  return <ol className="space-y-3 rounded-2xl border border-slate-700 bg-slate-950/30 p-3 text-sm leading-6 text-slate-200">
-    {rows.map((row,i) => <li key={i} className="flex items-start gap-3">
-      <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-cyan-300/10 text-xs font-bold text-cyan-200">{i+1}</span>
-      <div>{row}</div>
-    </li>)}
+  return <ol className="wrist-list">
+    {rows.map((row,i) => <li key={i}><div>{row}</div></li>)}
   </ol>;
 }
 
@@ -90,30 +87,27 @@ export function InstallGuide({ onContinue }: { onContinue: () => void }) {
   const installed = status === "standalone" || status === "installed";
   const iosNeedsInstall = device === "ios" && status !== "standalone";
   const canPrompt = device !== "ios" && (status === "ready" || status === "waiting");
-  return <section aria-label="Installatie" className="space-y-4">
-    <div className="flex items-center gap-3">
-      <svg aria-hidden="true" className="h-11 w-11 shrink-0 rounded-2xl bg-cyan-300/10 p-2.5 text-cyan-200"
-        fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path d={installed ? "M4 13l5 5L20 6" : "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"}/>
-      </svg>
-      <h3 className="text-xl font-bold tracking-tight">{installed ? "FuelPlan is geïnstalleerd" :
-        device === "desktop" ? "FuelPlan op je computer" : "FuelPlan op je beginscherm"}</h3>
-    </div>
-    {device === "desktop" && <p className="fp-copy">Voor meldingen op je horloge open je deze pagina op de telefoon die met je horloge gekoppeld is.</p>}
+  return <section aria-label="Installatie" className="wrist-stage">
+    <h3>{installed ? "FuelPlan is geïnstalleerd" : device === "desktop" ? "Neem je telefoon erbij" : "FuelPlan op je beginscherm"}</h3>
+    {device === "desktop" && <p className="fp-copy">Voor meldingen op je pols open je deze pagina op de telefoon die gekoppeld is aan je horloge.</p>}
     <div role="status" className="fp-copy">
       {status === "standalone" ? "Je gebruikt FuelPlan al als app. Je kan meteen verder." :
         status === "installed" ? "Je kan FuelPlan voortaan openen via het appicoon." :
-        status === "accepted" ? "Je toestel voegt FuelPlan toe. Open de app zodra je het icoon ziet." :
-        status === "dismissed" ? "Installatie geannuleerd. Je kan nu verder of FuelPlan later installeren." :
+        status === "accepted" ? "Je telefoon voegt FuelPlan toe. Open de app en kies Horloges." :
+        status === "dismissed" ? "Installatie geannuleerd. Je kan ook nu verdergaan en later installeren." :
         status === "failed" ? "De installatie kon niet starten. Probeer het via het browsermenu." :
         iosNeedsInstall ? "Op iPhone en iPad werken meldingen pas als je FuelPlan opent via het beginscherm." :
-        "Met het appicoon open je FuelPlan sneller. Je kan ook in deze browser verdergaan."}
+        device === "desktop" ? "" :
+        canPrompt ? "Installeer FuelPlan op je telefoon. Je hoeft niets op je horloge te installeren." :
+        "Installeren is optioneel op Android."}
     </div>
     {canPrompt && <button type="button" className="fp-primary" disabled={status === "waiting"} onClick={install}>
       {status === "waiting" ? "Bevestig in je browser…" : "FuelPlan installeren"}
     </button>}
-    {!installed && !canPrompt && status !== "accepted" && <Steps device={device}/>}
-    <button type="button" onClick={onContinue} disabled={iosNeedsInstall || status === "waiting"}
-      className={canPrompt || iosNeedsInstall ? "fp-secondary w-full" : "fp-primary"}>Verder naar meldingen</button>
+    {!installed && !canPrompt && status !== "accepted" && (device === "desktop" ?
+      <details className="fp-details"><summary>Ook op deze computer installeren</summary><Steps device={device}/></details> :
+      <Steps device={device}/>)}
+    {!iosNeedsInstall && <button type="button" onClick={onContinue} disabled={status === "waiting"}
+      className={canPrompt ? "fp-text-link wrist-centered" : device === "desktop" ? "fp-secondary w-full" : "fp-primary"}>Verder naar meldingen</button>}
   </section>;
 }

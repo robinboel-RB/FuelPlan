@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { LIVE_KEY, SERVER_PLAN_KEY } from "@/state/history";
 import { ACTIVE_SESSION_INPUT_KEY, useFuelingSession } from "@/state/useFuelingSession";
-import { InstallBanner } from "@/components/WatchSetup";
 import { TrainingLog } from "@/components/TrainingLog";
 import { nutrition } from "@/engine/nutrition";
 import type { CoachInput } from "@/engine/fuelingEngine";
 import { GuidancePanel } from "@/ui/GuidancePanel";
-import { Navigation, pages, type Page } from "@/ui/Navigation";
+import { Navigation, pages, useWatchState, type Page } from "@/ui/Navigation";
 import { RunPlan } from "@/ui/RunPlan";
 import { restoreProfile, savePreferences, SetupPanel, validPlan } from "@/ui/SetupPanel";
 
@@ -16,6 +15,7 @@ type CurrentSession = { paused: boolean; input: CoachInput | null };
 
 export default function HomePage() {
   const [page, setPage] = useState<Page>("home");
+  const watch = useWatchState(page);
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(false);
   const [warning, setWarning] = useState("");
@@ -43,9 +43,10 @@ export default function HomePage() {
           } catch { setActive({ paused: false, input: null }); }
         }
         const plan = JSON.parse(localStorage.getItem(SERVER_PLAN_KEY) ?? "null");
-        setServerWarning(!plan ? "" : plan.state === "active"
-          ? "Je hebt een serverplanning. Controleer de status of stop de meldingen in de livecoach."
-          : "De server heeft je laatste aanvraag nog niet bevestigd. Open de livecoach om de meldingen te stoppen.");
+        setServerWarning(!plan || (raw && plan.state === "active") ? "" :
+          plan.state === "active" ? "Je hebt nog geplande meldingen. Controleer ze voor je opnieuw start." :
+          plan.state === "starting" ? "Wacht nog even op de bevestiging van je meldingen." :
+          "Stop nog niet bevestigd. Er kunnen nog meldingen volgen.");
       } catch { setServerWarning("De lokale status van je meldingen is niet beschikbaar."); }
     }
     function network() { setOnline(navigator.onLine); }
@@ -92,7 +93,7 @@ export default function HomePage() {
   }
 
   return <div className="fp-shell">
-    <Navigation current={page}/>
+    <Navigation current={page} watch={watch} active={!!active}/>
     <main tabIndex={-1} ref={content} aria-label={pages[page][0]}
       className={"fp-content space-y-4" + (page !== "home" || active ? " fp-narrow" : "")}>
       {!loaded ? <p role="status">Je plan laden…</p> : <>
@@ -100,17 +101,18 @@ export default function HomePage() {
         {warning && <p className="fp-notice" role="alert">{warning}</p>}
         {serverWarning && <aside className="fp-notice" role="status">
           <p>{serverWarning}</p>
-          <a className="fp-text-link" href="/live-session">Controleer servermeldingen</a>
+          <a className="fp-text-link" href="/live-session">Controleer meldingen</a>
         </aside>}
-        {active && <section className="fp-card space-y-3">
-          <p className="fp-kicker">Echte training · op dit toestel</p>
-          <h2 className="text-2xl font-bold">{!active.input ? "Controleer je sessie" : active.paused ? "Training gepauzeerd" : "Training bezig"}</h2>
-          <p className="fp-copy">{active.input && active.input.segmentDurationMin + " min gepland. "}
-            Je lopende sessie gebruikt het eerder bewaarde plan. Rond ze af voor je een nieuw plan start.</p>
+        {active && (page === "home" || !active.input ? <section className="fp-card fp-resume">
+          <div className="fp-cover">
+            <p className="fp-kicker">Echte training{active.input ? " · " + active.input.segmentDurationMin + " min" : ""}</p>
+            <h2 className="fp-title">{!active.input ? "Controleer je sessie" : active.paused ? "Training gepauzeerd" : "Training bezig"}</h2>
+          </div>
           <a href="/live-session" className="fp-primary">Terug naar livecoach</a>
-        </section>}
-        {page === "home" && !active && <InstallBanner/>}
-        {page === "home" && !active && <RunPlan input={input} saved={saved} schedule={schedule} onChange={changePlan}
+        </section> : <a className="fp-primary fp-resume-link" href="/live-session">
+          <span>{active.paused ? "Gepauzeerd" : "Training bezig"}</span> Terug naar livecoach
+        </a>)}
+        {page === "home" && !active && <RunPlan watch={watch} input={input} saved={saved} schedule={schedule} onChange={changePlan}
           ready={latest} offline={session.offlinePlan} energy={session.plan.totalKcal} error={session.calculationError} open={session.startLiveSession}/>}
         {(page === "history" || page === "log") && (watchInput || page === "history" ?
           <TrainingLog duration={watchInput?.segmentDurationMin ?? input.segmentDurationMin}

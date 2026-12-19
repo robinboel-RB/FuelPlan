@@ -17,6 +17,7 @@ async function openCoach(page: Page) {
   await page.evaluate(() => localStorage.setItem("fuelplan.autoPush.v1", "on"));
   await coach.click();
   await expect(page.getByText("Automatische meldingen bij de start")).toBeVisible();
+  await page.getByText("Meldingen beheren", { exact: true }).click();
   await expect(page.getByRole("link", { name: "FuelPlan installeren" })).toHaveAttribute("href", "/#log");
 }
 
@@ -38,22 +39,23 @@ test("one plan per explicit start or resume, waiting for the previous stop", asy
   await openCoach(page);
   expect(starts).toHaveLength(0);
   await page.getByRole("button", { name: "Start echte training" }).click();
-  await expect(page.getByText("Serverplanning actief")).toBeVisible();
+  await expect(page.getByText("Meldingen ingepland")).toBeVisible();
   expect(starts).toHaveLength(1);
   expect(starts[0].timeline).toHaveLength(5);
   await page.reload();
-  await expect(page.getByText("Serverplanning hersteld.")).toBeVisible();
+  await expect(page.getByText("Meldingen hersteld.")).toBeVisible();
   await page.getByRole("button", { name: "Pauzeer" }).click();
   await expect.poll(() => stops).toEqual([starts[0].mobilePlanId]);
   await page.getByRole("button", { name: "Hervat" }).click();
   await expect(page.getByRole("button", { name: "Pauzeer" })).toBeVisible();
   expect(starts).toHaveLength(1);
   releaseStop();
-  await expect(page.getByText("Serverplanning actief")).toBeVisible();
+  await expect(page.getByText("Meldingen ingepland")).toBeVisible();
   expect(starts).toHaveLength(2);
   expect(starts[1].mobilePlanId).not.toBe(starts[0].mobilePlanId);
   await page.getByRole("button", { name: "Afronden en bewaren" }).click();
-  await expect(page.getByText("Servermeldingen gestopt.")).toBeVisible();
+  await page.getByRole("button", { name: "Ja, bewaar training" }).click();
+  await expect(page.getByText("Geplande meldingen gestopt.")).toBeVisible();
   expect(stops).toEqual(starts.map(plan => plan.mobilePlanId));
 });
 
@@ -73,14 +75,15 @@ test("a partial plan stays visible after reload and opting out cancels it", asyn
   await page.getByRole("button", { name: "Start echte training" }).click();
   await expect(page.getByText(/Enkele meldingen ontbreken/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Serverplanning deels actief/)).toBeVisible();
+  await expect(page.getByText(/Enkele meldingen ontbreken/)).toBeVisible();
+  await page.getByText("Meldingen beheren", { exact: true }).click();
   await page.getByRole("button", { name: "Automatische meldingen uitzetten" }).click();
-  await expect(page.getByText("Servermeldingen gestopt.")).toBeVisible();
+  await expect(page.getByText("Geplande meldingen gestopt.")).toBeVisible();
   expect(stops).toEqual(starts);
   expect(await page.evaluate(() => localStorage.getItem("fuelplan.autoPush.v1"))).toBeNull();
   await page.getByRole("button", { name: "Pauzeer" }).click();
   await page.getByRole("button", { name: "Hervat" }).click();
-  await expect(page.getByRole("button", { name: "Plan servermeldingen" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Plan meldingen" })).toBeEnabled();
   expect(starts).toHaveLength(1);
 });
 
@@ -96,14 +99,15 @@ test("a rejected plan is not retried on timer updates or reload, manual retry st
   });
   await openCoach(page);
   await page.getByRole("button", { name: "Start echte training" }).click();
-  await expect(page.getByText(/Geen servermeldingen gepland/)).toBeVisible();
+  await expect(page.getByText(/Geen meldingen ingepland/)).toBeVisible();
   await page.getByRole("button", { name: "Noteer 15 g" }).click();
   await expect(page.getByText("15 g genoteerd")).toBeVisible();
   await page.reload();
-  const retry = page.getByRole("button", { name: "Plan servermeldingen" });
+  await page.getByText("Meldingen beheren", { exact: true }).click();
+  const retry = page.getByRole("button", { name: "Plan meldingen" });
   await expect(retry).toBeEnabled();
   expect(starts).toHaveLength(1);
   await retry.click();
-  await expect(page.getByText("Serverplanning actief")).toBeVisible();
+  await expect(page.getByText("Meldingen ingepland")).toBeVisible();
   expect(starts).toHaveLength(2);
 });

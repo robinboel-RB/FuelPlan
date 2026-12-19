@@ -38,6 +38,7 @@ test("permission denied state is shown after explicit permission action", async 
   });
 
   await openRealPlan(page);
+  await page.getByText("Meldingen beheren", { exact: true }).click();
   await page.getByText("Web Push instellen", {exact:true}).click();
   await page.getByRole("button", { name: "Web Push voorbereiden" }).click();
   await page.getByRole("button", { name: "Web Push aanzetten" }).click();
@@ -51,6 +52,7 @@ test("permission denied state is shown after explicit permission action", async 
 test("the offline shell works on a phone without PushManager", async ({page, context}) => {
   await page.addInitScript(() => { Reflect.deleteProperty(window, "PushManager"); });
   await openRealPlan(page);
+  await page.getByText("Meldingen beheren", { exact: true }).click();
   await page.getByText("Web Push instellen", {exact:true}).click();
   await expect(page.getByText("Browser ondersteunt geen PushManager.")).toBeVisible();
   await expect(page.getByRole("button", {name: "Web Push voorbereiden"})).toBeDisabled();
@@ -143,4 +145,30 @@ test("push API routes reject unauthenticated public requests", async ({ request 
   expect(testPush.status()).toBe(401);
   expect(send.status()).toBe(401);
   expect(status.status()).toBe(401);
+});
+
+test("the 320px running view keeps recording accessible, and dismissing finish leaves the timer intact", async ({page}) => {
+  await page.setViewportSize({width:320,height:680});
+  await openRealPlan(page);
+  await expect(page.getByRole("button", {name:"Plan meldingen"})).toHaveCount(0);
+  await page.getByRole("button", {name:"Start echte training"}).click();
+  const pause = page.getByRole("button", {name:"Pauzeer"});
+  await expect(pause).toBeInViewport({ratio: 1});
+  await page.getByRole("button", {name:"Noteer 30 g"}).click();
+  await expect(page.getByText("30 g genoteerd", {exact:true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const end = page.getByRole("button", {name:"Afronden en bewaren"});
+  await end.click();
+  const dialog = page.getByRole("dialog", {name:"Training afronden?"});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", {name:"Annuleren"}).click();
+  await expect(pause).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("fuelplan.history.v1"))).toBeNull();
+  await pause.click();
+  await end.click();
+  await expect(dialog.getByText(/op pauze/)).toBeVisible();
+  await dialog.getByRole("button", {name:"Ja, bewaar training"}).click();
+  await expect(page.getByRole("heading", {name:"Training afgerond"})).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("fuelplan.history.v1")!))).toMatchObject([{carbs:30}]);
+  expect(await page.evaluate(() => localStorage.getItem("fuelplan.timer.v1"))).toBeNull();
 });

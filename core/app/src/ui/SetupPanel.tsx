@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { DEFAULT_COACH_INPUT, sanitizeCoachInput, type CoachInput } from "@/engine/fuelingEngine";
 import { formatPaceInput, parsePaceToSpeedMPerMin } from "@/utils/format";
+
+import "./account.css";
 
 const PROFILE = "fuelplan.profile.v1";
 const PREFERENCES = "fuelplan.preferences.v1";
@@ -20,7 +22,7 @@ const advanced = [
   ["vo2MaxMlKgMin", "VO₂max (ml/kg/min)", 20, 90, 0.1],
   ["runningLevel", "Loopniveau (1–4)", 1, 4, 1],
   ["ambientTempC", "Temperatuur (°C)", -25, 55, 0.1],
-  ["slopeDecimal", "Helling (0,01 = 1%)", -0.45, 0.45, 0.0001],
+  ["slopeDecimal", "Helling (%)", -0.45, 0.45, 0.0001],
   ["cumulativeAscentM", "Stijging (m)", 0, 20000, 1],
   ["cumulativeDescentM", "Daling (m)", 0, 20000, 1],
   ["terrainFactor", "Terreinfactor (1–1,6)", 1, 1.6, 0.01],
@@ -83,29 +85,92 @@ interface SetupPanelProps {
   onSave: (value: CoachInput) => void;
 }
 
+type Draft = Record<string, string>;
+// Keep unsaved edits while moving between tabs. Only a deliberate save writes them to disk.
+let edits: Draft = {};
+const decimal = (n: number) => Number(n.toFixed(5)).toString().replace(".", ",");
+const multiplier = (name: string) => name === "slopeDecimal" ? 100 : 1;
+
+function valuesFor(value: CoachInput): Draft {
+  const values: Draft = { gender: value.gender, pace: formatPaceInput(value.speedMPerMin) };
+  for (const [name] of fields) {
+    const n = value[name];
+    values[name] = n == null ? "" : decimal(n * multiplier(name));
+  }
+  return values;
+}
+
+function readPace(raw: string) {
+  // A phone's numeric keyboard doesn't always have a colon.
+  const text = raw.trim().replace(/^(\d{1,4})(\d\d)$/, "$1:$2");
+  return /^\d{1,4}:[0-5]\d$/.test(text) ? parsePaceToSpeedMPerMin(text) : null;
+}
+
+function check(values: Draft, value: CoachInput) {
+  const errors: Draft = {};
+  const next = { ...value, gender: values.gender === "female" ? "female" as const : "male" as const };
+  const pace = readPace(values.pace);
+  if (values.pace !== formatPaceInput(value.speedMPerMin)) {
+    if (!pace || pace < 1 || pace > 700) errors.pace = "Vul een geldig tempo in, bv. 05:30 of 530.";
+    else next.speedMPerMin = pace;
+  }
+  for (const [key, , min, max, step] of fields) {
+    const raw = values[key].trim().replace(",", ".");
+    if (optional(key) && !raw && (key === "bodyFatPct" || key === "vo2MaxMlKgMin")) {
+      next[key] = null;
+      continue;
+    }
+    const scale = multiplier(key);
+    const n = Number(raw) / scale;
+    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw) || n < min || n > max) {
+      errors[key] = "Vul een getal in van " + decimal(min * scale) + " tot " + decimal(max * scale) + ".";
+    } else if (Math.abs(n / step - Math.round(n / step)) >= 1e-7) {
+      errors[key] = step === 1 ? "Gebruik een geheel getal." : "Gebruik stappen van " + decimal(step * scale) + ".";
+    } else next[key] = n;
+  }
+  if (!errors.maxHrBpm && !errors.restingHrBpm && next.maxHrBpm <= next.restingHrBpm)
+    errors.maxHrBpm = "Kies een hogere waarde dan je rustpols.";
+  return { errors, next };
+}
+
 export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
+  const [draft, setDraft] = useState<Draft>(() => edits);
+  const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const advancedPanel = useRef<HTMLDetailsElement>(null);
+  const initial = valuesFor(value);
+  const values = { ...initial, ...draft };
+  const dirty = Object.keys(draft).length > 0;
+  const { errors, next } = check(values, value);
+  const issue = (name: string) => submitted ? errors[name] : "";
+  function edit(name: string, raw: string) {
+    edits = { ...draft, [name]: raw };
+    if (raw === initial[name]) delete edits[name];
+    setDraft(edits);
+    setMessage("");
+    setError("");
+  }
+  function clearDraft() {
+    edits = {};
+    setDraft(edits);
+    setSubmitted(false);
+    setMessage("");
+    setError("");
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const pace = String(data.get("pace"));
-    const speed = pace === formatPaceInput(value.speedMPerMin) ? value.speedMPerMin : parsePaceToSpeedMPerMin(pace);
-    if (!speed || speed < 1 || speed > 700) {
-      setError("Controleer je tempo. Vul minuten en seconden per kilometer in, bv. 05:30.");
+    setSubmitted(true);
+    const first = Array.from(event.currentTarget.elements).find(
+      el => el instanceof HTMLInputElement && errors[el.name]
+    );
+    if (first instanceof HTMLInputElement) {
+      const details = first.closest("details");
+      if (details) details.open = true;
+      requestAnimationFrame(() => { first.focus(); first.scrollIntoView({block:"center"}); });
       return;
     }
-    const next: CoachInput = { ...value, gender: data.get("gender") === "female" ? "female" : "male",
-      speedMPerMin: speed };
-    for (const [key] of fields) {
-      const raw = data.get(key);
-      if ((key === "bodyFatPct" || key === "vo2MaxMlKgMin") && raw === "") next[key] = null;
-      else next[key] = Number(raw);
-    }
-    if (!validProfile(next)) {
-      setError("Controleer je waarden. De maximale hartslag moet hoger zijn dan de rustpols.");
-      return;
-    }
+    if (!validProfile(next)) return setError("Controleer de ingevulde waarden.");
     const clean = sanitizeCoachInput(next);
     try {
       const { segmentDurationMin, cumulativeTimeMin, plannedCarbsPerHour, ...profile } = clean;
@@ -115,48 +180,83 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
       return;
     }
     onSave(clean);
+    clearDraft();
+    if (advancedPanel.current) advancedPanel.current.open = false;
     setMessage("Profiel bewaard op dit toestel.");
   }
 
-  function field([name, label, min, max, step]: Field) {
-    return <label key={name}>{label}
-      <input type="number" name={name} required={!optional(name)} defaultValue={value[name] ?? ""}
-        min={min} max={max} step={step} inputMode={step === 1 && min >= 0 ? "numeric" : "decimal"}
-        placeholder={optional(name) ? "Optioneel" : undefined}/>
-    </label>;
+  function control(name: string) {
+    return {
+      name, id: "profile-" + name, value: values[name],
+      "aria-invalid": !!issue(name),
+      "aria-describedby": issue(name) ? "error-" + name : undefined,
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => edit(name, event.target.value),
+    };
   }
-
-  return <form className="fp-card space-y-5" onSubmit={submit} onChange={() => { setMessage(""); setError(""); }}
-    onInvalid={event => {
-      const details = event.target instanceof Element && event.target.closest("details");
-      if (details) details.open = true;
-    }}>
-    <div className="space-y-2">
-      <h2 className="text-2xl font-bold tracking-tight">Profiel en tempo</h2>
-      <p className="fp-copy">{!saved && "Je ziet voorbeeldwaarden. "}Je leeftijd bepaalt mee of je eetmeldingen krijgt.
-        De andere waarden dienen voor de schatting van je energieverbruik.</p>
+  function field([name, label, min, , step]: Field) {
+    return <div key={name}>
+      <label htmlFor={"profile-" + name}>{label}</label>
+      <input {...control(name)} type="text" required={!optional(name)}
+        inputMode={min < 0 ? "text" : step === 1 ? "numeric" : "decimal"}
+        placeholder={optional(name) ? "Optioneel" : undefined}/>
+      {issue(name) && <p className="account-error" id={"error-" + name}>{issue(name)}</p>}
+    </div>;
+  }
+  function adjust(seconds: number) {
+    const speed = readPace(values.pace) || value.speedMPerMin;
+    const target = Math.min(60000, Math.max(86, Math.round(60000 / speed) + seconds));
+    edit("pace", formatPaceInput(60000 / target));
+  }
+  return <form className="fp-card account-panel space-y-4" onSubmit={submit} noValidate>
+    <div>
+      <div className="account-topline">
+        <h2 className="fp-title">Profiel</h2>
+        <span className="account-chip">{dirty ? "Niet bewaard" : saved ? "Op dit toestel" : "Voorbeeld"}</span>
+      </div>
+      <p className="fp-copy">{!saved && !dirty && "Vervang de voorbeeldwaarden. "}Je leeftijd bepaalt mee of je eetmeldingen krijgt.</p>
     </div>
-    <div className="fp-fields">
-      {basic.map(field)}
-      <label>Geslacht
-        <select name="gender" defaultValue={value.gender}>
+    <div className="fp-fields account-grid">
+      {field(basic[0])}
+      <div>
+        <label htmlFor="profile-gender">Geslacht</label>
+        <select {...control("gender")}>
           <option value="male">Man</option><option value="female">Vrouw</option>
         </select>
-      </label>
-      <label>Tempo (min/km)
-        <input name="pace" type="text" required pattern="[0-9]{1,4}:[0-5][0-9]" title="Bijvoorbeeld 05:30"
-          defaultValue={formatPaceInput(value.speedMPerMin)} placeholder="05:30"/>
-      </label>
+      </div>
+      {basic.slice(1).map(field)}
+      <div className="account-pace-field">
+        <label htmlFor="profile-pace">Tempo (min/km)</label>
+        <div className="account-pace">
+          <button type="button" aria-label="5 seconden sneller per kilometer" onClick={() => adjust(-5)}>− 5 s</button>
+          <input {...control("pace")} type="text" required inputMode="numeric" placeholder="05:30"
+            onBlur={() => {
+              const speed = readPace(values.pace);
+              if (speed && !errors.pace) edit("pace", formatPaceInput(speed));
+            }}/>
+          <button type="button" aria-label="5 seconden trager per kilometer" onClick={() => adjust(5)}>+ 5 s</button>
+        </div>
+        {issue("pace") && <p className="account-error" id="error-pace">{issue("pace")}</p>}
+      </div>
     </div>
-    <details className="fp-details">
+    {!errors.age && next.age < 18 && <p className="fp-notice">Voor lopers jonger dan 18 jaar staan eetmeldingen uit.</p>}
+    <details ref={advancedPanel} className="fp-details account-advanced">
       <summary>Geavanceerde instellingen</summary>
-      <div className="fp-fields pb-3">{advanced.map(field)}</div>
-      <p className="fp-copy">Laat je vetpercentage of VO₂max leeg, dan rekent het model met 12% of 60 ml/kg/min.</p>
+      <fieldset>
+        <legend>Hartslag en conditie</legend>
+        <div className="fp-fields">{advanced.slice(0,6).map(field)}</div>
+        <p className="fp-copy mt-3">Laat je vetpercentage of VO₂max leeg? Dan gebruiken we 12% of 60 ml/kg/min.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Parcours en weer</legend>
+        <div className="fp-fields">{advanced.slice(6).map(field)}</div>
+      </fieldset>
     </details>
-    <p className="fp-copy">Dit profiel wordt in deze browser bewaard. Voor de berekening krijgt de server je profiel en trainingsgegevens. Een lopende training behoudt haar eigen plan.</p>
-    <button type="submit" className="fp-primary">Bewaar profiel</button>
-    {error && <p role="alert" className="text-amber-200">{error}</p>}
-    <p role="status" className="text-cyan-200">{message}</p>
-    <a className="fp-text-link" href="#home">Terug naar je plan →</a>
+    {error && <p role="alert" className="fp-notice">{error}</p>}
+    {submitted && Object.keys(errors).length > 0 && <p role="alert" className="account-error">Controleer de aangeduide velden.</p>}
+    <p role="status" className="account-status">{message}</p>
+    {message && !dirty ? <a className="fp-primary" href="#home">Terug naar je plan</a> :
+      <button type="submit" className="fp-primary">Bewaar profiel</button>}
+    {dirty && <button className="fp-text-link mx-auto" type="button" onClick={clearDraft}>Wijzigingen ongedaan maken</button>}
+    <p className="account-caption">Je profiel blijft in deze browser. De server verwerkt je gegevens om je energieverbruik te schatten. Een lopende training blijft ongewijzigd.</p>
   </form>;
 }

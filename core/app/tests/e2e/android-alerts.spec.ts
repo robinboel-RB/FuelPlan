@@ -148,3 +148,22 @@ test("the installation offer survives navigation from Home and is used once", as
   await expect(button(page, "Verder naar meldingen")).toBeEnabled();
   await noTraining(page);
 });
+
+test("switching watches keeps phone setup and restores each watch's own progress", async ({ page }) => {
+  const { requests } = await mockPhone(page);
+  await page.goto("/#log");
+  await button(page, "Verder naar meldingen").click();
+  await button(page, "Verder naar je horloge").click();
+  await button(page, "COROS").click();
+  await expect(page.getByRole("main")).toContainText("System → Workout Interface → Msg. & Call Alerts → ON");
+  await page.reload();
+  await expect(button(page, "COROS")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(page, "Naar de test")).toBeVisible();
+  await button(page, "Terug").click();
+  await button(page, "Galaxy Watch").click();
+  await expect(page.getByRole("main")).toContainText("Galaxy Wearable");
+  await button(page, "COROS").click();
+  await expect(button(page, "Verder naar je horloge")).toBeVisible();
+  expect(requests).toHaveLength(0);
+  await noTraining(page);
+});

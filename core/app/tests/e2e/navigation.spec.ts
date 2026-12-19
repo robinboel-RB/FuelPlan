@@ -78,6 +78,7 @@ test("after one online visit a phone can plan, start, pause, reload and save off
   await page.getByRole("link", {name:"Terug naar livecoach"}).click();
   await page.getByRole("button", { name: "Hervat" }).click();
   await page.getByRole("button", { name:"Afronden en bewaren" }).click();
+  await page.getByRole("button", {name: "Ja, bewaar training"}).click();
   await page.getByRole("link", {name:"Bekijk historiek"}).click();
   await expect(page.getByText(/Genoteerd 15 g/)).toHaveCount(1);
 });

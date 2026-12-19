@@ -270,26 +270,30 @@ export function PushNotificationManager({ onChange, locked, onContinue }: { onCh
     const unsupported = status === "unsupported" || status === "install-required";
     const registered = status === "subscribed" && hasServerSubscription && !isBusy;
     const pending = checking && !unsupported && !!vapidPublicKey;
-    return <section className="space-y-4" aria-label="Meldingen">
-      <h3 className="text-xl font-bold">Meldingen op je telefoon</h3>
-      <p className="fp-copy">FuelPlan plant je seintjes online. Zo kan je telefoon ze ook ontvangen als de app dicht is. Je horloge neemt die meldingen over.</p>
-      <p role="status" className={blocked || unsupported || status === "error" ? "fp-notice" : "fp-copy"}>
+    return <section className="wrist-stage" aria-label="Meldingen">
+      <h3>{registered ? "Je telefoon is klaar" : "Meldingen op je telefoon"}</h3>
+      <p className="fp-copy">Met internet kan je telefoon ook seintjes ontvangen als FuelPlan gesloten is. De volgende stap regelt de doorgifte naar je horloge.</p>
+      <p role="status" className={blocked || unsupported || status === "error" ? "fp-notice" : "wrist-status"}>
         {unsupported ? "Open FuelPlan in Chrome op Android of via het beginscherm op je iPhone." :
           !vapidPublicKey ? "Meldingen zijn hier nog niet beschikbaar. Je kan de timer wel gebruiken." :
           pending ? "Meldingen controleren…" :
-          blocked ? "Meldingen zijn geblokkeerd. Geef FuelPlan toestemming in de instellingen van je browser en telefoon. Open de app daarna opnieuw." :
-          registered ? "Je telefoon is aangemeld voor meldingen." :
+          blocked ? "Meldingen zijn geblokkeerd. Geef FuelPlan toestemming in de instellingen van je browser en je telefoon. Kom hier terug om opnieuw te controleren." :
+          registered ? <strong>Meldingen toegestaan op dit toestel</strong> :
           status === "error" ? "Aanmelden lukt niet. Controleer je internetverbinding en of meldingen aanstaan. Probeer opnieuw." :
-          isBusy ? "Meldingen inschakelen…" : "Kies Toestaan als je telefoon erom vraagt. Je start hiermee nog geen training."}
+          isBusy ? "Meldingen inschakelen…" : <>Kies <strong>Toestaan</strong> als je telefoon erom vraagt. Je start hiermee nog geen training.</>}
       </p>
       {registered ? <button className="fp-primary" onClick={onContinue}>Verder naar je horloge</button> :
-        blocked ? <button className="fp-secondary w-full" onClick={() => location.reload()}>Opnieuw controleren</button> :
+        blocked ? <button className="fp-primary" onClick={() => location.reload()}>Opnieuw controleren</button> :
         !unsupported && !!vapidPublicKey && <button className="fp-primary" onClick={enablePush} disabled={pending || isBusy || locked}>
           {status === "error" ? "Probeer opnieuw" : "Meldingen toestaan"}</button>}
-      {subscription && <button className="fp-text-link" disabled={pending || isBusy || locked} onClick={disablePush}>Meldingen uitzetten</button>}
+      {subscription && <details className="fp-details">
+        <summary>Meldingen beheren</summary>
+        <p className="fp-copy">Uitzetten stopt ook het automatisch plannen bij volgende trainingen.</p>
+        <button className="fp-text-link" disabled={pending || isBusy || locked} onClick={disablePush}>Meldingen uitzetten</button>
+      </details>}
     </section>;
   }
-  return <div className="space-y-3 rounded-xl bg-slate-950/60 p-4">
+  return <div className="space-y-3 rounded-xl bg-black/20 p-4">
     <h3 className="font-semibold">{formatStatus(status)}</h3>
     <p className="fp-copy" role="status">{message}</p>
     {httpsHint && <p className="fp-notice">{httpsHint}</p>}

@@ -1,4 +1,4 @@
-const SW_VERSION = "fuelplan-pwa-v5";
+const SW_VERSION = "fuelplan-pwa-v6";
 const APP_SHELL_CACHE = `${SW_VERSION}-app-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const OFFLINE_URL = "/offline";
@@ -11,6 +11,7 @@ const APP_SHELL_URLS = [
   "/",
   "/live-session",
   OFFLINE_URL,
+  "/trail.webp",
   "/manifest.json",
   "/icons/fuelplan-icon-192.png",
   "/icons/fuelplan-icon-512.png",

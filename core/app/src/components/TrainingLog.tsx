@@ -11,12 +11,19 @@ const devices = ["Galaxy Watch", "Garmin", "COROS"] as const;
 type Device = typeof devices[number];
 const DEVICE_KEY = "fuelplan.watchChoice.v1";
 
+function elapsed(seconds: number) {
+  const hours = Math.floor(seconds/3600), minutes = Math.floor(seconds/60) % 60;
+  return [hours && hours + " u", minutes && minutes + " min", seconds % 60 && seconds % 60 + " s"]
+    .filter(Boolean).join(" ") || "0 s";
+}
+
 export function TrainingLog({ interval, duration, view, busy }: { interval: number; duration: number; view: "history" | "watch"; busy: boolean }) {
   const [device, select] = useState<Device>("Galaxy Watch");
   function choose(name: Device) {
     select(name);
     setPending(null);
     report("");
+    if (view === "history") return;
     try { localStorage.setItem(DEVICE_KEY, name); }
     catch { report("De toestelkeuze kon niet bewaard worden."); }
   }
@@ -24,19 +31,34 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
   const [status, report] = useState("");
   const [pending, setPending] = useState<{ file:Activity; match:Activity } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
+  const [notice, setNotice] = useState({ id: "", text: "" });
+  const [period, setPeriod] = useState(0);
 
   useEffect(() => {
+    setPeriod(0);
+    setPending(null);
+    report("");
     try {
       const last = localStorage.getItem(DEVICE_KEY);
       if (devices.some(name => name === last)) select(last as Device);
       setRows(readHistory());
-    } catch { report("Lokale historiek is niet beschikbaar."); }
+      setUnreadable(false);
+    } catch { setUnreadable(true); }
+    function sync(event: StorageEvent) {
+      if (event.key && event.key !== HISTORY_KEY) return;
+      try { setRows(readHistory()); setUnreadable(false); }
+      catch { setUnreadable(true); }
+    }
+    window.addEventListener("storage",sync);
+    return () => window.removeEventListener("storage",sync);
   }, [view]);
 
   function saveImport(file: Activity, linkTo?: string) {
     try {
       const added = recordActivity(file, linkTo);
       setRows(readHistory());
+      setPeriod(0);
       report(added ? (linkTo ? "Training gekoppeld. Je innames zijn behouden." : "Activiteit lokaal bewaard.") :
         "Die activiteit staat al in je historiek.");
       setPending(null);
@@ -66,10 +88,9 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
         "Importeren mislukt. Controleer het bestand en de lokale opslag.");
     } finally { setLoading(false); }
   }
-  const devicePicker = <div role="group" aria-label="Kies je horloge" className="flex flex-wrap gap-2">
+  const devicePicker = <div role="group" aria-label="Kies je horloge" className="account-switch account-devices">
     {devices.map(name => <button type="button" key={name} aria-pressed={device === name}
-      disabled={loading} onClick={() => choose(name)}
-      className="rounded-xl border border-slate-600 px-3 py-2 text-sm font-semibold aria-pressed:border-cyan-300 aria-pressed:bg-cyan-300 aria-pressed:text-slate-950">
+      disabled={loading} onClick={() => choose(name)}>
       {name}
     </button>)}
   </div>;
@@ -83,59 +104,133 @@ export function TrainingLog({ interval, duration, view, busy }: { interval: numb
           <CorosTransfer duration={duration} interval={interval}/>}
       </details>}
     </>}
-    <div className="flex flex-wrap justify-between border-t border-slate-700 pt-1">
+    <div className="account-foot">
       <a href="#home" className="fp-text-link">Terug naar Home</a>
       <a href="#history" className="fp-text-link">Importeer in Historiek</a>
     </div>
     {status && <p role="status">{status}</p>}
   </section>;
 
+  function feedback(id: string, notes: string) {
+    try {
+      const current = readHistory();
+      if (!current.some(row => row.id === id)) throw Error();
+      const next = current.map(row => row.id === id ? {...row, notes} : row);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      setRows(next);
+      setNotice({id, text: notes ? "Feedback bewaard." : "Feedback verwijderd."});
+    } catch { setNotice({id, text: "Je feedback kon niet bewaard worden."}); }
+  }
+  function remove(activity: Activity) {
+    if (!window.confirm("De training van " + new Date(activity.startMs).toLocaleString("nl-BE") +
+      " en de bijbehorende gegevens verwijderen uit je historiek?")) return;
+    try {
+      const keep = readHistory().filter(r => r.id !== activity.id);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(keep));
+      setRows(keep);
+      if (pending?.match.id === activity.id) setPending(null);
+      report("Training verwijderd.");
+    } catch { setNotice({id: activity.id, text: "Verwijderen mislukt."}); }
+  }
+
+  const today = new Date();
+  const after = new Date(today.getFullYear(),today.getMonth(),today.getDate() - period + 1);
+  const until = new Date(today.getFullYear(),today.getMonth(),today.getDate() + 1);
+  const activities = rows.filter(x => !period || (x.startMs >= after.getTime() && x.startMs < until.getTime()))
+    .sort((a,b) => b.startMs - a.startMs);
+  const totalSeconds = activities.reduce((s,x) => s + x.durationSeconds, 0);
+  const tracked = activities.filter(x => x.distanceMeters !== null);
+  const distance = tracked.reduce((s,x) => s + (x.distanceMeters ?? 0), 0);
+  const monthOf = (entry: Activity) => new Date(entry.startMs).toLocaleDateString("nl-BE", {month:"long",year:"numeric"});
   return (
-    <section id="history" className="fp-card space-y-4">
-      <p className="fp-kicker">Echte trainingen · op dit toestel</p>
-      <h2 className="fp-title">Historiek</h2>
-      <details className="fp-details">
-        <summary>Importeer een FIT of TCX</summary>
-        <div className="space-y-3 pb-3">
-          {devicePicker}
-          <label className="block text-sm">Importeer één TCX van {device} of kies een FIT (max. 8 MiB)
-            <input type="file" disabled={loading} accept=".tcx,.fit" className="mt-2 block w-full min-w-0 text-sm file:mr-2 file:rounded-xl file:border-0 file:bg-slate-700 file:px-3 file:py-3 file:text-white"
-              onChange={event => {const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file);}} />
-          </label>
-          <p className="fp-copy">Alleen de laatste 50 sessies blijven in deze browser. We bewaren de samenvatting zonder gps-spoor. Een import registreert geen inname. Simulaties verschijnen hier nooit.</p>
+    <section id="history" className="space-y-4">
+      <div className="account-topline">
+        <h2 className="fp-title">Historiek</h2>
+        <span className="account-chip">Op dit toestel</span>
+      </div>
+      {unreadable && <p className="fp-notice" role="alert">Je historiek is niet leesbaar. Controleer de opslag van je browser.</p>}
+      {!unreadable && rows.length > 0 && <div className="fp-card account-panel">
+        <div className="account-switch" role="group" aria-label="Periode">
+          {[7,30,0].map(days => <button key={days} aria-pressed={period === days}
+            onClick={() => setPeriod(days)}>{days ? days + " dagen" : "Alles"}</button>)}
         </div>
-      </details>
-      <p role="status" className="text-cyan-200">{status}</p>
-      {pending && <div className="space-y-2 rounded-xl border border-amber-300/50 p-3">
-        <p>{new Date(pending.file.startMs).toLocaleString("nl-BE")} · {Math.round(pending.file.durationSeconds / 60)} min</p>
-        {pending.match.carbs !== undefined && !pending.match.importId &&
-          <button className="w-full rounded-xl bg-cyan-300 font-bold text-slate-950" onClick={() => saveImport(pending.file, pending.match.id)}>Koppel aan telefoonsessie</button>}
-        <button className="w-full" onClick={() => saveImport(pending.file)}>Als aparte training bewaren</button>
-        <button className="w-full underline" onClick={() => {setPending(null); report("Import geannuleerd.");}}>Annuleer</button>
+        {activities.length ? <>
+          <dl className="account-stats" aria-live="polite">
+            <div><dt>{activities.length === 1 ? "Training" : "Trainingen"}</dt><dd>{activities.length}</dd></div>
+            <div><dt>Totale tijd</dt><dd>{totalSeconds < 60 ? totalSeconds + " s" :
+              totalSeconds < 3600 ? Math.floor(totalSeconds / 60) + " min" :
+              Math.floor(totalSeconds / 3600) + "u" + String(Math.floor(totalSeconds / 60) % 60).padStart(2, "0")}</dd></div>
+            {tracked.length > 0 && <div><dt>Afstand (km)</dt><dd>{(distance/1000).toLocaleString("nl-BE",{maximumFractionDigits:2})}</dd></div>}
+          </dl>
+          {tracked.length > 0 && tracked.length < activities.length &&
+            <p className="account-caption">Afstand gekend voor {tracked.length} van de {activities.length} trainingen.</p>}
+        </> : <p className="fp-copy mt-4">Geen trainingen in deze periode. Kies Alles voor je volledige historiek.</p>}
       </div>}
-      {rows.length === 0 && <div className="rounded-2xl border border-slate-700 p-4"><p>Nog geen trainingen bewaard.</p><a className="fp-text-link" href="#home">Plan je eerste training</a></div>}
-      {rows.map(x => <article key={x.id} className="space-y-1 border-t border-slate-700 pt-3">
-        <p className="text-xs text-slate-400">{new Date(x.startMs).toLocaleString("nl-BE")} · {x.source}</p>
-        <p className="font-semibold">{x.sport} · {Math.floor(x.durationSeconds / 60)} min {x.durationSeconds % 60} s {x.distanceMeters !== null && "· " + (x.distanceMeters / 1000).toFixed(2) + " km"}</p>
-        {x.carbs != null && <p>Genoteerd {x.carbs} g · gepland {x.planned} g. Hoe voelde je maag? Pas je volgende plan aan op wat je verdraagt.</p>}
-        <label className="block text-sm text-slate-300">Hoe voelde het?
-          <select className="mt-1 block w-full rounded-xl bg-slate-800 px-3" value={x.notes ?? ""}
-            onChange={event => {
-              try {
-                const next = readHistory().map(r => r.id === x.id ? {...r, notes:event.target.value} : r);
-                localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); setRows(next);
-              } catch { report("Je feedback kon niet bewaard worden."); }
-            }}>
-            <option value="">Nog geen feedback</option><option>Goed verdragen</option>
-            <option>Maaglast</option><option>Moeilijk om het plan te volgen</option>
-          </select>
-        </label>
-        <button className="py-2 text-sm text-slate-300 underline" onClick={() => {
-          if (!window.confirm("Deze training en de genoteerde inname verwijderen uit je lokale historiek?")) return;
-          try { const keep = readHistory().filter(r => r.id !== x.id); localStorage.setItem(HISTORY_KEY, JSON.stringify(keep)); setRows(keep); }
-          catch { report("Verwijderen mislukt."); }
-        }}>Verwijder activiteit</button>
-      </article>)}
+
+      {!unreadable && !rows.length && <div className="fp-card account-empty">
+        <svg aria-hidden="true" viewBox="0 0 64 50" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+          <path d="M12 41h36a8 8 0 1 0 0-16H21a8 8 0 1 1 0-16h20" strokeDasharray="3 5"/>
+          <circle cx="7" cy="41" r="4"/><circle cx="51" cy="9" r="6"/><path d="M51 9h.1"/>
+        </svg>
+        <h3>Nog geen trainingen bewaard.</h3>
+        <p className="fp-copy">Na je eerste training zie je hier je tijd en genoteerde inname. Je kan ook een activiteit van je horloge toevoegen.</p>
+        <a className="fp-primary" href="#home">Plan je eerste training</a>
+      </div>}
+
+      <div className="fp-card account-import">
+        <details className="fp-details">
+          <summary>Importeer een FIT of TCX</summary>
+          <div className="space-y-3 pb-3">
+            {devicePicker}
+            <label className="block text-sm">Importeer één TCX van {device} of kies een FIT (max. 8 MiB)
+              <input type="file" disabled={loading || unreadable} accept=".tcx,.fit"
+                onChange={event => {const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file);}} />
+            </label>
+            <p className="account-caption">Het bestand blijft op je toestel. We bewaren alleen de samenvatting, zonder gps-spoor. Je inname komt uit FuelPlan.</p>
+          </div>
+        </details>
+        <p role="status" className="account-status">{status}</p>
+        {pending && <div className="space-y-2 py-3">
+          <p>Bestand · {new Date(pending.file.startMs).toLocaleString("nl-BE")} · {Math.round(pending.file.durationSeconds / 60)} min</p>
+          <p className="fp-copy">In je historiek · {Math.round(pending.match.durationSeconds / 60)} min</p>
+          {pending.match.carbs !== undefined && !pending.match.importId &&
+            <button className="fp-primary" onClick={() => saveImport(pending.file, pending.match.id)}>Koppel aan telefoonsessie</button>}
+          <button className="fp-secondary w-full" onClick={() => saveImport(pending.file)}>Als aparte training bewaren</button>
+          <button className="fp-text-link mx-auto" onClick={() => {setPending(null); report("Import geannuleerd.");}}>Annuleer</button>
+        </div>}
+      </div>
+
+      {!unreadable && activities.map((x,i) => {
+        const date = new Date(x.startMs);
+        const title = x.sport === "Running" ? "Lopen" : x.sport === "Biking" ? "Fietsen" : x.sport === "Other" ? "Activiteit" : x.sport;
+        const month = monthOf(x);
+        return <div key={x.id}>
+          {(i === 0 || monthOf(activities[i-1]) !== month) && <h3 className="fp-kicker mb-2">{month}</h3>}
+          <article className="fp-card account-session">
+            <div className="account-topline">
+              <div>
+                <h4>{title} <span>· {date.toLocaleDateString("nl-BE",{day:"numeric",month:"short"})} om {date.toLocaleTimeString("nl-BE", {hour:"2-digit",minute:"2-digit"})}</span></h4>
+                <p className="account-caption">{x.source}</p>
+              </div>
+              <button className="account-delete" aria-label="Verwijder activiteit" title="Verwijder activiteit" onClick={() => remove(x)}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/>
+                </svg>
+              </button>
+            </div>
+            <p className="account-duration">{elapsed(x.durationSeconds)}{x.distanceMeters !== null && " · " + (x.distanceMeters / 1000).toLocaleString("nl-BE",{minimumFractionDigits:2,maximumFractionDigits:2}) + " km"}</p>
+            {x.carbs != null && <p className="account-carbs">Genoteerd {x.carbs} g{x.planned != null && <span> · Gepland {x.planned} g</span>}</p>}
+            <label className="account-feedback">Hoe voelde het?
+              <select value={x.notes ?? ""} onChange={event => feedback(x.id,event.target.value)}>
+                <option value="">Nog geen feedback</option><option>Goed verdragen</option>
+                <option>Maaglast</option><option>Moeilijk om het plan te volgen</option>
+              </select>
+            </label>
+            {notice.id === x.id && <p aria-live="polite" className="account-caption mt-2">{notice.text}</p>}
+          </article>
+        </div>;
+      })}
+      <p className="account-caption">Alleen de laatste 50 trainingen blijven in deze browser. Simulaties tellen niet mee.</p>
     </section>
   );
 }

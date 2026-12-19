@@ -4,77 +4,72 @@ import { useEffect, useRef, useState } from "react";
 import { InstallGuide } from "./InstallGuide";
 import { PushNotificationManager } from "./PushNotificationManager";
 import { brands, Device, PENDING_KEY, readPending, WristTest } from "./WristTest";
+import "./watch.css";
 
 const autoKey = "fuelplan.autoPush.v1";
 const stepKey = (name: Device) => "fuelplan.setup.v1." + brands[name];
 const verifiedKey = (name: Device) => "fuelplan.verified.v1." + brands[name];
-const labels = ["Installatie", "Meldingen", "Horloge", "Test", "Klaar"];
+const devices = Object.keys(brands) as Device[];
+const labels = ["Installatie", "Meldingen", "Horloge", "Polstest"];
 const settings = {
   "Galaxy Watch": {
     app: "Galaxy Wearable",
     path: "Horloge-instellingen → Meldingen → App-meldingen",
-    tip: "Laat meldingen ook zien wanneer je de telefoon gebruikt. Controleer of de slaapstand uitstaat."
+    tip: "Toon meldingen ook bij telefoongebruik. Zet de slaapstand en Niet storen uit."
   },
   Garmin: {
     app: "Garmin Connect",
     path: "Meer → Instellingen → Meldingen → App-meldingen",
-    tip: "Zet op je Garmin ook Slimme meldingen tijdens activiteiten aan."
+    tip: "Zet Slimme meldingen tijdens activiteiten aan en Niet storen uit."
   },
   COROS: {
     app: "COROS",
     path: "Profiel → je horloge → Meldingen",
-    tip: "Kies eventueel Other of Overige. Laat meldingen tijdens activiteiten toe. Op de eerste COROS PACE lukt dat niet."
+    tip: "System → Workout Interface → Msg. & Call Alerts → ON. Zet Niet storen uit. Dit lukt niet op de eerste PACE."
   }
 };
 
-export function InstallBanner() {
-  const [label, setLabel] = useState("");
-  useEffect(() => {
-    function refresh() {
-      try {
-        const name = localStorage.getItem("fuelplan.watchChoice.v1") as Device;
-        const known = Object.hasOwn(brands, name);
-        setLabel(readPending() ? "Ga verder met je test" :
-          known && localStorage.getItem(verifiedKey(name)) ? "" :
-          known && localStorage.getItem(stepKey(name)) ? "Ga verder met instellen" : "FuelPlan installeren");
-      } catch { setLabel("FuelPlan installeren"); }
-    }
-    refresh();
-    window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
-  }, []);
-  return label ? <a href="#log" className="flex items-center gap-3 rounded-2xl border border-cyan-300/30 bg-cyan-300/5 p-3 text-cyan-200">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-7 w-7 shrink-0" aria-hidden="true">
-      <path d="M7 6l1-4h8l1 4M7 18l1 4h8l1-4M20 10v3M5 10q0-4 4-4h6q4 0 4 4v4q0 4-4 4H9q-4 0-4-4ZM9 12l2 2 4-4"/>
-    </svg>
-    <div className="flex-1"><strong>{label}</strong>
-      <p className="text-sm text-slate-300">Telefoon en horloge in 4 stappen</p>
-    </div><span className="text-xl" aria-hidden="true">→</span>
-  </a> : null;
+function WatchFace({name}: {name: Device}) {
+  return <svg viewBox="0 0 42 46" width="38" height="42" aria-hidden="true"
+    fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 10l2-8h14l2 8M12 36l2 8h14l2-8" opacity=".6"/>
+    <circle cx="21" cy="23" r="15"/>
+    {name === "Galaxy Watch" ? <>
+      <path d="M38 15v4m0 7v4M21 15v8l6 3M12 23h1m16 0h1"/>
+      <circle cx="21" cy="23" r="1" fill="currentColor"/>
+    </> : name === "Garmin" ? <>
+      <path d="M3 16v3m0 3v2m0 3v3m35-14v4m0 6v3"/>
+      <path d="M12 24h4l3-6 4 11 3-7h4" strokeWidth="2"/>
+      <path d="M15 15q6-4 12 0" opacity=".6"/>
+    </> : <>
+      <path d="M38 17h1v5h-1zm0 10v3M12 27l6-9 4 6 3-4 5 7z"/>
+      <path d="M16 31h9" opacity=".6"/>
+    </>}
+  </svg>;
 }
 
 function WatchSteps({device}: {device: Device}) {
   const config = settings[device];
   const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  if (ios && device === "Galaxy Watch") return <p className="fp-notice">Galaxy Watch4 en recentere Wear OS-modellen hebben een gekoppelde Android-telefoon nodig. Open FuelPlan daar. Bij een ouder gekoppeld model controleer je de meldingen in de Galaxy Watch-app.</p>;
-  const steps = [
-    <>Draag je <strong>{device}</strong>. Controleer in <strong>{config.app}</strong> of je via bluetooth verbonden bent.</>,
-    ios ? <>Open op je iPhone <strong>Instellingen → Meldingen → FuelPlan</strong>. Sta meldingen toe in het berichtencentrum en laat voorvertoningen zien.</> :
-      <>Ga in <strong>{config.app}</strong> naar <strong>{config.path}</strong>. Zet <strong>FuelPlan</strong> aan. Komt de melding van Chrome? Kies dan <strong>Chrome</strong>.</>,
-    <>{config.tip} Zet <strong>Niet storen</strong> uit.</>
-  ];
-  return <ol className="space-y-4 text-sm leading-6 text-slate-200">
-    {steps.map((text, i) => <li className="flex gap-3" key={i}>
-      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-cyan-300/10 text-xs font-bold text-cyan-200">{i+1}</span>
-      <div>{text}</div>
-    </li>)}
+  if (ios && device === "Galaxy Watch") return <p className="fp-notice">Vanaf de Galaxy Watch4 heb je een gekoppelde Android-telefoon nodig. Open FuelPlan daar. Bij een ouder gekoppeld model controleer je de meldingen in de Galaxy Watch-app.</p>;
+  return <ol className="wrist-list">
+    <li><div>Open <strong>{config.app}</strong>. Controleer bluetooth en internet op je telefoon.</div></li>
+    <li><div>{ios ? <>Ga op je iPhone naar <strong>Instellingen → Meldingen → FuelPlan</strong>. Sta meldingen en voorvertoningen in het berichtencentrum toe.</> :
+      <><strong>{config.path}</strong><br/>Sta <strong>FuelPlan</strong> toe, of <strong>Chrome</strong> als die de melding stuurt.{device === "COROS" && " Kies eventueel Other of Overige."}</>}</div></li>
+    <li><div><strong>Op je horloge</strong><br/>{config.tip}</div></li>
   </ol>;
+}
+
+function verifiedOn(name: Device) {
+  const time = Number(localStorage.getItem(verifiedKey(name)));
+  return Number.isFinite(time) && time > 0 && time <= Date.now() ? time : 0;
 }
 
 export function WatchSetup({ device, choose }: {device: Device; choose: (next: Device) => void}) {
   const [step, setStep] = useState(0);
   const [automatic, setAutomatic] = useState(false);
   const [confirmed, setConfirmed] = useState(0);
+  const [verifiedBrands, setVerifiedBrands] = useState<Device[]>([]);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -84,10 +79,11 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
       try {
         const pending = readPending();
         if (pending && pending.device !== device) { choose(pending.device); return; }
-        const verified = Number(localStorage.getItem(verifiedKey(device)));
+        const verified = verifiedOn(device);
         const stage = Number(localStorage.getItem(stepKey(device)));
         const allowed = "Notification" in window && Notification.permission === "granted";
         setConfirmed(verified);
+        setVerifiedBrands(devices.filter(verifiedOn));
         setAutomatic(allowed && localStorage.getItem(autoKey) === "on");
         setStep(pending ? 4 : !allowed && stage > 2 ? 2 : verified && stage === 5 ? 5 :
           [1,2,3,4].includes(stage) ? stage : 1);
@@ -95,12 +91,24 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
     }
     restore();
     function sync(event: StorageEvent) {
-      if ([PENDING_KEY, verifiedKey(device), stepKey(device), autoKey].includes(event.key || "")) restore();
+      if (!event.key || [PENDING_KEY, ...devices.map(verifiedKey), stepKey(device), autoKey].includes(event.key)) restore();
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   // choose only updates the parent's selection. Avoid resetting a step on unrelated renders.
   }, [device]);
+
+  function changeDevice(next: Device) {
+    if (device === next || readPending()) return;
+    try {
+      // Installation and permission belong to this phone. Only the watch settings
+      // and wrist confirmation have to be done again for a different brand.
+      if (step > 1 && !localStorage.getItem(stepKey(next))) {
+        localStorage.setItem(stepKey(next), String(Math.min(step, 3)));
+      }
+    } catch { setError("Je toestel kan de voortgang niet bewaren."); }
+    choose(next);
+  }
 
   function go(next: number) {
     setError("");
@@ -118,6 +126,7 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
     const time = Date.now();
     localStorage.setItem(verifiedKey(device), String(time));
     setConfirmed(time);
+    setVerifiedBrands(devices.filter(verifiedOn));
     go(5);
   }
   function toggle() {
@@ -133,43 +142,54 @@ export function WatchSetup({ device, choose }: {device: Device; choose: (next: D
   }
 
   if (!step) return <p role="status">Instellingen ophalen…</p>;
-  return <div className="space-y-4">
-    <div className="flex items-center justify-between">
-      <h2 className="fp-kicker" ref={heading} tabIndex={-1}>{step < 5 ? "Stap " + step + " van 4" : "Test bevestigd"}</h2>
-      <span className="text-sm font-bold text-slate-300">{labels[step-1]}</span>
-    </div>
-    <div className="flex gap-1.5" aria-hidden="true">{[1,2,3,4].map(n =>
-      <div key={n} className={"h-1 flex-1 rounded-full " + (n <= step ? "bg-cyan-300" : "bg-slate-700")}/>)}</div>
-    {step !== 4 && <div role="group" aria-label="Kies je horloge" className="grid grid-cols-[1.4fr_1fr_1fr] gap-1.5">
-      {(Object.keys(brands) as Device[]).map(name => <button key={name}
-        aria-pressed={name === device} onClick={() => choose(name)}
-        className="rounded-xl border border-slate-600 px-1 py-2 text-sm font-bold aria-pressed:border-cyan-300 aria-pressed:bg-cyan-300/10 aria-pressed:text-cyan-200">{name}</button>)}
+  return <div className="wrist" data-step={step}>
+    <h2 className="fp-kicker" ref={heading} tabIndex={-1} aria-live="polite">
+      {step < 5 ? "Stap " + step + " van 4" : "Polstest bevestigd"}
+    </h2>
+    {step < 5 && <ol className="wrist-progress" aria-label="Voortgang">
+      {labels.map((label, i) => <li key={label} aria-current={step === i + 1 ? "step" : undefined}
+        className={i < step ? "reached" : ""}>{label}</li>)}
+    </ol>}
+    {step !== 4 && <div role="group" aria-label="Kies je horloge" className="wrist-picker">
+      {devices.map(name => <button key={name} type="button" aria-pressed={name === device}
+        onClick={() => changeDevice(name)}>
+        <WatchFace name={name}/>
+        <span>{name}</span>
+        {verifiedBrands.includes(name) && <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="wrist-check">
+          <circle fill="currentColor" cx="8" cy="8" r="8"/>
+          <path d="M4.5 8l2.2 2.2 4.8-4.8" fill="none" stroke="#101814" strokeWidth="1.8"/>
+        </svg>}
+      </button>)}
     </div>}
-    {step === 4 && <button aria-pressed="true" disabled className="rounded-xl border border-cyan-300 bg-cyan-300/10 px-4 text-sm font-bold text-cyan-200 disabled:opacity-100">{device}</button>}
+    {step === 4 && <button type="button" aria-pressed="true" disabled className="wrist-locked"><WatchFace name={device}/>{device}</button>}
     {step === 1 && <InstallGuide onContinue={() => go(2)}/>}
     {step === 2 && <PushNotificationManager onContinue={() => go(3)}/>}
-    {step === 3 && <>
-      <h3 className="text-xl font-bold">Stel je {device} in</h3>
-      <p className="fp-copy">Je hebt geen aparte FuelPlan-app op je horloge nodig. Neem je telefoon met internet mee.</p>
+    {step === 3 && <section className="wrist-stage">
+      <h3>Stel je {device} in</h3>
       <WatchSteps device={device}/>
       <button className="fp-primary" onClick={() => go(4)}>Naar de test</button>
-    </>}
+    </section>}
     {step === 4 && <WristTest key={device} device={device} onVerified={verified} onBack={() => go(3)}/>}
-    {step === 5 && <>
-      <h3 className="text-xl font-bold">Getest op je {device}</h3>
-      <p className="fp-copy">Je bevestigde de code op {new Date(confirmed).toLocaleString("nl-BE",{dateStyle:"short", timeStyle:"short"})}. Je telefoon geeft meldingen door. FuelPlan leest geen livegegevens van je horloge.</p>
-      <p role="status" className="rounded-xl bg-cyan-300/10 p-3 text-sm text-cyan-100">{automatic ?
-        "Automatische meldingen staan aan. Kies je duur op Home en start je echte training in de livecoach. Wacht tot de meldingen ingepland zijn voor je afsluit." :
-        "Wil je de app sluiten tijdens het lopen? Laat FuelPlan de meldingen voor je volgende trainingen automatisch plannen."}</p>
+    {step === 5 && <section className="wrist-stage">
+      <h3>Getest op je {device}</h3>
+      <p className="fp-copy">Je bevestigde de code op {new Date(confirmed).toLocaleString("nl-BE",{dateStyle:"short", timeStyle:"short"})}.</p>
+      <div role="status" className="wrist-status">
+        <strong>{automatic ? "Automatische meldingen staan aan" : "Automatische meldingen staan uit"}</strong>
+        <p>{automatic ?
+          "Start je training in de livecoach en wacht op de bevestiging voor je afsluit. Hou je telefoon met internet en bluetooth bij je." :
+          "Laat FuelPlan je seintjes plannen zodra je een training start. Zo kan je de app sluiten tijdens het lopen."}</p>
+      </div>
       {!automatic && <button className="fp-primary" onClick={toggle}>Gebruik bij trainingen</button>}
-      <a className={automatic ? "fp-primary" : "fp-secondary w-full"} href="#home">Maak mijn trainingsplan</a>
-      {automatic && <button className="fp-text-link" onClick={toggle}>Automatisch plannen uitzetten</button>}
-      <div className="flex flex-wrap gap-4">
+      <a className={automatic ? "fp-primary" : "fp-text-link wrist-centered"} href="#home">Maak mijn trainingsplan</a>
+      <details className="fp-details">
+        <summary>Test en instellingen</summary>
+        <p className="fp-copy">De test geldt voor dit horloge. Automatische meldingen gelden voor je telefoon. FuelPlan leest geen livegegevens van je horloge.</p>
         <button className="fp-text-link" onClick={() => go(2)}>Opnieuw testen</button>
         <button className="fp-text-link" onClick={() => go(1)}>Installatie bekijken</button>
-      </div>
-    </>}
-    {(step === 2 || step === 3) && <button className="fp-text-link" onClick={() => go(step-1)}>Terug</button>}
+        {automatic && <button className="fp-text-link" onClick={toggle}>Automatisch plannen uitzetten</button>}
+      </details>
+    </section>}
+    {(step === 2 || step === 3) && <button className="fp-text-link wrist-back" onClick={() => go(step-1)}>Terug</button>}
     {error && <p role="alert" className="fp-notice">{error}</p>}
   </div>;
 }

@@ -14,9 +14,9 @@ Een test start geen training en maakt geen historiek aan. **Geen melding op je h
 ## Starten en stoppen
 
 1. Controleer **Profiel** en kies je duur en meldingsritme op **Home**. Kijk na of er eetmomenten gepland zijn.
-2. Tik op **Open livecoach → Start echte training**. Wacht bij automatische meldingen tot je **Serverplanning actief** ziet. Neem je telefoon met internet en bluetooth mee. Gebruik één meldingsbron tegelijk.
+2. Tik op **Open livecoach → Start echte training**. Wacht bij automatische meldingen tot je **Meldingen ingepland** ziet. Neem je telefoon met internet en bluetooth mee. Gebruik één meldingsbron tegelijk.
 3. Pauzeer en hervat in FuelPlan. Bij hervatten wordt na een bevestigde stop alleen het resterende schema gepland als je automatisch plannen hebt ingeschakeld. Pauzeer een eventuele sportregistratie op je horloge apart.
-4. Noteer je werkelijke inname en kies **Afronden en bewaren**. Na herladen brengt **Terug naar livecoach** je terug. Onder **Historiek** kan je ook een FIT of TCX lokaal importeren. Gegevens blijven in dezelfde browser op hetzelfde webadres. Een vorige Android-testapp, privévenster of ander webadres heeft aparte lokale gegevens.
+4. Noteer je werkelijke inname en kies **Afronden en bewaren → Ja, bewaar training**. Na herladen brengt **Terug naar livecoach** je terug. Onder **Historiek** kan je ook een FIT of TCX lokaal importeren. Gegevens blijven in dezelfde browser op hetzelfde webadres. Een vorige Android-testapp, privévenster of ander webadres heeft aparte lokale gegevens.
 
 | Horloge | Controleer op je gekoppelde telefoon |
 |---|---|
@@ -87,7 +87,7 @@ Bij Garmin en COROS vind je onder **Zonder telefoon trainen** respectievelijk de
 
 Geen van de drie routes deelt live sensordata met de webapp. Gebruik één
 meldingsbron tegelijk. Een zelfstandige horlogetimer moet je apart pauzeren.
-Met **Plan servermeldingen** neemt Web Push de toekomstige meldingen over
+Met **Meldingen beheren → Plan meldingen** neemt Web Push de toekomstige meldingen over
 van een lopende telefoonsessie. Hiervoor heb je een actief abonnement en
 een geconfigureerde server nodig. Aflevering bij een gesloten pagina hangt af van je toestel, toestemming, netwerk en serverconfiguratie.
 De telefoon bewaart de referentie lokaal, ook als het antwoord verloren gaat.

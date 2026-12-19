@@ -22,6 +22,7 @@ test("mobile training can pause, reload, resume and save actual intake", async (
   await page.reload();
   await page.getByRole("button", {name: "Hervat"}).click();
   await page.getByRole("button", {name: "Afronden en bewaren"}).click();
+  await page.getByRole("button", {name: "Ja, bewaar training"}).click();
   await page.getByRole("link", {name: "Bekijk historiek"}).click();
   await expect(page.getByText(/Genoteerd 30 g/)).toHaveCount(1);
   await page.getByLabel("Hoe voelde het?").selectOption("Maaglast");
@@ -38,10 +39,10 @@ test("COROS file stays local, importing twice creates one row", async ({ page })
     '<TrainingCenterDatabase><Activities><Activity Sport="Running"><Lap StartTime="2025-01-02T03:04:05Z"><TotalTimeSeconds>4500</TotalTimeSeconds><DistanceMeters>11200</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>') };
   const upload = page.getByLabel(/Importeer één TCX van COROS/);
   await upload.setInputFiles(file);
-  await expect(page.getByText(/11.20 km/)).toBeVisible();
+  await expect(page.getByText(/11,20 km/)).toBeVisible();
   await upload.setInputFiles(file);
   await expect(page.getByText(/staat al in je historiek/)).toBeVisible();
-  await expect(page.getByText(/11.20 km/)).toHaveCount(1);
+  await expect(page.getByText(/11,20 km/)).toHaveCount(1);
   page.once("dialog", d => d.accept());
   await page.getByRole("button", {name: "Verwijder activiteit"}).click();
   await expect(page.getByText("Nog geen trainingen bewaard.")).toBeVisible();
@@ -64,9 +65,9 @@ test("matches a local FIT summary only after confirmation and preserves food log
   const file = { name:"synthetic.fit", mimeType:"application/octet-stream", buffer };
   await upload.setInputFiles(file);
   await expect(page.getByText(/Mogelijk dezelfde training/)).toBeVisible();
-  await expect(page.getByText(/11.20 km/)).toHaveCount(0);
+  await expect(page.getByText(/11,20 km/)).toHaveCount(0);
   await page.getByRole("button", {name:"Koppel aan telefoonsessie"}).click();
-  await expect(page.getByText(/11.20 km/)).toBeVisible();
+  await expect(page.getByText(/11,20 km/)).toBeVisible();
   await expect(page.getByText(/Genoteerd 45 g/)).toHaveCount(1);
   await upload.setInputFiles(file);
   await expect(page.getByText(/staat al in je historiek/)).toBeVisible();

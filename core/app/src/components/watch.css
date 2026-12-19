@@ -1,0 +1,170 @@
+/* Installation and the watch test share one layout, also at 320px. */
+.wrist {
+  --wrist-line: #344340;
+  --wrist-panel: #0e1616;
+  --wrist-soft: #1e2b23;
+  --wrist-gap: clamp(.8rem, 3.8vw, 1.15rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--wrist-gap);
+}
+.wrist-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .3rem;
+  margin-top: -.25rem;
+  font-size: clamp(.65rem, 2.85vw, .8rem);
+  letter-spacing: -.02em;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+.wrist-progress li {
+  border-top: 3px solid var(--wrist-line);
+  padding-top: .42rem;
+}
+.wrist-progress .reached { border-color: var(--accent); }
+.wrist-progress [aria-current] { color: var(--accent); }
+.wrist-picker {
+  display: grid;
+  grid-template-columns: 1.22fr 1fr 1fr;
+  gap: .4rem;
+}
+.wrist-picker button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  padding: .6rem .1rem;
+  font-size: clamp(.74rem, 3.15vw, .87rem);
+  letter-spacing: -.025em;
+  line-height: 1.2;
+  min-width: 0;
+  color: var(--muted);
+  background: var(--wrist-panel);
+  border: 1px solid var(--wrist-line);
+  border-radius: .95rem;
+  font-weight: 650;
+}
+.wrist .wrist-picker button[aria-pressed=true] {
+  border-color: var(--accent);
+  background: var(--wrist-soft);
+  color: var(--accent);
+}
+.wrist-check { position: absolute; top: .4rem; right: .4rem; color: var(--accent); }
+.wrist .wrist-locked:disabled {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .92rem;
+  font-weight: 700;
+  opacity: 1;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  padding: 0;
+}
+.wrist-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .85rem;
+}
+.wrist-stage h3 {
+  font-size: clamp(1.3rem, 5.35vw, 1.65rem);
+  line-height: 1.15;
+  letter-spacing: -.045em;
+  font-weight: 740;
+}
+.wrist-stage h3 + .fp-copy { margin-top: -.35rem; }
+.wrist-list {
+  display: grid;
+  gap: .75rem;
+  border: 1px solid var(--wrist-line);
+  background: var(--wrist-panel);
+  padding: .875rem;
+  border-radius: 1rem;
+  counter-reset: actions;
+}
+.wrist-list li {
+  display: flex;
+  line-height: 1.5;
+  gap: .65rem;
+  color: var(--muted);
+  font-size: .88rem;
+  counter-increment: actions;
+}
+.wrist-list li::before {
+  content: counter(actions);
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  flex-shrink: 0;
+  background: var(--wrist-soft);
+  color: var(--accent);
+  border-radius: 100%;
+  font-size: .75rem;
+  font-weight: 750;
+}
+.wrist strong { font-weight: 680; color: var(--ink, #f8faf8); }
+.wrist-status {
+  border-radius: 1rem;
+  background: var(--wrist-soft);
+  padding: .9rem;
+  color: #d6dfdb;
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.wrist-status strong { color: var(--accent); }
+.wrist-status p { margin-top: .3rem; }
+.wrist .wrist-back, .wrist .wrist-centered { justify-self: center; margin-top: -.6rem; }
+.wrist-count {
+  display: grid;
+  place-items: center;
+  width: min(9rem, 55%);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.wrist-count > * { grid-area: 1 / 1; }
+.wrist-count span { color: var(--ink); font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.wrist-count svg { width: 100%; color: var(--accent); }
+.wrist-entry { display: grid; gap: .65rem; }
+.wrist-entry label { font-size: .95rem; font-weight: 680; }
+.wrist-entry input {
+  display: block;
+  background: var(--wrist-panel);
+  color: var(--accent);
+  border: 1px solid var(--wrist-line);
+  border-radius: .9rem;
+  text-indent: .5em;
+  font-size: 2rem;
+  letter-spacing: .5em;
+  text-align: center;
+  min-width: 0;
+  line-height: 2;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 355px), (max-height: 690px) {
+  .wrist { --wrist-gap: .75rem; }
+  .wrist-stage { gap: .75rem; }
+  .wrist-list { gap: .62rem; padding: .7rem; }
+  .wrist-list li { font-size: .84rem; line-height: 1.45; }
+  .wrist-picker button { padding: .45rem .1rem; }
+  .wrist-picker svg:first-child { width: 30px; height: 32px; }
+  .wrist:is([data-step="2"], [data-step="3"]) .wrist-picker svg:first-child { display: none; }
+  .wrist:is([data-step="2"], [data-step="3"]) .wrist-check { display: none; }
+}
+@media (max-width: 380px) {
+  .wrist { --wrist-gap: .68rem; }
+  .wrist-stage { gap: .7rem; }
+  .wrist-list { gap: .56rem; padding: .68rem; }
+  .wrist-picker button { padding-block: .48rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wrist-count circle:last-child { transition: stroke-dashoffset .35s ease-out; }
+  .wrist-picker button { transition: color .16s, background-color .16s, border-color .16s; }
+}

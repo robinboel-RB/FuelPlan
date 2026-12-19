@@ -53,10 +53,10 @@ function Transfer({ duration, interval }: Plan) {
       {status === "busy" ? "Training aanmaken…" : "Download Garmin-training (.fit)"}
     </button>
     {status === "error" && <p role="alert" className="text-amber-200">Download mislukt. Probeer opnieuw met internet of gebruik de telefoontimer.</p>}
-    <p role="status" className="empty:hidden text-cyan-200">
+    <p role="status" className="empty:hidden text-[var(--accent)]">
       {status === "requested" && <>Zoek <strong>{filename}</strong> in je downloads. Zet het nu zelf op je horloge.</>}
     </p>
-    <ol className="list-decimal space-y-2 pl-5 marker:font-semibold marker:text-cyan-200">
+    <ol className="list-decimal space-y-2 pl-5 marker:font-semibold marker:text-[var(--accent)]">
       <li>Sluit je Garmin via USB aan op een computer. Kopieer het bestand naar <strong>GARMIN/NewFiles</strong> en koppel veilig los.</li>
       <li>Open bij je looptrainingen <strong>FuelPlan {duration}m</strong>. Controleer {interval
         ? <>de {steps} stappen. De eerste plancheck komt na {interval} min.</>
@@ -64,13 +64,13 @@ function Transfer({ duration, interval }: Plan) {
       <li>Start en pauzeer op je Garmin. Laat de meldingen van de telefoontimer uit.</li>
     </ol>
     <details>
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-cyan-200">Geen training of seintje te zien?</summary>
+      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-[var(--accent)]">Geen training of seintje te zien?</summary>
       <p>Controleer de USB-datakabel, vrije ruimte en ondersteuning voor gestructureerde looptrainingen. Op sommige modellen heb je een Windows-pc nodig. Menu’s, stapnamen en trillingen verschillen per toestel.</p>
       <p className="mt-2">Je kan één gestructureerde training tegelijk volgen. Gebruik bij twijfel alleen de telefoontimer.</p>
     </details>
     <div className="border-t border-slate-700 pt-3">
       <p>Na afloop kan je de opgenomen activiteit importeren. Het gedownloade trainingsplan telt niet als resultaat.</p>
-      <a href="#history" className="inline-flex min-h-11 items-center font-semibold text-cyan-200 underline underline-offset-4">
+      <a href="#history" className="inline-flex min-h-11 items-center font-semibold text-[var(--accent)] underline underline-offset-4">
         Importeer in Historiek
       </a>
     </div>

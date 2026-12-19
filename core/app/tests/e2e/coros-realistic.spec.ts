@@ -106,7 +106,7 @@ for (const first of ["TCX", "FIT"] as const) {
 
     await picker.setInputFiles(files[first]);
     await expect(history.getByRole("status")).toContainText("lokaal bewaard");
-    await expect(rows).toContainText("60 min 0 s · 10.00 km");
+    await expect(rows).toContainText("1 u · 10,00 km");
     const expected = { ...before, rows: [{
       id: `import-${startMs}-Running-3600`, source: `COROS · ${first}`,
       startMs, durationSeconds: 3600, distanceMeters: 10000, sport: "Running"
@@ -122,6 +122,6 @@ for (const first of ["TCX", "FIT"] as const) {
     await page.reload();
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText(`COROS · ${first}`);
-    await expect(rows).toContainText("60 min 0 s · 10.00 km");
+    await expect(rows).toContainText("1 u · 10,00 km");
   });
 }

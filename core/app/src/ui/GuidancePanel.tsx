@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icon } from "./Navigation";
+import "./simulation.css";
 
 // Deliberately independent of the live session, push, export and history code.
 // The dashboard unmounts this component on navigation.
@@ -34,35 +36,54 @@ export function GuidancePanel({ duration, schedule }: { duration: number; schedu
     setStarted(false);
     setAnswers({});
   }
-  return <section className="fp-card fp-demo space-y-5">
-    <div className="space-y-2">
-      <p className="fp-kicker">Demo · 60× sneller</p>
-      <h2 className="text-3xl font-bold tracking-tight">Simulatie</h2>
-      <p className="fp-copy">1 seconde = 1 minuut. Je test je plan zonder push, horlogestart of echte historiek.
-        De demo verdwijnt als je dit scherm verlaat.</p>
+  function jump() {
+    setStarted(true);
+    setRunning(false);
+    setMinute(next ?? duration);
+  }
+  return <section className="fp-card fp-demo">
+    <div className="demo-heading">
+      <h2 className="fp-title">Simulatie</h2>
+      <p className="demo-label">Demo · 60× sneller</p>
     </div>
-    <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-4xl font-bold tabular-nums">{minute} <span className="text-lg font-normal text-slate-300">/ {duration} min</span></p>
-        <p className="font-semibold text-amber-200">{done ? "Afgerond" : running ? "Demo bezig" : started ? "Gepauzeerd" : "Klaar voor de test"}</p>
+    <p className="fp-copy">Een seconde telt voor een minuut. Je kan alles uitproberen zonder meldingen of opgeslagen training.</p>
+    <div className="demo-dial">
+      <div className="demo-readout">
+        <p><strong>{minute}</strong> / {duration} min</p>
+        <span>{done ? "Klaar" : running ? "Loopt" : started ? "Gepauzeerd" : "Klaar voor de test"}</span>
       </div>
-      <progress className="mt-3 w-full accent-amber-300" aria-label="Voortgang simulatie" value={minute} max={duration}/>
+      <div className="demo-track" role="progressbar" aria-label="Voortgang simulatie" aria-valuenow={minute} aria-valuemax={duration}>
+        <div style={{width: (minute / duration * 100) + "%"}}/>
+        {schedule.length <= 20 && schedule.map(m =>
+          <span key={m} className={m <= minute ? "reached" : ""} style={{left:(m / duration * 100) + "%"}}/>)}
+      </div>
     </div>
-    <div className="space-y-2 rounded-2xl bg-black/25 p-4">
-      <p role="status" className="font-semibold">{done ? "Simulatie afgerond" : pending ? "Testmelding · 30 g op minuut " + due :
-        next ? "Volgende testmelding op minuut " + next : schedule.length ? "Geen volgende testmelding" : "Geen eetmeldingen in dit plan"}</p>
-      {pending && due !== undefined && <div className="flex flex-wrap gap-2">
+    <div className={"demo-portion" + (pending ? " demo-pending" : "")}>
+      <div className="flex items-center gap-3">
+        <Icon name={done ? "check" : pending ? "fuel" : "time"} size={25}/>
+        <div>
+          <p role="status" className="font-semibold">{done ? "Simulatie afgerond" : pending ? "Testmelding · 30 g op minuut " + due :
+            next ? "Volgende testmelding op minuut " + next : schedule.length ? "Geen volgende testmelding" : "Geen eetmeldingen in dit plan"}</p>
+          <p className="fp-copy">Gesimuleerde inname · {total} g</p>
+        </div>
+      </div>
+      {pending && due !== undefined && <div className="demo-actions">
         {(["Genomen", "Overgeslagen"] as const).map(answer =>
           <button className="fp-secondary" key={answer} onClick={() => setAnswers(prev => ({ ...prev, [due]: answer }))}>{answer}</button>)}
       </div>}
-      <p className="fp-copy">Gesimuleerde inname · {total} g</p>
     </div>
-    <div className="grid gap-2 sm:grid-cols-2">
-      {!done && <button className="fp-primary" onClick={() => {setStarted(true); setRunning(!running);}}>
+    {!done ? <>
+      <button className="fp-primary" onClick={() => {setStarted(true); setRunning(!running);}}>
         {!started ? "Start simulatie" : running ? "Pauzeer" : "Hervat"}
+      </button>
+      {!pending && <button className="fp-secondary w-full" onClick={jump}>
+        <Icon name="forward" size={18}/>{next ? "Naar volgende testmelding" : "Naar de finish"}
       </button>}
-      <button className="fp-secondary" onClick={reset}>Reset simulatie</button>
+    </> : <button className="fp-primary" onClick={reset}>Opnieuw simuleren</button>}
+    <div className="demo-footer">
+      <a href="#home" className="fp-text-link"><Icon name="back" size={17}/> Plan aanpassen</a>
+      {started && !done && <button className="fp-text-link" onClick={reset}>Reset simulatie</button>}
     </div>
-    <a className="fp-text-link" href="#home">Plan aanpassen op Home →</a>
+    <p className="demo-hint">Verlaat je dit scherm, dan stopt de simulatie.</p>
   </section>;
 }

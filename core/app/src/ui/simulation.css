@@ -1,0 +1,32 @@
+.fp-demo {
+  --accent:#ffcb78;
+  display:grid;
+  gap:.86rem;
+  border-color:#534735;
+  background:linear-gradient(135deg,#2c261e,#1b1e1b 65%);
+}
+.demo-heading, .demo-readout, .demo-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.3rem; }
+.demo-heading .fp-title { margin:0; }
+.demo-label { font-weight:690; font-size:.78rem; color:var(--accent); background:#ffcb7815; border-radius:2rem; padding:.38rem .625rem; }
+.fp-demo .fp-copy, .demo-hint { color:#c7c7bc; }
+.demo-dial { padding:.64rem .2rem; }
+.demo-readout { align-items:baseline; color:#c7c7bc; font-variant-numeric:tabular-nums; }
+.demo-readout strong { font-size:clamp(2.35rem,11vw,3.8rem); line-height:1; letter-spacing:-.06em; color:var(--ink); }
+.demo-readout > span { color:var(--accent); font-size:.86rem; font-weight:600; }
+.demo-track { position:relative; height:.38rem; border-radius:1rem; margin:.9rem .25rem .25rem; background:#554f43; }
+.demo-track div { background:var(--accent); height:100%; border-radius:1rem; }
+.demo-track span { position:absolute; width:.84rem; height:.84rem; top:50%; transform:translate(-50%,-50%); background:#fff4db; border:2px solid #25251c; border-radius:50%; }
+.demo-track span.reached { background:var(--accent); }
+.demo-portion { padding:1rem; background:#100f0d7a; border-radius:1rem; font-size:.94rem; border:1px solid transparent; }
+.demo-portion svg { color:var(--accent); }
+.demo-pending { border-color:#a7834e; }
+.demo-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.42rem; margin-top:.75rem; }
+.fp-demo .fp-secondary { background:#302b24; border-color:#69563b; color:#ffe4b9; font-size:.9rem; padding-inline:.45rem; }
+.demo-actions .fp-secondary:first-child { color:#201601; background:var(--accent); }
+.demo-hint { font-size:.82rem; padding-top:.7rem; border-top:1px solid #ffffff1a; }
+@media (max-width:380px), (max-height:680px) {
+  .fp-demo { gap:.63rem; }
+  .demo-portion { padding:.78rem; }
+  .demo-dial { padding-block:.25rem; }
+  .demo-footer button, .demo-footer a { font-size:.81rem; }
+}

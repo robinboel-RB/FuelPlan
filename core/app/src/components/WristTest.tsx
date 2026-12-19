@@ -152,38 +152,52 @@ export function WristTest({device, onVerified, onBack}: {
 
   const expired = test && (test.attempts >= 3 || now >= (shown ? shown + TTL : test.due + 120000));
   const seconds = test ? Math.max(0, Math.ceil((test.due - now) / 1000)) : 0;
-  return <section className="space-y-4" aria-label="Test op je pols">
-    <h3 className="text-xl font-bold">Test op je {device}</h3>
+  const validSeconds = Math.max(0, Math.ceil((shown + TTL - now) / 1000));
+  return <section className="wrist-stage" aria-label="Test op je pols">
+    <h3>{!test ? "Test met je scherm op slot" : expired ? "Test beëindigd" : shown ? "Melding op je pols?" :
+      test.scheduled ? "Vergrendel je telefoon" : "Test aanvragen"}</h3>
     {!test ? <>
-      <p className="fp-copy">Draag je horloge. Start de test, sluit FuelPlan en vergrendel je telefoon. Na ongeveer 30 seconden krijg je één melding met vier cijfers.</p>
-      <p className="fp-copy">Onthoud de code op je pols. Tik op de melding of open FuelPlan opnieuw via <strong>Horloges</strong>. Je hebt vijf minuten.</p>
+      <p className="fp-copy">Eén testmelding met vier cijfers. Je start geen training.</p>
+      <ol className="wrist-list">
+        <li><div>Draag je horloge. Wacht na de start op <strong>Test ingepland</strong>.</div></li>
+        <li><div>Sluit de app, vergrendel je telefoon en lees de <strong>code op je pols</strong>.</div></li>
+        <li><div>Open <strong>Horloges</strong> via de melding en vul de code binnen 5 minuten in.</div></li>
+      </ol>
       <button className="fp-primary" disabled={waiting} onClick={start}>Start test van 30 seconden</button>
-      <button className="fp-text-link" onClick={onBack} disabled={waiting}>Terug</button>
+      <button className="fp-text-link wrist-back" onClick={onBack} disabled={waiting}>Terug</button>
     </> : expired ? <>
       <p className="fp-notice">{test.attempts >= 3 ? "Drie keer een verkeerde code." : "De test is verlopen."} Controleer je instellingen en probeer opnieuw.</p>
-      <button className="fp-secondary w-full" onClick={() => end(false)}>Nieuwe test voorbereiden</button>
+      <button className="fp-primary" onClick={() => end(false)}>Nieuwe test voorbereiden</button>
     </> : <>
-      {shown ? <form className="space-y-3" onSubmit={event => {event.preventDefault(); void verify();}}>
+      {shown ? <form className="wrist-entry" onSubmit={event => {event.preventDefault(); void verify();}}>
         <p className="fp-copy">Je telefoon heeft de melding getoond. Geef de code alleen in als je ze ook op je pols zag.</p>
-        <label className="block font-semibold" htmlFor="wrist-code">Code op je horloge</label>
-        <input id="wrist-code" className="w-full rounded-xl border border-cyan-300 bg-slate-950 p-3 text-center text-2xl tracking-[.4em]"
-          value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0,4))}
+        <label htmlFor="wrist-code">Code op je horloge</label>
+        <input id="wrist-code" value={code} onChange={e => { setError(""); setCode(e.target.value.replace(/\D/g, "").slice(0,4)); }}
           inputMode="numeric" autoComplete="off" maxLength={4} placeholder="····"/>
+        <p className="fp-copy text-center tabular-nums">Nog {Math.floor(validSeconds / 60)}:{String(validSeconds % 60).padStart(2, "0")} geldig</p>
         <button className="fp-primary" disabled={code.length !== 4 || waiting}>Bevestig code</button>
       </form> : <>
-        <p role="status" className="font-bold text-cyan-200">{waiting ? "Even geduld…" :
+        <p role="status" className="fp-copy">{waiting ? "Even geduld…" :
           test.scheduled ? "Test ingepland" : "Wachten op bevestiging"}</p>
-        {seconds > 0 && <p className="text-4xl font-semibold tabular-nums">{seconds} s</p>}
-        <p className="fp-copy">{seconds ? "Sluit de app en vergrendel je telefoon. Lees de vier cijfers op je pols en kom hier terug." :
+        {seconds > 0 && <div className="wrist-count">
+          <svg aria-hidden="true" viewBox="0 0 110 110" fill="none" strokeWidth="5">
+            <circle cx="55" cy="55" r="51" stroke="var(--wrist-line)"/>
+            <circle cx="55" cy="55" r="51" stroke="currentColor" strokeLinecap="round" transform="rotate(-90 55 55)"
+              pathLength="30" strokeDasharray="30" strokeDashoffset={30 - Math.min(30, seconds)}/>
+          </svg>
+          <span>{seconds} s</span>
+        </div>}
+        <p className="fp-copy">{seconds ? test.scheduled ? "Sluit de app. Lees de vier cijfers op je pols en kom hier terug." :
+          "Wacht tot de test is ingepland voor je de app sluit." :
           "Nog geen melding op dit toestel. Controleer je internetverbinding en wacht even."}</p>
       </>}
-      <button className="fp-text-link" onClick={() => end(true)} disabled={waiting}>Annuleer test</button>
+      <button className="fp-text-link wrist-centered" onClick={() => end(true)} disabled={waiting}>Annuleer test</button>
     </>}
     {error && <p role="alert" className="fp-notice">{error}</p>}
     <details className="fp-details">
       <summary>Geen melding op je horloge?</summary>
-      <p className="fp-copy">Enkel op je telefoon? Controleer bluetooth en zet Niet storen uit. Kijk welke app de melding stuurt en laat die toe op je horloge. Test ook tijdens het sporten.</p>
-      <p className="fp-copy mt-2">Nergens een melding? Open FuelPlan op dezelfde telefoon en in dezelfde browser. Controleer internet, meldingsrechten en batterijbesparing. Annuleer de test en ga terug naar Meldingen.</p>
+      <p className="fp-copy"><strong>Enkel op je telefoon?</strong> Controleer bluetooth en zet Niet storen uit. Kijk welke app de melding stuurt en laat die toe op je horloge. Test ook tijdens het sporten.</p>
+      <p className="fp-copy mt-2"><strong>Nergens een melding?</strong> Open FuelPlan op dezelfde telefoon en in dezelfde browser. Controleer internet, meldingsrechten en batterijbesparing. Annuleer de test en ga terug naar Meldingen.</p>
     </details>
   </section>;
 }

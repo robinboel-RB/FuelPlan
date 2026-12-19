@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { CoachInput } from "@/engine/fuelingEngine";
 import { formatPaceInput } from "@/utils/format";
-import { Trail } from "./Navigation";
+import { Icon, type useWatchState } from "./Navigation";
 
 interface Props {
   input: CoachInput;
@@ -13,104 +13,149 @@ interface Props {
   offline: boolean;
   energy: number;
   error: string | null;
+  watch: ReturnType<typeof useWatchState>;
   onChange: (input: CoachInput) => void;
   open: () => void;
 }
 
-export function RunPlan({ input, schedule, saved, ready, offline, energy, error, onChange, open }: Props) {
+function time(m: number) {
+  return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+}
+
+function Schedule({duration, schedule}: {duration:number; schedule:number[]}) {
+  const crowded = schedule.length > 4 || duration - schedule[schedule.length - 1] < duration * .22;
+  const ultra = schedule.length > 30;
+  return <div className="fp-schedule">
+    <div aria-hidden="true" className={"fp-track" + (ultra ? " fp-ultra" : crowded ? " fp-dense" : "")}>
+      <span className="fp-line-start">Start</span>
+      {!ultra && schedule.map(m => <i key={m} style={{left: (m / duration * 100) + "%"}}>{!crowded && <b>{time(m)}</b>}</i>)}
+      <span className="fp-line-end">{time(duration)}</span>
+    </div>
+    {crowded ? <details className="fp-details">
+      <summary>Alle {schedule.length} eetmomenten</summary>
+      <ol className="fp-stamps">{schedule.map((m,i) =>
+        <li key={m}><span>{i+1}</span> {time(m)} <small>30 g</small></li>)}</ol>
+    </details> : <p className="sr-only">Neem 30 g na {schedule.join(", ")} minuten. Einde na {duration} minuten.</p>}
+  </div>;
+}
+
+export function RunPlan({ input, schedule, saved, ready, offline, energy, error, onChange, open, watch }: Props) {
   const duration = input.segmentDurationMin;
   const [draft, setDraft] = useState<string | null>(null);
   const invalid = draft !== null && (!/^\d+$/.test(draft) || +draft < 1 || +draft > 4320);
   function choose(minutes: number) {
     setDraft(null);
-    onChange({ ...input, segmentDurationMin: minutes, cumulativeTimeMin: minutes });
+    const value = Math.max(1, Math.min(4320, minutes));
+    if (value !== duration) onChange({ ...input, segmentDurationMin: value, cumulativeTimeMin: value });
   }
+  const pace = formatPaceInput(input.speedMPerMin).replace(/^0(?=\d:)/,"");
+  const distance = (input.speedMPerMin * duration / 1000).toLocaleString("nl-BE",{maximumFractionDigits:1});
   const ageLimited = input.age < 18;
+  const locked = ageLimited || duration <= 75;
+  const readyWatch = watch.device && watch.step === 5;
+  const hours = Math.floor(duration / 60);
+  const subtitle = invalid ? "Pas je duur aan" : duration < 60 ? duration + " min" :
+    hours + " u" + (duration % 60 ? " " + duration % 60 + " min" : "");
   return <div className="fp-plan">
-    <section className="fp-card fp-builder">
-      <div className="fp-hero">
-        <Trail/>
-        <div className="relative">
-          <p className="fp-kicker">Echte training</p>
-          <h2 className="fp-title">Je loopplan</h2>
-          <p className="fp-copy">{formatPaceInput(input.speedMPerMin)} min/km · <a className="underline underline-offset-4" href="#settings">
-            {saved ? "Profiel wijzigen" : "Voorbeeldprofiel"}</a></p>
-        </div>
+    <section className="fp-card fp-builder" aria-labelledby="plan-title">
+      <div className="fp-cover">
+        <p className="fp-kicker">{saved ? "Hardlopen" : "Voorbeeldprofiel"}</p>
+        <h2 className="fp-title" id="plan-title">Je loopplan</h2>
+        <a href="#settings" aria-label={"Profiel en tempo wijzigen, " + pace + " per kilometer"}>
+          {pace} min/km <Icon name="edit" size={14}/>
+        </a>
       </div>
-      <div className="space-y-4">
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">Duur</legend>
-          <div className="fp-presets">
-            {[60, 90, 120, 180].map(m => <button key={m} aria-pressed={!invalid && duration === m}
-              onClick={() => choose(m)}>{m} <span>min</span></button>)}
-          </div>
-        </fieldset>
-        <div className="fp-plan-fields">
-          <label>Duur (min)
-            <input type="number" inputMode="numeric" required min="1" max="4320" step="1" value={draft ?? duration}
-              aria-invalid={invalid} aria-describedby={invalid ? "duration-error" : undefined}
+      <div className="fp-controls">
+        <div className="fp-row-title">
+          <h3>Trainingsduur</h3>
+          <span>{subtitle}{!invalid && <span> · ± {distance} km</span>}</span>
+        </div>
+        <div className="fp-stepper">
+          <button type="button" onClick={() => choose(duration - 5)} aria-label="5 minuten korter" disabled={duration === 1 && !invalid}>
+            <Icon name="minus" size={22}/>
+          </button>
+          <label>
+            <input aria-label="Duur (min)" type="text" inputMode="numeric" enterKeyHint="done" required
+              style={{width: Math.min(4, Math.max(1,(draft ?? String(duration)).length)) + ".12ch"}}
+              value={draft ?? duration} aria-invalid={invalid} aria-describedby={invalid ? "duration-error" : undefined}
+              onFocus={e => e.currentTarget.select()} onKeyDown={e => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") { setDraft(null); e.currentTarget.blur(); }
+              }}
               onChange={event => {
                 const text = event.target.value;
                 if (/^\d+$/.test(text) && +text >= 1 && +text <= 4320) choose(+text);
                 else setDraft(text);
               }}/>
+            <span>min</span>
           </label>
-          <label>Meldingsritme
-            <select value={input.plannedCarbsPerHour ?? ""} disabled={ageLimited || duration <= 75}
+          <button type="button" onClick={() => choose(duration + 5)} aria-label="5 minuten langer" disabled={duration === 4320 && !invalid}>
+            <Icon name="plus" size={22}/>
+          </button>
+        </div>
+        {invalid && <p role="alert" id="duration-error" className="text-sm text-amber-200">Vul 1 tot 4320 hele minuten in.</p>}
+        <div className="fp-presets" role="group" aria-label="Snel een duur kiezen">
+          {[60,90,120,180].map(m => <button key={m} aria-pressed={!invalid && duration === m}
+            onClick={() => choose(m)}>{m} <span>min</span></button>)}
+        </div>
+        <label className="fp-rhythm">
+          <span><Icon name="bell" size={18}/>Eetmeldingen</span>
+          <span className="fp-select">
+            <select aria-label="Meldingsritme" value={locked ? "0" : input.plannedCarbsPerHour ?? ""} disabled={locked || invalid}
               onChange={event => onChange({ ...input, plannedCarbsPerHour: event.target.value === "" ? null : Number(event.target.value) })}>
               <option value="">Automatisch</option>
-              <option value="0">Uit</option>
               <option value="30">Om de 60 min</option>
               <option value="60">Om de 30 min</option>
+              <option value="0">Uit</option>
             </select>
-          </label>
-        </div>
-        {invalid && <p role="alert" id="duration-error" className="text-sm text-amber-200">Kies 1 tot 4320 hele minuten. Je laatste geldige plan blijft bewaard.</p>}
-        <div className="fp-summary" aria-live="polite">
-          <h3 className="font-bold">{schedule.length ? schedule.length + " × 30 g koolhydraten" : "Geen eetmeldingen"}</h3>
-          <div aria-hidden="true" className="fp-track">
-            {schedule.length <= 20 && schedule.map(m => <span key={m} style={{left: (m / duration * 100) + "%"}}/>)}
-          </div>
-          <p className="fp-copy">{schedule.length ? "Na " + schedule.slice(0, 8).join(", ") + (schedule.length > 8 ? "…" : "") + " min actieve tijd."
-            : ageLimited ? "Uit voor lopers jonger dan 18 jaar." : duration <= 75 ? "Uit voor trainingen tot en met 75 minuten." : "Je hebt de meldingen uitgezet."}</p>
-        </div>
-        <div className="space-y-2">
-          <button className="fp-primary" disabled={invalid || !ready} onClick={open}>
-            Open livecoach <span aria-hidden="true">→</span>
-          </button>
-          {error && <p role="alert" className="text-amber-200">{error}</p>}
-          <p role="status" className="fp-copy text-center">{!ready && !error ? "Plan berekenen…" :
-            offline ? "Tijdschema op dit toestel. Serverberekening niet beschikbaar." :
-            "Je start de timer pas op het volgende scherm."}</p>
-        </div>
+            {!locked && <Icon name="down" size={16}/>}
+          </span>
+        </label>
       </div>
     </section>
-    <div className="space-y-4">
-      <section className="fp-card space-y-3">
-        <h2 className="text-xl font-bold tracking-tight">Meldingen op je pols</h2>
-        <p className="fp-copy">Stel je Galaxy Watch, Garmin of COROS in. Test met je telefoon op slot en laat FuelPlan je meldingen plannen.</p>
-        <a className="fp-secondary w-full" href="#log">Horloge en meldingen instellen <span aria-hidden="true">→</span></a>
-        <p className="fp-copy">Neem je gekoppelde telefoon met internet mee. Gebruik één timer om dubbele meldingen te vermijden.</p>
-      </section>
-      <section className="fp-card space-y-3">
-        <h2 className="text-xl font-bold tracking-tight">Voor je vertrekt</h2>
-        <p className="fp-copy">{schedule.length > 0 && <strong className="text-slate-100">Voorzie {schedule.length * 30} g koolhydraten. </strong>}
-          Drink op dorst en test je porties op training. Voor gezonde volwassenen.
-          Ben je minderjarig of heb je diabetes, hart- of nierproblemen of een vochtbeperking?
-          Bespreek je plan met een zorgverlener.</p>
-        <details className="fp-details">
-          <summary>Hoe kiezen we de meldingen?</summary>
-          <p className="fp-copy">Tot en met 75 min en onder 18 jaar staan eetmeldingen uit.
-            Daarna plannen we standaard 30 g/u en boven 150 min 60 g/u.
-            Je krijgt enkel een melding na een volledig interval vóór de finish.
-            Geschat energieverbruik bepaalt je inname niet.</p>
-          {ready && !offline && Number.isFinite(energy) && energy > 0 && <p className="fp-copy mt-2">
-            Ruwe schatting voor dit {saved ? "profiel" : "voorbeeldprofiel"} · ongeveer {Math.round(energy / 10) * 10} kcal
-            voor de volledige training. De schatting kan sterk afwijken.
-          </p>}
-          <a className="fp-text-link" href="https://www.andeal.org/files/files/Collaborations/Position_Athletic-Performance_2016March.pdf#page=9">Sportvoedingsrichtlijn (pdf)</a>
-        </details>
-      </section>
-    </div>
+    <section className="fp-card fp-loadout" aria-label="Voeding voor onderweg">
+      <div aria-live="polite" aria-atomic="true" className="fp-fuel">
+        <div className="fp-fuel-heading">
+          <div className="fp-fuel-icon"><Icon name="fuel" size={27}/></div>
+          <div>
+            <p className="fp-kicker">{!invalid && schedule.length > 1 ? "Neem " + schedule.length*30 + " g mee" : "Voor onderweg"}</p>
+            <h3>{invalid ? "Controleer je duur" : schedule.length ? schedule.length + " × 30 g koolhydraten" : "Geen eetmeldingen"}</h3>
+          </div>
+        </div>
+        {!invalid && (schedule.length ? <Schedule key={duration + "-" + schedule.length} duration={duration} schedule={schedule}/> :
+          <p className="fp-copy">{ageLimited ? "Uit voor lopers jonger dan 18 jaar." :
+            duration <= 75 ? "Uit voor trainingen tot en met 75 minuten." : "Je hebt de meldingen uitgezet."}</p>)}
+      </div>
+      <div className="fp-open">
+        <button className="fp-primary" disabled={invalid || !ready} onClick={open}>
+          Open livecoach <Icon name="arrow"/>
+        </button>
+        {error && <p role="alert" className="fp-notice">{error}</p>}
+        <p role="status">{invalid ? "Kies een geldige trainingsduur." : !ready && !error ? "Plan berekenen…" :
+          offline ? "Tijdschema op dit toestel. Energieschatting niet beschikbaar." :
+          "De timer start pas als je zelf op start tikt."}</p>
+      </div>
+    </section>
+    <section className="fp-options" aria-label="Je training voorbereiden">
+      <a href="#log" className="fp-entry">
+        <Icon name="watch" size={23}/><div>
+          <h3>{watch.pending ? "Bevestig je horlogetest" : readyWatch ? watch.device : watch.step > 1 ? "Verder met instellen" : "Horloge instellen"}</h3>
+          <p>{watch.pending ? "Vul de code van je pols in" : readyWatch ? watch.automatic ? "Automatische meldingen aan" : "Automatische meldingen uit" :
+            watch.step > 1 ? (watch.device || "Horloge") + " · Stap " + watch.step + " van 4" : "Galaxy Watch, Garmin of COROS"}</p>
+        </div><Icon name="chevron" size={18}/>
+      </a>
+      <a href="#simulation" className="fp-entry">
+        <Icon name="play" size={23}/><div><h3>Plan uitproberen</h3><p>Simulatie zonder meldingen</p></div><Icon name="chevron" size={18}/>
+      </a>
+    </section>
+    <details className="fp-advice fp-details">
+      <summary><Icon name="help" size={20}/>Hoe werkt je voedingsplan?</summary>
+      <p>Tot en met 75 min en onder 18 jaar staan eetmeldingen uit. Daarna plant FuelPlan standaard 30 g per uur en boven 150 min 60 g per uur. Je krijgt enkel een seintje na een volledig interval vóór de finish.</p>
+      {ready && !offline && !invalid && Number.isFinite(energy) && energy > 0 && <p>
+        Geschat verbruik voor dit {saved ? "profiel" : "voorbeeldprofiel"} · ongeveer {Math.round(energy / 10) * 10} kcal voor de hele training. Dit is een ruwe schatting en bepaalt je inname niet.
+      </p>}
+      <p>Voor gezonde volwassenen. Drink op dorst en test je porties op training. Ben je minderjarig of heb je diabetes, hart- of nierproblemen of een vochtbeperking? Bespreek je plan met een zorgverlener.</p>
+      <a className="fp-text-link" href="https://www.andeal.org/files/files/Collaborations/Position_Athletic-Performance_2016March.pdf#page=9">Sportvoedingsrichtlijn (pdf)</a>
+    </details>
   </div>;
 }
