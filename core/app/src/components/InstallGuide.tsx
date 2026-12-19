@@ -99,7 +99,7 @@ export function InstallGuide({ onContinue }: { onContinue: () => void }) {
         iosNeedsInstall ? "Op iPhone en iPad werken meldingen pas als je FuelPlan opent via het beginscherm." :
         device === "desktop" ? "" :
         canPrompt ? "Installeer FuelPlan op je telefoon. Je hoeft niets op je horloge te installeren." :
-        "Dit kan ook later."}
+        null}
     </div>
     {canPrompt && <button type="button" className="fp-primary" disabled={status === "waiting"} onClick={install}>
       {status === "waiting" ? "Bevestig in je browser…" : "FuelPlan installeren"}

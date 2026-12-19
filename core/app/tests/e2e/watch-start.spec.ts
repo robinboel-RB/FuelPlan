@@ -61,6 +61,22 @@ test("a fresh Android watch link opens Autostart without registering or starting
   await idle();
 });
 
+test("the 20 minute setup matches the Galaxy Watch reminder test", async ({ page }) => {
+  const idle = await observePhone(page);
+  await page.goto(startURL);
+  await page.getByRole("link", { name: "Wijzig plan" }).click();
+  const duration = page.getByLabel("Duur (min)");
+  await duration.fill("20");
+  await duration.press("Enter");
+  await page.getByLabel("Drinkmomenten", { exact: true }).selectOption("15");
+  await page.getByLabel("Per drinkmoment").selectOption("0");
+  await button(page, "Plan op je horloge").click();
+  await expect(page.getByLabel("Plancode Galaxy Watch")).toHaveText("2001028");
+  await expect(page.getByText("Lopen · 20 min · 1 seintje", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Je eerste seintje volgt na 15 min/)).toBeVisible();
+  await idle();
+});
+
 test("the watch guide keeps the chosen brand and the saved mixed plan without asking for phone permissions", async ({ page }) => {
   const idle = await observePhone(page);
   await page.addInitScript(() => {

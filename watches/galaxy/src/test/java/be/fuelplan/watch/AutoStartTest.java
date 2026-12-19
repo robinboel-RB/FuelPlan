@@ -268,4 +268,60 @@ public class AutoStartTest {
             assertFalse(snapshot().running());
         }
     }
+
+    private void enterWebPlan() {
+        AutoStart.disable(app, "");
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View root = controller.get().findViewById(android.R.id.content);
+            assertTrue(find(root, "Plancode").performClick());
+            android.app.Dialog d = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            android.widget.EditText txt = (android.widget.EditText) d.getWindow().getDecorView().findFocus();
+            txt.setText("2001028"); // 20 min, no food, one thirst check after 15 min
+            assertTrue(find(d.getWindow().getDecorView(), "Bekijk plan").performClick());
+            assertTrue(find(root, "Overnemen").performClick());
+            assertTrue(snapshot().idle());
+            assertEquals(20, snapshot().duration);
+            assertEquals(15, snapshot().drink);
+            assertEquals(0, snapshot().ml);
+            assertEquals(0, snapshot().interval);
+            assertTrue(find(root, "Autostart").performClick());
+            assertTrue(find(root, "Lopen").performClick());
+            assertNotNull(find(root, "18+ · Inschakelen"));
+        }
+        // Replace hardware registration with its successful completion.
+        Plan p = snapshot();
+        p.mode = Plan.LOCAL;
+        Reminder.save(app, p);
+        AutoStart.arm(app, AutoStart.RUN);
+        anchor = app.getSharedPreferences("auto", Context.MODE_PRIVATE).getLong("cursor", -1);
+        elapsedAnchor = SystemClock.elapsedRealtime();
+        advance(3000);
+        start(wall(), ExerciseType.RUNNING);
+        assertEquals(15 * Plan.MIN, alarm() - SystemClock.elapsedRealtime());
+    }
+    @Test public void oneThirstCheckAtMinuteFifteen() {
+        enterWebPlan();
+        long target = alarm();
+        advance(15 * Plan.MIN);
+        new Reminder().onReceive(app, new Intent().putExtra("target", target));
+        assertEquals(Plan.WATER, snapshot().pending);
+        assertEquals("Dorst?", shadowOf(notices).getNotification(1).extras.getString(Notification.EXTRA_TITLE));
+        assertEquals(-1, alarm());
+        assertEquals(0, snapshot().drinks);
+        advance(Plan.MIN);
+        end(wall());
+        assertTrue(snapshot().finished);
+        assertEquals(0, shadowOf(notices).size());
+    }
+    @Test public void noThirstCheckAfterEarlyFinish() {
+        enterWebPlan();
+        long target = alarm();
+        advance(Plan.MIN);
+        end(wall());
+        advance(14 * Plan.MIN);
+        new Reminder().onReceive(app, new Intent().putExtra("target", target));
+        assertTrue(snapshot().finished);
+        assertEquals(0, shadowOf(notices).size());
+        assertEquals(-1, alarm());
+    }
 }
