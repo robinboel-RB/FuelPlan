@@ -21,14 +21,14 @@ test.describe("FuelPlan for Android", () => {
     await expect(page).toHaveURL(/\/install$/);
     const phone = page.getByRole("link", { name: "Download voor Android" });
     await expect(phone).toBeInViewport();
-    await expect(phone).toHaveAttribute("href", "/apps/FuelPlan-Android-0.6.0.apk");
-    await expect(phone).toHaveAttribute("download", "FuelPlan-Android-0.6.0.apk");
+    await expect(phone).toHaveAttribute("href", "/apps/FuelPlan-Android-0.7.0.apk");
+    await expect(phone).toHaveAttribute("download", "FuelPlan-Android-0.7.0.apk");
     await expect(page.locator("a[download]:visible")).toHaveCount(1);
     await expect(page.locator("a[href^='intent:']")).toHaveCount(0);
     await page.getByText("Alleen de Galaxy Watch installeren", { exact: true }).click();
     const watch = page.getByRole("link", { name: "Download voor Galaxy Watch" });
-    await expect(watch).toHaveAttribute("href", "/apps/FuelPlan-Galaxy-Watch-0.6.0.apk");
-    await expect(watch).toHaveAttribute("download", "FuelPlan-Galaxy-Watch-0.6.0.apk");
+    await expect(watch).toHaveAttribute("href", "/apps/FuelPlan-Galaxy-Watch-0.7.0.apk");
+    await expect(watch).toHaveAttribute("download", "FuelPlan-Galaxy-Watch-0.7.0.apk");
     await expect(page.getByRole("link", { name: "Wear Installer 2", exact: true })).toHaveAttribute(
       "href", "https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2");
     await expect(page.getByText(/Zet beide opties voor foutopsporing/)).toBeVisible();

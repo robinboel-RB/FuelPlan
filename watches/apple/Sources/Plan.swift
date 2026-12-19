@@ -86,6 +86,16 @@ struct Plan {
     var symbol: String { cycling ? "figure.outdoor.cycle" : "figure.run" }
     var countLabel: String { steps.count == 2 ? "1 seintje" : "\(steps.count - 1) seintjes" }
 
+    // The preview uses the same transitions as Work-out. A combined cue is
+    // one position with two marks. There is no cue at the start or finish.
+    var timeline: [(fraction: Double, food: Bool, thirst: Bool)] {
+        steps.dropFirst().map { step in
+            (Double(step.start) / Double(duration),
+             carbs > 0 && step.start % carbs == 0,
+             drink > 0 && step.start % drink == 0)
+        }
+    }
+
     // Only store confirmed user plans. Test activities never replace a saved plan.
     var link: String? {
         guard !isCheck else { return nil }

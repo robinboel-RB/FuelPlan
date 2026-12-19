@@ -4,14 +4,15 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -22,6 +23,10 @@ final class WristUi {
 
     static int dp(Context c, int value) {
         return Math.round(c.getResources().getDisplayMetrics().density * value);
+    }
+
+    static boolean compact(Context c) {
+        return c.getResources().getConfiguration().screenWidthDp < 180;
     }
 
     static GradientDrawable pill(Context c, int color) {
@@ -76,9 +81,11 @@ final class WristUi {
 
     static LinearLayout content(ScrollView scroll) {
         Context c = scroll.getContext();
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff14231f, BASE, 0xff070b0b}));
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setVerticalFadingEdgeEnabled(true);
-        scroll.setFadingEdgeLength(dp(c, 24));
+        scroll.setFadingEdgeLength(dp(c, compact(c) ? 12 : 24));
         scroll.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
         LinearLayout body = new LinearLayout(c);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -89,40 +96,76 @@ final class WristUi {
         return body;
     }
 
-    /** The outer arc always measures elapsed session time, never an estimated fuel level. */
-    static final class Dial extends FrameLayout {
+    /** One linear scale for active time and planned reminders. Dots never mean logged intake. */
+    @android.annotation.SuppressLint("ViewConstructor") // Built in code with the active plan, never inflated.
+    static final class Timeline extends View {
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF ring = new RectF();
-        private int color = LIME;
-        private float fraction = -1;
+        private final Plan plan;
+        private final float unit;
+        private long elapsed;
 
-        Dial(Context context) {
+        Timeline(Context context, Plan source) {
             super(context);
-            setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff14231f, BASE, 0xff070b0b}));
+            plan = source;
+            unit = context.getResources().getDisplayMetrics().density;
             brush.setStrokeCap(Paint.Cap.ROUND);
-            brush.setStyle(Paint.Style.STROKE);
-            brush.setStrokeWidth(dp(context, 3));
+            brush.setStrokeWidth(3 * unit);
+            setContentDescription(plan.mode == Plan.OFF ? "Trainingstijd"
+                : "Tijdlijn. Groen voor eten, blauw voor drinken.");
         }
 
-        void progress(float elapsed, int ink) {
-            if (fraction == elapsed && color == ink) return;
-            fraction = elapsed;
-            color = ink;
+        void progress(long activeTime) {
+            elapsed = Math.max(0, Math.min(activeTime, plan.end()));
             invalidate();
         }
 
-        @Override protected void dispatchDraw(Canvas canvas) {
-            super.dispatchDraw(canvas);
-            if (fraction < 0) return;
-            float radius = Math.min(getWidth(), getHeight()) / 2f - dp(getContext(), 5);
-            if (radius <= 0) return;
-            float x = getWidth() / 2f, y = getHeight() / 2f;
-            ring.set(x - radius, y - radius, x + radius, y + radius);
-            brush.setColor(0xff31403b);
-            canvas.drawArc(ring, -90, 360, false, brush);
-            brush.setColor(color);
-            canvas.drawArc(ring, -90, Math.max(1f, 360f * fraction), false, brush);
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName(ProgressBar.class.getName());
+            info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
+                AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, 0, plan.duration, elapsed / Plan.MIN));
+        }
+
+        int markersAt(int minute) {
+            if (plan.mode == Plan.OFF) return 0;
+            // skipNext advances seen to the skipped minute without advancing the clock.
+            if (minute * Plan.MIN > elapsed && (plan.finished || minute <= plan.seen)) return 0;
+            return plan.kinds(minute);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float left = 7 * unit, span = getWidth() - 2 * left, y = getHeight() / 2f;
+            if (span <= 0 || plan.duration <= 0) return;
+            float x = left + span * elapsed / plan.end();
+            brush.setColor(0xff405551);
+            canvas.drawLine(left, y, left + span, y, brush);
+            brush.setColor(LIME);
+            canvas.drawLine(left, y, x, y, brush);
+            // Two lanes keep both indications visible at a shared minute.
+            float step = span / plan.duration;
+            float foodRadius = Math.min(2.4f * unit, step * plan.interval * .35f);
+            float waterRadius = Math.min(2.4f * unit, step * plan.drink * .35f);
+            int open = plan.open(elapsed);
+            for (int minute = 1; minute < plan.duration; minute++) {
+                int kinds = markersAt(minute);
+                if (kinds == 0) continue;
+                float at = left + minute * step;
+                boolean past = minute * Plan.MIN <= elapsed;
+                int current = minute == plan.seen ? open : 0;
+                if ((kinds & Plan.FOOD) != 0) {
+                    brush.setColor(past && (current & Plan.FOOD) == 0 ? 0x80cefa6a : LIME);
+                    canvas.drawCircle(at, y - 7 * unit, foodRadius, brush);
+                }
+                if ((kinds & Plan.WATER) != 0) {
+                    brush.setColor(past && (current & Plan.WATER) == 0 ? 0x8088d9fb : SKY);
+                    canvas.drawCircle(at, y + 7 * unit, waterRadius, brush);
+                }
+            }
+            brush.setColor(BASE);
+            canvas.drawCircle(x, y, 4.5f * unit, brush);
+            brush.setColor(INK);
+            canvas.drawCircle(x, y, 3.25f * unit, brush);
         }
     }
 

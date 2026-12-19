@@ -197,3 +197,32 @@
   form.account-panel .fp-copy { font-size:.83rem; line-height:1.4; }
   .account-panel .account-grid { gap:.4rem .65rem; }
 }
+
+.account-panel { container:profile / inline-size; }
+.account-fueling {
+  min-width:0;
+  border-radius:1.45rem;
+  padding:.9rem;
+  background:#0b17164d;
+  border:1px solid var(--line);
+}
+.account-fueling legend { padding-inline:.35rem; font-size:1.04rem; font-weight:700; }
+.account-fueling legend span { margin-left:.36rem; font-size:.8rem; color:var(--muted); font-weight:500; }
+.account-fueling .fp-fields:not(.account-grid) { display:block; margin-top:.85rem; }
+.account-fueling .account-caption { margin-top:.42rem; }
+.account-fueling select { padding-inline:.4rem; }
+.account-sweat.fp-details { margin-top:.62rem; }
+.account-sweat.fp-details > summary { color:var(--accent); padding-block:.42rem; font-size:.89rem; }
+.account-sweat .account-grid, .account-sweat button { margin-top:.8rem; }
+.account-sweat .fp-secondary { width:100%; }
+.account-sweat .fp-text-link { margin: .25rem auto 0; font-size:.82rem; }
+.account-sweat .account-status:empty { display:none; }
+@container profile (max-width:18rem) {
+  .account-fueling .account-grid { grid-template-columns:1fr; }
+}
+@container profile (max-width:14rem) {
+  .account-panel .account-grid { grid-template-columns:1fr; }
+  .account-panel .account-pace { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .account-panel .account-pace input { grid-column:1 / -1; grid-row:1; }
+  .account-panel .account-fueling { padding-inline:.55rem; }
+}

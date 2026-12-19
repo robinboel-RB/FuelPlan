@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+from math import isfinite
 from typing import Any
 
-from .engine import SessionPoint, UserStaticInputs, calculate_fueling_plan
+from .engine import (
+    DEFAULT_CARB_TRIGGER_SIZE_G,
+    MAX_SESSION_MINUTES,
+    SessionPoint,
+    UserStaticInputs,
+    calculate_fueling_plan,
+)
 
 
 def calculate_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -20,7 +27,7 @@ def calculate_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(session_payload, list) or not session_payload:
         raise ValueError("session_points must be a non-empty list")
 
-    if len(session_payload) > 4320:
+    if len(session_payload) > MAX_SESSION_MINUTES:
         raise ValueError("session_points exceeds 72 hours")
 
     user = UserStaticInputs(
@@ -30,8 +37,8 @@ def calculate_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         height_m=to_float(user_payload.get("height_m"), "user.height_m"),
         resting_hr=to_float(user_payload.get("resting_hr"), "user.resting_hr"),
         max_hr=to_float(user_payload.get("max_hr"), "user.max_hr"),
-        body_fat_pct=to_float(user_payload.get("body_fat_pct"), "user.body_fat_pct"),
-        vo2max=to_float(user_payload.get("vo2max"), "user.vo2max"),
+        body_fat_pct=optional_float(user_payload.get("body_fat_pct"), "user.body_fat_pct"),
+        vo2max=optional_float(user_payload.get("vo2max"), "user.vo2max"),
         running_level=to_int(user_payload.get("running_level"), "user.running_level"),
     )
 
@@ -72,7 +79,7 @@ def calculate_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
     ]
 
     carb_trigger_size_g = to_float(
-        payload.get("carb_trigger_size_g", 30.0),
+        payload.get("carb_trigger_size_g", DEFAULT_CARB_TRIGGER_SIZE_G),
         "carb_trigger_size_g",
     )
 
@@ -93,17 +100,24 @@ def to_float(value: Any, field_name: str) -> float:
 
     try:
         number = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"{field_name} must be a number") from exc
 
-    if number != number or number in (float("inf"), float("-inf")):
+    if not isfinite(number):
         raise ValueError(f"{field_name} must be finite")
 
     return number
 
 
+def optional_float(value: Any, field_name: str) -> float | None:
+    return None if value is None else to_float(value, field_name)
+
+
 def to_int(value: Any, field_name: str) -> int:
-    return int(to_float(value, field_name))
+    number = to_float(value, field_name)
+    if not number.is_integer():
+        raise ValueError(f"{field_name} must be an integer")
+    return int(number)
 
 
 def to_jsonable(value: Any) -> Any:

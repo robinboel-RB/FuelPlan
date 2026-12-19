@@ -1,4 +1,4 @@
-import { CARB_DOSE_G, describeMoment, drinkPlan, nutrition, timeline } from "./nutrition";
+import { type PersonalInputs, CARB_DOSE_G, describeMoment, drinkPlan, nutrition, timeline } from "./nutrition";
 import type { FuelPlanWatchOutput } from "@/integrations/watch/types";
 import type {
   FuelingCoreInput,
@@ -32,7 +32,7 @@ export function sportOf(value: unknown): Sport {
   return value === "cycling" || value === "triathlon" ? value : "running";
 }
 
-export interface CoachInput {
+export interface CoachInput extends PersonalInputs {
   sport?: Sport;
   outputMode: EquationOutputMode;
   weightKg: number;
@@ -75,8 +75,8 @@ export interface CoachPlan {
   effortPct: number;
   effortLabel: "Recovery" | "Aerobic" | "Tempo" | "High";
   zoneLabel: "Z1" | "Z2" | "Z3" | "Z4";
-  bodyFatPctUsed: number;
-  bodyFatSource: "manual" | "fallback";
+  bodyFatPctUsed: number | null;
+  bodyFatSource: "manual" | "unknown";
   totalKcal: number;
   selectedEngine: SelectedEnergyEngine;
   selectedEngineReason: string;
@@ -131,11 +131,12 @@ export const DEFAULT_COACH_INPUT: CoachInput = {
   gender: "male",
   age: 26,
   heartRate: 140,
-  bodyFatPct: 12,
+  bodyFatPct: null,
   heightM: 1.8,
   restingHrBpm: 53,
   maxHrBpm: 193,
-  vo2MaxMlKgMin: 60,
+  vo2MaxMlKgMin: null,
+  sweatRateMlH: null, testedCarbs: null, effort: null,
   runningLevel: 1,
   plannedCarbsPerHour: null,
   drinkInterval: 0,
@@ -143,11 +144,11 @@ export const DEFAULT_COACH_INPUT: CoachInput = {
   segmentDurationMin: 120,
   cumulativeTimeMin: 120,
   speedMPerMin: 181.8,
-  slopeDecimal: (140 + 143) / 16000,
+  slopeDecimal: 0,
   cumulativeAscentM: 0,
   cumulativeDescentM: 0,
   ambientTempC: 20,
-  terrainFactor: 1.05
+  terrainFactor: 1
 };
 
 const KJ_PER_KCAL = 4.184;
@@ -159,6 +160,10 @@ export function sanitizeCoachInput(input: CoachInput): CoachInput {
     sport: sportOf(input.sport),
     ...drinkPlan(input),
     outputMode: input.outputMode,
+    effort: input.effort === "easy" || input.effort === "steady" || input.effort === "hard" ? input.effort : null,
+    sweatRateMlH: typeof input.sweatRateMlH === "number" && Number.isInteger(input.sweatRateMlH)
+      && input.sweatRateMlH >= 50 && input.sweatRateMlH <= 4000 ? input.sweatRateMlH : null,
+    testedCarbs: input.testedCarbs === 30 || input.testedCarbs === 60 ? input.testedCarbs : null,
     weightKg: clamp(roundToOne(input.weightKg), 35, 220),
     gender: input.gender,
     age: clamp(Math.floor(input.age), 16, 90),
@@ -186,7 +191,7 @@ export function sanitizeCoachInput(input: CoachInput): CoachInput {
         : clamp(roundToOne(input.plannedCarbsPerHour), 0, 160),
     segmentDurationMin: clamp(roundTo(input.segmentDurationMin, 2), 1, 72 * 60),
     cumulativeTimeMin: clamp(roundTo(input.cumulativeTimeMin, 2), 0, 72 * 60),
-    speedMPerMin: clamp(roundToOne(input.speedMPerMin), 1, 700),
+    speedMPerMin: clamp(input.speedMPerMin, 1, 700),
     slopeDecimal: clamp(roundTo(input.slopeDecimal, 4), -0.45, 0.45),
     cumulativeAscentM: Math.max(0, Math.round(input.cumulativeAscentM)),
     cumulativeDescentM: Math.max(0, Math.round(input.cumulativeDescentM)),
@@ -201,7 +206,8 @@ export function buildFuelingCoreInput(
 ): FuelingCoreInput {
   const sanitized = sanitizeCoachInput(input);
   const sessionDurationMin = Math.max(1, Math.ceil(sanitized.segmentDurationMin));
-  const paceMinPerKm = 1000 / sanitized.speedMPerMin;
+  // Use the same whole seconds per km that we show and store on Android.
+  const paceMinPerKm = Math.round(60000 / sanitized.speedMPerMin) / 60;
   const carbsByMinute = intakeEvents.reduce<Record<number, number>>((result, event) => {
     if (event.type === "carbs") {
       result[event.minute] = (result[event.minute] ?? 0) + event.amount;
@@ -218,8 +224,8 @@ export function buildFuelingCoreInput(
       heightM: sanitized.heightM,
       restingHr: sanitized.restingHrBpm,
       maxHr: sanitized.maxHrBpm,
-      bodyFatPct: normalizeBodyFatFraction(sanitized.bodyFatPct ?? 12),
-      vo2max: sanitized.vo2MaxMlKgMin ?? 60,
+      bodyFatPct: sanitized.bodyFatPct === null ? null : normalizeBodyFatFraction(sanitized.bodyFatPct),
+      vo2max: sanitized.vo2MaxMlKgMin,
       runningLevel: sanitized.runningLevel
     },
     sessionPoints: Array.from({ length: sessionDurationMin }, (_, index) => {
@@ -239,7 +245,9 @@ export function buildFuelingCoreInput(
       };
     }),
     ...drinkPlan(sanitized),
-    plannedCarbsPerHour: sanitized.plannedCarbsPerHour,
+    // Resolve the automatic cadence locally. Sweat data, effort and training
+    // tolerance do not belong in the energy service or on the watch.
+    plannedCarbsPerHour: nutrition(sessionDurationMin, sanitized.age, sanitized.plannedCarbsPerHour, sanitized).rate,
     carbTriggerSizeG: CARB_DOSE_G
   };
 }
@@ -274,10 +282,7 @@ export function createCoachPlanFromFuelingCore(
     isRunning,
     firedTriggerMinutes
   );
-  const selectedEngine: SelectedEnergyEngine =
-    currentPoint.minettiKjMin >= currentPoint.keytelCorrectedKjMin
-      ? "minetti"
-      : "keytel";
+  const selectedEngine: SelectedEnergyEngine = "minetti";
   const keytelTotalKcal = sumTimelineEnergy(
     corePlan.timeline,
     (point) => point.keytelCorrectedKjMin
@@ -286,14 +291,16 @@ export function createCoachPlanFromFuelingCore(
     corePlan.timeline,
     (point) => point.minettiKjMin
   );
-  const fuelBufferG = currentPoint.carbReservoirWithEatingG - corePlan.derived.carbStorageG;
+  // Unobserved glycogen is not an intake debt. Retain the neutral legacy
+  // watch fields for backwards compatibility.
+  const fuelBufferG = 0;
 
   return {
     ...timed,
     totalKcal: roundTo(corePlan.totalKcal, 1),
     selectedEngine,
     selectedEngineReason:
-      "Python core: dominant energy is max(Minetti, Keytel corrected).",
+      "Actieve loopkost via Minetti. Keytel is een afzonderlijke schatting.",
     selectedKjMin: roundTo(currentPoint.dominantEnergyKjMin, 3),
     keytelKjMin: roundTo(currentPoint.keytelCorrectedKjMin, 3),
     minettiKjMin: roundTo(currentPoint.minettiKjMin, 3),
@@ -320,7 +327,7 @@ export function createTimedCoachPlan(
   const base = createPendingCoachPlan(input, elapsedMinute, isRunning);
   const end = base.sessionDurationMin;
   const elapsed = clamp(Math.floor(elapsedMinute), 0, end);
-  const { schedule: carbSchedule, interval, rate } = nutrition(end, input.age, input.plannedCarbsPerHour);
+  const { schedule: carbSchedule, interval, rate } = nutrition(end, input.age, input.plannedCarbsPerHour, input);
   const { drinkInterval, drinkMl } = drinkPlan(input);
   const moments = timeline(end, interval, drinkInterval, drinkMl);
   const hydrationSchedule = moments.filter(m => m.drink).map(m => m.minute);
@@ -456,8 +463,8 @@ function createPendingCoachPlan(
     effortPct: roundTo(intensity * 100, 1),
     effortLabel: resolveEffortLabel(intensity),
     zoneLabel: resolveZoneLabel(intensity),
-    bodyFatPctUsed: roundTo(normalizeBodyFatFraction(input.bodyFatPct ?? 12) * 100, 1),
-    bodyFatSource: input.bodyFatPct === null ? "fallback" : "manual",
+    bodyFatPctUsed: input.bodyFatPct == null ? null : roundTo(input.bodyFatPct, 1),
+    bodyFatSource: input.bodyFatPct === null ? "unknown" : "manual",
     totalKcal: 0,
     selectedEngine: "keytel",
     selectedEngineReason: "Waiting for Python fueling core calculation.",

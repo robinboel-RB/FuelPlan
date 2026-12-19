@@ -20,14 +20,16 @@ Controleer bij een echte training de labels, het geluid en de trillingen van Wor
 
 ## Een plan maken op iPhone of Apple Watch
 
-De twee apps werken afzonderlijk. Vanaf de bèta 0.6.0 heb je op geen van beide toestellen een browser nodig om een plan te maken.
+De twee apps werken afzonderlijk. Vanaf de bèta 0.7.0 heb je op geen van beide toestellen een browser nodig om een plan te maken.
 
 1. Kies **Lopen** of **Fietsen** op je eigen toestel. Beide sporten zijn voor buiten. Je kan voor elke sport één plan bewaren.
 2. Heb je al een code van de webapp of iPhone? Kies **Plancode**, vul de zeven of acht cijfers in en tik op **Bekijk plan**. Controleer je sport, duur, eerste seintje en de lijst onder **Alle momenten**. Bevestig dat je minstens 18 bent en kies **Overnemen**. De sport staat niet in de code. Een code verandert geen ingeplande training.
 3. Heb je geen code? Kies **Maak je plan**, bevestig dat je minstens 18 bent en kies een duur tussen 15 en 720 minuten. Je kan op de minuut nauwkeurig plannen. Zet je eet- en drinkmomenten aan. Die staan standaard uit. Tot en met 75 minuten staat eten vast uit. De softwaregrens voor drinkporties is 600 ml per uur. Dit is geen drinkdoel. Controleer je seintjes en kies **Bewaar plan**.
 4. De startpagina toont je sport, duur, aantal meldingen en het eerste moment. Start de training op één toestel zoals hieronder. Wil je alleen de lokale plannen en je leeftijdsbevestiging verwijderen? Kies **Plannen wissen** op de Watch of **Lokale plannen wissen** op de iPhone. Je trainingen in Work-out blijven behouden.
 
-Voorbeeld voor een controle zonder eetopdracht. De code `2001028` maakt een plan van 20 minuten met één dorstcheck na 15 minuten. De code bevat geen account- of sensorgegevens en kan nooit uit zichzelf een timer starten. Plannen zonder seintjes of buiten het ondersteunde tijdsbereik geven geen geldige code.
+In het plan en onder **Alle momenten** loopt de tijdlijn van links naar rechts. Boven de lijn zie je de eetmomenten, eronder de dorstchecks. Twee markeringen recht boven elkaar geven één seintje. De tijdlijn toont je geplande momenten. Tijdens de training zie je het eigen scherm van Work-out.
+
+Voorbeeld voor een controle zonder eetopdracht. De code `2001028` maakt een plan van 20 minuten met één dorstcheck na 15 minuten. De markering staat op drie kwart van de tijdlijn. De code bevat geen account- of sensorgegevens en kan nooit uit zichzelf een timer starten. Plannen zonder seintjes of buiten het ondersteunde tijdsbereik geven geen geldige code.
 
 ## Voor testers met Xcode
 

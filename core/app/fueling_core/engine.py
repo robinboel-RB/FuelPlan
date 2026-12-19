@@ -1,79 +1,31 @@
-"""Pure Python fueling engine translated from Energy_calculator.xlsx.
+"""Minute-by-minute estimate for running, adapted from Energy_calculator.xlsx.
 
-The formulas come from the "Uurlijkse calc" worksheet. The module has no Excel
-runtime dependency and keeps each spreadsheet formula as a named function so the
-sport-science assumptions are visible and testable.
+Minetti et al. (2002, PMID 12183501) estimate net running cost from grade.
+Keytel et al. (2005, PMID 15966347, tables III and V) provide an independent
+heart-rate comparison for submaximal exercise. The models are never added or
+maximised together. Terrain, fatigue, heat, HR-to-RER and storage factors are
+workbook assumptions, not measured physiology or recommendations for intake.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Any
 
 
 MINUTES_PER_DAY = 1440.0
-CM_PER_M = 100.0
+MAX_SESSION_MINUTES = 4320
 KJ_PER_KCAL = 4.184
 RESTING_RER_KCAL_PER_LITER_O2 = 4.82
 
 MALE = 1
 FEMALE = 0
 
-MIN_BODY_FAT_FRACTION = 0.0
-MAX_BODY_FAT_FRACTION = 0.6
-
-MIN_RER = 0.7
-RER_SPAN = 0.3
 CARB_ENERGY_KJ_PER_G = 17.6
+FAT_ENERGY_KJ_PER_G = 39.4
 DEFAULT_CARB_TRIGGER_SIZE_G = 30.0
-
-BMR_KATCH_BASE_KCAL_DAY = 370.0
-BMR_KATCH_LBM_FACTOR = 21.6
-BMR_MIFFLIN_WEIGHT_FACTOR = 10.0
-BMR_MIFFLIN_HEIGHT_FACTOR = 6.25
-BMR_MIFFLIN_AGE_FACTOR = 5.0
-BMR_MIFFLIN_MALE_OFFSET = 5.0
-BMR_MIFFLIN_FEMALE_OFFSET = -161.0
-
-KEYTEL_MALE_BASE = -95.7735
-KEYTEL_MALE_HR = 0.634
-KEYTEL_MALE_VO2 = 0.404
-KEYTEL_MALE_WEIGHT = 0.394
-KEYTEL_MALE_AGE = 0.271
-
-KEYTEL_FEMALE_BASE = -59.3954
-KEYTEL_FEMALE_HR = 0.45
-KEYTEL_FEMALE_VO2 = 0.38
-KEYTEL_FEMALE_WEIGHT = 0.103
-KEYTEL_FEMALE_AGE = 0.274
-
-HR_TEMP_THRESHOLD_C = 24.0
-HR_TEMP_CORRECTION_PER_C = 0.0015
-
-ECONOMY_TIME_TAX_FIRST_12H = 0.005
-ECONOMY_TIME_TAX_AFTER_12H = 0.0025
-ECONOMY_TIME_TAX_CAP = 0.1
-ECONOMY_TOTAL_TAX_CAP = 0.25
-ECONOMY_ASCENT_TAX_PER_300M = 0.01
-ECONOMY_DESCENT_TAX_PER_300M = 0.02
-ECONOMY_VERTICAL_REFERENCE_M = 300.0
-
-MINETTI_P5 = 155.4
-MINETTI_P4 = -30.4
-MINETTI_P3 = -43.3
-MINETTI_P2 = 46.3
-MINETTI_P1 = 19.5
-
-WEIR_RER_FACTOR = 1.106
-WEIR_BASE = 3.941
-
-LEVEL_CARB_STORAGE_FACTORS = {
-    1: 12.0,
-    2: 15.0,
-    3: 18.0,
-    4: 23.0,
-}
-DEFAULT_RUNNING_LEVEL = 1
+LEVEL_CARB_STORAGE_FACTORS = {1: 12.0, 2: 15.0, 3: 18.0, 4: 23.0}
 
 
 @dataclass(frozen=True)
@@ -84,8 +36,8 @@ class UserStaticInputs:
     height_m: float
     resting_hr: float
     max_hr: float
-    body_fat_pct: float  # fraction, e.g. 0.12
-    vo2max: float
+    body_fat_pct: float | None  # fraction, e.g. 0.12
+    vo2max: float | None  # ml/kg/min
     running_level: int  # 1, 2, 3, 4
 
 
@@ -95,11 +47,11 @@ class SessionPoint:
     temperature_c: float
     heart_rate: float
     pace_min_per_km: float
-    slope: float
+    slope: float  # signed grade as a fraction, e.g. -0.05 for a 5% descent
     terrain_index: float
     cumulative_ascent_m: float
     cumulative_descent_m: float
-    carbs_eaten_g: float = 0.0
+    carbs_eaten_g: float = 0.0  # log only, absorption is unknown
 
 
 @dataclass(frozen=True)
@@ -110,219 +62,84 @@ class FuelingResultPoint:
     economy_decay: float
     minetti_base: float
     fuel_factor: float
-    keytel_kj_min: float
-    minetti_kj_min: float
-    keytel_corrected_kj_min: float
-    dominant_energy_kj_min: float
+    keytel_kj_min: float  # gross
+    minetti_kj_min: float  # active
+    keytel_corrected_kj_min: float  # active
+    dominant_energy_kj_min: float  # legacy name for the selected active estimate
     rer: float
     carbs_g_per_min: float
     cumulative_carbs_g: float
-    carb_reservoir_g: float
-    carb_reservoir_with_eating_g: float
-    cumulative_kcal: float
+    carb_reservoir_g: float | None
+    carb_reservoir_with_eating_g: float | None
+    cumulative_kcal: float  # active
+    fat_g_per_min: float
+    cumulative_fat_g: float
 
 
-def calculate_lean_body_mass(inputs: UserStaticInputs) -> float:
-    """Excel C25: fat-free mass available for metabolism; output unit: kg."""
+def calculate_lean_body_mass(inputs: UserStaticInputs) -> float | None:
+    if inputs.body_fat_pct is None:
+        return None
     return inputs.weight_kg * (1.0 - inputs.body_fat_pct)
 
 
-def calculate_bmr_active_katch(inputs: UserStaticInputs) -> float:
-    """Excel C27: Katch-McArdle BMR anchored on lean mass; output unit: kcal/day."""
-    lean_body_mass_kg = calculate_lean_body_mass(inputs)
-    return BMR_KATCH_BASE_KCAL_DAY + BMR_KATCH_LBM_FACTOR * lean_body_mass_kg
-
-
 def calculate_bmr_base_mifflin(inputs: UserStaticInputs) -> float:
-    """Excel C28: Mifflin-St Jeor resting baseline; output unit: kcal/day."""
-    gender_offset = (
-        BMR_MIFFLIN_MALE_OFFSET
-        if inputs.gender == MALE
-        else BMR_MIFFLIN_FEMALE_OFFSET
-    )
-    height_cm = inputs.height_m * CM_PER_M
-    return (
-        BMR_MIFFLIN_WEIGHT_FACTOR * inputs.weight_kg
-        + BMR_MIFFLIN_HEIGHT_FACTOR * height_cm
-        - BMR_MIFFLIN_AGE_FACTOR * inputs.age
-        + gender_offset
-    )
-
-
-def calculate_carb_storage(inputs: UserStaticInputs) -> float:
-    """Excel C29: estimated glycogen/carbohydrate storage; output unit: g."""
-    lean_body_mass_kg = calculate_lean_body_mass(inputs)
-    level_factor = LEVEL_CARB_STORAGE_FACTORS.get(
-        inputs.running_level,
-        LEVEL_CARB_STORAGE_FACTORS[DEFAULT_RUNNING_LEVEL],
-    )
-    return lean_body_mass_kg * 0.55 * level_factor
-
-
-def calculate_composition_gap(inputs: UserStaticInputs) -> float:
-    """Excel C30: aligns Keytel rest energy to personal BMR; output unit: kJ/min."""
-    bmr_active_kcal_day = calculate_bmr_active_katch(inputs)
-    personal_resting_kj_min = bmr_active_kcal_day / MINUTES_PER_DAY * KJ_PER_KCAL
-    return personal_resting_kj_min - calculate_keytel_at_rest(inputs)
-
-
-def calculate_personal_1_met(inputs: UserStaticInputs) -> float:
-    """Excel C31: athlete-specific 1 MET oxygen cost; output unit: ml/kg/min."""
-    bmr_active_kcal_day = calculate_bmr_active_katch(inputs)
-    return (
-        bmr_active_kcal_day
-        / MINUTES_PER_DAY
-        / RESTING_RER_KCAL_PER_LITER_O2
-        * 1000.0
-        / inputs.weight_kg
-    )
+    """Mifflin-St Jeor resting estimate, kcal/day."""
+    offset = 5.0 if inputs.gender == MALE else -161.0
+    return 10 * inputs.weight_kg + 6.25 * inputs.height_m * 100 - 5 * inputs.age + offset
 
 
 def calculate_hr_adjusted(point: SessionPoint) -> float:
-    """Excel N: removes heat-driven HR inflation above 24 C; output unit: bpm."""
-    heat_delta_c = max(0.0, point.temperature_c - HR_TEMP_THRESHOLD_C)
-    return point.heart_rate * (1.0 - HR_TEMP_CORRECTION_PER_C * heat_delta_c)
-
-
-def calculate_speed_m_per_min(point: SessionPoint) -> float:
-    """Excel O: converts pace to running speed; output unit: m/min."""
-    return 1000.0 / point.pace_min_per_km
+    """Excel N heat heuristic in bpm. Only used for the Keytel comparison."""
+    return point.heart_rate * (1.0 - 0.0015 * max(0.0, point.temperature_c - 24.0))
 
 
 def calculate_economy_decay(point: SessionPoint) -> float:
-    """Excel P: fatigue and vertical-load cost multiplier; output unit: factor."""
-    hour = point.minute / 60.0
+    """Excel P load multiplier with continuous elapsed hours, including after day 1."""
+    hours = point.minute / 60.0
+    time_tax = min(0.10, 0.005 * min(hours, 12) + 0.0025 * max(0.0, hours - 12))
+    vertical_tax = (0.01 * point.cumulative_ascent_m + 0.02 * point.cumulative_descent_m) / 300
+    return 1.0 + min(0.25, time_tax + vertical_tax)
 
-    if hour < 12.0:
-        time_tax = ECONOMY_TIME_TAX_FIRST_12H * hour
-    elif hour < 24.0:
-        time_tax = min(
-            ECONOMY_TIME_TAX_CAP,
-            ECONOMY_TIME_TAX_FIRST_12H * hour
-            + ECONOMY_TIME_TAX_AFTER_12H * hour,
-        )
-    else:
-        time_tax = ECONOMY_TIME_TAX_CAP
 
-    ascent_tax = (
-        point.cumulative_ascent_m
-        / ECONOMY_VERTICAL_REFERENCE_M
-        * ECONOMY_ASCENT_TAX_PER_300M
+def calculate_minetti_base(point: SessionPoint, economy_decay: float) -> float:
+    """Running cost in J/kg/m. The flat intercept is not resting VO2 in ml/kg/min."""
+    grade = point.slope
+    cost = (
+        155.4 * grade**5
+        - 30.4 * grade**4
+        - 43.3 * grade**3
+        + 46.3 * grade**2
+        + 19.5 * grade
+        + 3.6
     )
-    descent_tax = (
-        point.cumulative_descent_m
-        / ECONOMY_VERTICAL_REFERENCE_M
-        * ECONOMY_DESCENT_TAX_PER_300M
-    )
-
-    return 1.0 + min(ECONOMY_TOTAL_TAX_CAP, time_tax + ascent_tax + descent_tax)
-
-
-def calculate_minetti_base(
-    point: SessionPoint,
-    personal_1_met: float,
-    economy_decay: float,
-) -> float:
-    """Excel R: slope/terrain transport cost before speed scaling; output unit: J/kg/m."""
-    slope = point.slope
-    return (
-        MINETTI_P5 * slope**5
-        + MINETTI_P4 * slope**4
-        + MINETTI_P3 * slope**3
-        + MINETTI_P2 * slope**2
-        + MINETTI_P1 * slope
-        + personal_1_met
-    ) * point.terrain_index * economy_decay
+    return cost * point.terrain_index * economy_decay
 
 
 def calculate_rer_base(inputs: UserStaticInputs, heart_rate: float) -> float:
-    """Excel X base term: HR reserve maps intensity to RER; output unit: ratio."""
-    return max(
-        MIN_RER,
-        MIN_RER
-        + RER_SPAN
-        * (heart_rate - inputs.resting_hr)
-        / (inputs.max_hr - inputs.resting_hr),
-    )
+    """Indicative fuel mix from HR reserve, not a gas exchange measurement."""
+    reserve = (heart_rate - inputs.resting_hr) / (inputs.max_hr - inputs.resting_hr)
+    return 0.7 + 0.3 * min(1.0, max(0.0, reserve))
 
 
-def calculate_rer_dynamic(
-    inputs: UserStaticInputs,
-    point: SessionPoint,
-    previous_carb_reservoir_with_eating: float | None,
-) -> float:
-    """Excel X: glycogen pressure lowers carbohydrate share; output unit: ratio."""
-    rer_base = calculate_rer_base(inputs, point.heart_rate)
-
-    if previous_carb_reservoir_with_eating is None:
-        return rer_base
-
-    carb_storage_g = calculate_carb_storage(inputs)
-    glycogen_used_g = carb_storage_g - previous_carb_reservoir_with_eating
-    return max(
-        MIN_RER,
-        rer_base - RER_SPAN * glycogen_used_g / carb_storage_g,
-    )
-
-
-def calculate_fuel_factor(rer_dynamic: float, rer_base: float) -> float:
-    """Excel S: adjusts Keytel for current substrate mix; output unit: factor."""
-    return (WEIR_RER_FACTOR * rer_dynamic + WEIR_BASE) / (
-        WEIR_RER_FACTOR * rer_base + WEIR_BASE
-    )
-
-
-def calculate_keytel(
-    inputs: UserStaticInputs,
-    hr_adjusted: float,
-    composition_gap: float,
-) -> float:
-    """Excel T: HR/VO2 biometric energy estimate; output unit: kJ/min."""
+def calculate_keytel(inputs: UserStaticInputs, hr_adjusted: float) -> float:
+    """Gross kJ/min. Use the published no-fitness fit when VO2max is unknown."""
+    hr, kg, age, vo2 = hr_adjusted, inputs.weight_kg, inputs.age, inputs.vo2max
+    if vo2 is None:
+        if inputs.gender == MALE:
+            return -55.0969 + 0.6309 * hr + 0.1988 * kg + 0.2017 * age
+        return -20.4022 + 0.4472 * hr - 0.1263 * kg + 0.0740 * age
     if inputs.gender == MALE:
-        keytel = (
-            KEYTEL_MALE_BASE
-            + KEYTEL_MALE_HR * hr_adjusted
-            + KEYTEL_MALE_VO2 * inputs.vo2max
-            + KEYTEL_MALE_WEIGHT * inputs.weight_kg
-            + KEYTEL_MALE_AGE * inputs.age
-        )
-    else:
-        keytel = (
-            KEYTEL_FEMALE_BASE
-            + KEYTEL_FEMALE_HR * hr_adjusted
-            + KEYTEL_FEMALE_VO2 * inputs.vo2max
-            + KEYTEL_FEMALE_WEIGHT * inputs.weight_kg
-            + KEYTEL_FEMALE_AGE * inputs.age
-        )
-
-    return keytel + composition_gap
+        return -95.7735 + 0.6344 * hr + 0.3942 * kg + 0.2713 * age + 0.4044 * vo2
+    return -59.3954 + 0.4498 * hr + 0.1032 * kg + 0.2735 * age + 0.3802 * vo2
 
 
-def calculate_minetti_corrected(
-    point: SessionPoint,
-    speed_m_per_min: float,
-    minetti_base: float,
-    weight_kg: float,
-) -> float:
-    """Excel V: external running cost scaled by speed/body mass; output unit: kJ/min."""
-    _ = point
-    return speed_m_per_min * minetti_base * weight_kg / 1000.0
-
-
-def calculate_keytel_corrected(fuel_factor: float, keytel: float) -> float:
-    """Excel W: Keytel after RER fuel-factor correction; output unit: kJ/min."""
-    return fuel_factor * keytel
-
-
-def calculate_carbs_per_min(dominant_energy_kj_min: float, rer: float) -> float:
-    """Excel Y: carbohydrate burn from dominant engine and RER; output unit: g/min."""
-    carb_share = (rer - MIN_RER) / RER_SPAN
-    return dominant_energy_kj_min * carb_share / CARB_ENERGY_KJ_PER_G
-
-
-def calculate_kcal_per_min(dominant_energy_kj_min: float) -> float:
-    """Excel AC increment: converts dominant kJ to kcal; output unit: kcal/min."""
-    return dominant_energy_kj_min / KJ_PER_KCAL
+def calculate_substrates(active_kj: float, rer: float) -> tuple[float, float]:
+    """Excel Calculator C62/C63. Complementary shares conserve active energy."""
+    carb_share = min(1.0, max(0.0, (rer - 0.707) / 0.293))
+    return (
+        active_kj * carb_share / CARB_ENERGY_KJ_PER_G,
+        active_kj * (1.0 - carb_share) / FAT_ENERGY_KJ_PER_G,
+    )
 
 
 def calculate_fueling_plan(
@@ -330,174 +147,118 @@ def calculate_fueling_plan(
     session_points: list[SessionPoint],
     carb_trigger_size_g: float = DEFAULT_CARB_TRIGGER_SIZE_G,
 ) -> dict[str, Any]:
-    """Excel rows 3+: runs the minute chain and AF carb triggers; output unit: dict."""
-    inputs = validate_user_inputs(user_inputs)
+    """Sum one point per active minute. Burn crossings are analytical markers only."""
+    validate_user_inputs(user_inputs)
+    if not 1 <= len(session_points) <= MAX_SESSION_MINUTES:
+        raise ValueError("session_points must cover 1 to 4320 consecutive minutes")
+    if not isfinite(carb_trigger_size_g) or carb_trigger_size_g <= 0:
+        raise ValueError("carb_trigger_size_g must be positive and finite")
 
-    if carb_trigger_size_g <= 0:
-        raise ValueError("carb_trigger_size_g must be > 0")
-
+    lean_kg = calculate_lean_body_mass(user_inputs)
+    mifflin = calculate_bmr_base_mifflin(user_inputs)
+    resting_day = mifflin if lean_kg is None else 370.0 + 21.6 * lean_kg  # Katch-McArdle
+    resting_min = resting_day / MINUTES_PER_DAY
+    storage = None
+    if lean_kg is not None:
+        # Legacy Excel C29 budget. It is not a measurement of starting glycogen.
+        storage = lean_kg * 0.55 * LEVEL_CARB_STORAGE_FACTORS[user_inputs.running_level]
     derived = {
-        "lean_body_mass_kg": calculate_lean_body_mass(inputs),
-        "bmr_active": calculate_bmr_active_katch(inputs),
-        "bmr_base": calculate_bmr_base_mifflin(inputs),
-        "carb_storage_g": calculate_carb_storage(inputs),
-        "composition_gap": calculate_composition_gap(inputs),
-        "personal_1_met": calculate_personal_1_met(inputs),
+        "lean_body_mass_kg": lean_kg,
+        "bmr_active": resting_day,
+        "bmr_base": mifflin,
+        "carb_storage_g": storage,
+        "composition_gap": 0.0,  # retained for clients, not applied to Keytel
+        "personal_1_met": resting_min / RESTING_RER_KCAL_PER_LITER_O2 * 1000 / user_inputs.weight_kg,
     }
 
     timeline: list[FuelingResultPoint] = []
     time_for_carbs: list[int] = []
-
-    previous_cumulative_carbs_g = 0.0
-    previous_carb_reservoir_g = derived["carb_storage_g"]
-    previous_carb_reservoir_with_eating_g = derived["carb_storage_g"]
-    cumulative_kcal = 0.0
-
-    for index, point in enumerate(session_points):
-        validate_session_point(point)
-
+    total_kcal = total_carbs = total_fat = 0.0
+    for minute, point in enumerate(session_points, start=1):
+        validate_session_point(point, minute)
+        speed = 1000.0 / point.pace_min_per_km
+        decay = calculate_economy_decay(point)
+        cost = calculate_minetti_base(point, decay)
+        active_kj = speed * cost * user_inputs.weight_kg / 1000.0
         hr_adjusted = calculate_hr_adjusted(point)
-        speed_m_per_min = calculate_speed_m_per_min(point)
-        economy_decay = calculate_economy_decay(point)
-        minetti_base = calculate_minetti_base(
-            point,
-            derived["personal_1_met"],
-            economy_decay,
-        )
-        rer_base = calculate_rer_base(inputs, point.heart_rate)
-        rer = calculate_rer_dynamic(
-            inputs,
-            point,
-            None if index == 0 else previous_carb_reservoir_with_eating_g,
-        )
-        fuel_factor = calculate_fuel_factor(rer, rer_base)
-        keytel_kj_min = calculate_keytel(inputs, hr_adjusted, derived["composition_gap"])
-        minetti_kj_min = calculate_minetti_corrected(
-            point,
-            speed_m_per_min,
-            minetti_base,
-            inputs.weight_kg,
-        )
-        keytel_corrected_kj_min = calculate_keytel_corrected(
-            fuel_factor,
-            keytel_kj_min,
-        )
-        dominant_energy_kj_min = max(minetti_kj_min, keytel_corrected_kj_min)
-        carbs_g_per_min = calculate_carbs_per_min(dominant_energy_kj_min, rer)
-        current_cumulative_carbs_g = previous_cumulative_carbs_g + carbs_g_per_min
+        keytel = max(0.0, calculate_keytel(user_inputs, hr_adjusted))
+        keytel_active = max(0.0, keytel - resting_min * KJ_PER_KCAL)
+        rer = calculate_rer_base(user_inputs, point.heart_rate)
+        carbs, fat = calculate_substrates(active_kj, rer)
 
-        # Excel AE/AF: compare MOD(previous cumulative, 30) to MOD(current, 30).
-        previous_modulo = previous_cumulative_carbs_g % carb_trigger_size_g
-        current_modulo = current_cumulative_carbs_g % carb_trigger_size_g
-        if previous_modulo > current_modulo:
-            time_for_carbs.append(point.minute)
-
-        if index == 0:
-            carb_reservoir_g = derived["carb_storage_g"] - carbs_g_per_min
-            carb_reservoir_with_eating_g = (
-                derived["carb_storage_g"] - carbs_g_per_min + point.carbs_eaten_g
-            )
-        else:
-            carb_reservoir_g = previous_carb_reservoir_g - carbs_g_per_min
-            carb_reservoir_with_eating_g = (
-                previous_carb_reservoir_with_eating_g
-                - carbs_g_per_min
-                + point.carbs_eaten_g
-            )
-
-        cumulative_kcal += calculate_kcal_per_min(dominant_energy_kj_min)
-
+        # A minute may cross more than one threshold, but gets at most one marker.
+        if (total_carbs + carbs) // carb_trigger_size_g > total_carbs // carb_trigger_size_g:
+            time_for_carbs.append(minute)
+        total_carbs += carbs
+        total_fat += fat
+        total_kcal += active_kj / KJ_PER_KCAL
+        # The model does not know how much food was absorbed or stored.
+        remaining = None if storage is None else max(0.0, storage - total_carbs)
         timeline.append(
             FuelingResultPoint(
-                minute=point.minute,
+                minute=minute,
                 hr_adjusted=hr_adjusted,
-                speed_m_per_min=speed_m_per_min,
-                economy_decay=economy_decay,
-                minetti_base=minetti_base,
-                fuel_factor=fuel_factor,
-                keytel_kj_min=keytel_kj_min,
-                minetti_kj_min=minetti_kj_min,
-                keytel_corrected_kj_min=keytel_corrected_kj_min,
-                dominant_energy_kj_min=dominant_energy_kj_min,
+                speed_m_per_min=speed,
+                economy_decay=decay,
+                minetti_base=cost,
+                fuel_factor=1.0,  # neutral legacy field
+                keytel_kj_min=keytel,
+                minetti_kj_min=active_kj,
+                keytel_corrected_kj_min=keytel_active,
+                dominant_energy_kj_min=active_kj,
                 rer=rer,
-                carbs_g_per_min=carbs_g_per_min,
-                cumulative_carbs_g=current_cumulative_carbs_g,
-                carb_reservoir_g=carb_reservoir_g,
-                carb_reservoir_with_eating_g=carb_reservoir_with_eating_g,
-                cumulative_kcal=cumulative_kcal,
+                carbs_g_per_min=carbs,
+                cumulative_carbs_g=total_carbs,
+                carb_reservoir_g=remaining,
+                carb_reservoir_with_eating_g=remaining,
+                cumulative_kcal=total_kcal,
+                fat_g_per_min=fat,
+                cumulative_fat_g=total_fat,
             )
         )
 
-        previous_cumulative_carbs_g = current_cumulative_carbs_g
-        previous_carb_reservoir_g = carb_reservoir_g
-        previous_carb_reservoir_with_eating_g = carb_reservoir_with_eating_g
-
+    resting_kcal = resting_min * len(session_points)
     return {
         "derived": derived,
         "timeline": timeline,
         "time_for_carbs": time_for_carbs,
-        "total_carbs_burned_g": previous_cumulative_carbs_g,
-        "total_kcal": cumulative_kcal,
+        "total_carbs_burned_g": total_carbs,
+        "total_fat_burned_g": total_fat,
+        "total_kcal": total_kcal,
+        "resting_kcal": resting_kcal,
+        "gross_kcal": total_kcal + resting_kcal,
     }
 
 
-def calculate_keytel_at_rest(inputs: UserStaticInputs) -> float:
-    """Excel C30 rest term: Keytel at resting HR; output unit: kJ/min."""
-    if inputs.gender == MALE:
-        return (
-            KEYTEL_MALE_BASE
-            + KEYTEL_MALE_HR * inputs.resting_hr
-            + KEYTEL_MALE_VO2 * inputs.vo2max
-            + KEYTEL_MALE_WEIGHT * inputs.weight_kg
-            + KEYTEL_MALE_AGE * inputs.age
-        )
-
-    return (
-        KEYTEL_FEMALE_BASE
-        + KEYTEL_FEMALE_HR * inputs.resting_hr
-        + KEYTEL_FEMALE_VO2 * inputs.vo2max
-        + KEYTEL_FEMALE_WEIGHT * inputs.weight_kg
-        + KEYTEL_FEMALE_AGE * inputs.age
-    )
-
-
-def validate_user_inputs(inputs: UserStaticInputs) -> UserStaticInputs:
-    """Excel Section 1: validates static athlete inputs; output unit: UserStaticInputs."""
-    if inputs.weight_kg <= 0:
-        raise ValueError("weight_kg must be > 0")
-    if inputs.height_m <= 0:
-        raise ValueError("height_m must be > 0")
-    if inputs.max_hr <= inputs.resting_hr:
-        raise ValueError("max_hr must be greater than resting_hr")
-    if not MIN_BODY_FAT_FRACTION <= inputs.body_fat_pct <= MAX_BODY_FAT_FRACTION:
-        raise ValueError("body_fat_pct must be between 0 and 0.6")
+def validate_user_inputs(inputs: UserStaticInputs) -> None:
+    """Keep the CLI and direct HTTP endpoint within the app's input ranges."""
     if inputs.gender not in (FEMALE, MALE):
         raise ValueError("gender must be 1 for male or 0 for female")
-
-    running_level = (
-        inputs.running_level
-        if inputs.running_level in LEVEL_CARB_STORAGE_FACTORS
-        else DEFAULT_RUNNING_LEVEL
-    )
-
-    if running_level == inputs.running_level:
-        return inputs
-
-    return UserStaticInputs(
-        gender=inputs.gender,
-        age=inputs.age,
-        weight_kg=inputs.weight_kg,
-        height_m=inputs.height_m,
-        resting_hr=inputs.resting_hr,
-        max_hr=inputs.max_hr,
-        body_fat_pct=inputs.body_fat_pct,
-        vo2max=inputs.vo2max,
-        running_level=running_level,
-    )
+    if not 16 <= inputs.age <= 90:
+        raise ValueError("age must be between 16 and 90")
+    if not 35 <= inputs.weight_kg <= 220 or not 1.2 <= inputs.height_m <= 2.3:
+        raise ValueError("weight_kg or height_m outside the supported range")
+    if not 30 <= inputs.resting_hr <= 120 or not 90 <= inputs.max_hr <= 240:
+        raise ValueError("resting_hr or max_hr outside the supported range")
+    if inputs.max_hr <= inputs.resting_hr:
+        raise ValueError("max_hr must be greater than resting_hr")
+    if inputs.body_fat_pct is not None and not 0 <= inputs.body_fat_pct <= 0.6:
+        raise ValueError("body_fat_pct must be a fraction between 0 and 0.6 or null")
+    if inputs.vo2max is not None and not 20 <= inputs.vo2max <= 90:
+        raise ValueError("vo2max must be between 20 and 90 or null")
+    if inputs.running_level not in LEVEL_CARB_STORAGE_FACTORS:
+        raise ValueError("running_level must be 1, 2, 3 or 4")
 
 
-def validate_session_point(point: SessionPoint) -> None:
-    """Excel dynamic rows: validates watch/session inputs; output unit: None."""
-    if point.pace_min_per_km <= 0:
-        raise ValueError(f"pace_min_per_km must be > 0 at minute {point.minute}")
-
+def validate_session_point(point: SessionPoint, minute: int) -> None:
+    if point.minute != minute:
+        raise ValueError(f"expected a consecutive point at minute {minute}")
+    if not -25 <= point.temperature_c <= 55 or not 40 <= point.heart_rate <= 240:
+        raise ValueError(f"invalid temperature_c or heart_rate at minute {minute}")
+    if not 1000 / 700 <= point.pace_min_per_km <= 1000:
+        raise ValueError(f"invalid pace_min_per_km at minute {minute}")
+    if not -0.45 <= point.slope <= 0.45 or not 1 <= point.terrain_index <= 1.6:
+        raise ValueError(f"invalid signed slope or terrain_index at minute {minute}")
+    for value in (point.cumulative_ascent_m, point.cumulative_descent_m, point.carbs_eaten_g):
+        if not isfinite(value) or value < 0:
+            raise ValueError(f"expected finite nonnegative ascent, descent and intake at minute {minute}")

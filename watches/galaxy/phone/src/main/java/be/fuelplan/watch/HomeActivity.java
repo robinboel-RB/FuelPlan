@@ -156,8 +156,10 @@ public final class HomeActivity extends Activity {
         SharedPreferences p = context.getSharedPreferences(STORE,MODE_PRIVATE);
         boolean cycling = p.getBoolean("cycling",false);
         String prefix = cycling ? "cycling." : "";
-        return new PhonePlan(p.getInt(prefix+"duration",120),p.getInt("age",0),
-            p.getInt(prefix+"interval",PhonePlan.AUTO),p.getInt(prefix+"drink",0),
+        int minutes = p.getInt(prefix+"duration",120);
+        int rhythm = PersonalModel.chooseInterval(minutes,p.getInt(prefix+"interval",PhonePlan.AUTO),p.getAll());
+        return new PhonePlan(minutes,p.getInt("age",0),
+            rhythm,p.getInt(prefix+"drink",0),
             p.getInt(prefix+"ml",0),cycling);
     }
 
@@ -309,6 +311,8 @@ public final class HomeActivity extends Activity {
         TextView clock = text(card,"",36,INK);
         clock.setTypeface(Typeface.DEFAULT_BOLD);
         clock.setFontFeatureSettings("tnum");
+        PlanStrip timeline = new PlanStrip(this,run.offer);
+        card.addView(timeline,-1,-2);
         TextView next = text(card,"",15,MUTED);
         button(card,"Open training",true,v -> ongoing());
         ui.post(new Runnable() {
@@ -318,7 +322,9 @@ public final class HomeActivity extends Activity {
                     go(LOG);
                     return;
                 }
-                long t = run.elapsed()/1000;
+                long active = run.elapsed();
+                timeline.setElapsed(active);
+                long t = active/1000;
                 clock.setText(String.format(Locale.ROOT,"%d:%02d:%02d",t/3600,t/60%60,t%60));
                 long delay = run.untilNext();
                 long due = run.offer.next(run.elapsed());
@@ -369,47 +375,75 @@ public final class HomeActivity extends Activity {
             decorate(bike,R.drawable.ic_cycle);
         }
 
-        LinearLayout overview = new LinearLayout(this);
-        overview.setGravity(Gravity.CENTER_VERTICAL);
-        overview.setPadding(0,dp(this,12),0,dp(this,12));
-        c.addView(overview,-1,-2);
-        boolean stack = getResources().getConfiguration().fontScale > 1.25f
-            || getResources().getConfiguration().screenWidthDp < 315;
-        if (stack) {
-            overview.setOrientation(LinearLayout.VERTICAL);
-            overview.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout duration = new LinearLayout(this);
+        duration.setGravity(Gravity.CENTER_VERTICAL);
+        duration.setPadding(0,dp(this,9),0,dp(this,9));
+        c.addView(duration,-1,-2);
+        TextView title = text(duration,"Trainingsduur",16,INK);
+        title.setPadding(0,0,dp(this,6),0);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        Button edit = button(duration,plan.duration + " min",false,v ->
+            number("Trainingsduur in minuten",plan.duration,15,720,this::chooseDuration));
+        edit.setContentDescription("Trainingsduur wijzigen, " + plan.duration + " minuten");
+        edit.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+        edit.setTextSize(20);
+        edit.setTextColor(ACCENT);
+        edit.setPadding(dp(this,16),dp(this,6),dp(this,16),dp(this,6));
+        edit.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,getDrawable(R.drawable.ic_edit),null);
+        edit.setCompoundDrawablePadding(dp(this,9));
+        if (getResources().getConfiguration().fontScale > 1.25f) {
+            duration.setOrientation(LinearLayout.VERTICAL);
+            title.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+            edit.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
         }
-        int size = dp(this,wideText() && !stack ? 118 : 142);
-        overview.addView(new PlanStrip(this,plan,v -> number("Trainingsduur in minuten",plan.duration,
-            15,720,this::chooseDuration)),size,size);
 
-        LinearLayout summary = new LinearLayout(this);
-        summary.setOrientation(LinearLayout.VERTICAL);
-        summary.setPadding(stack ? 0 : dp(this,13),0,0,0);
-        overview.addView(summary,stack ? new LinearLayout.LayoutParams(-1,-2)
-            : new LinearLayout.LayoutParams(0,-2,1));
-        if (plan.total()==0) {
-            kicker(summary,"DUUR",MUTED);
-            text(summary,"Stille timer",20,INK);
-            text(summary,"Tik op de tijd om die te wijzigen.",14,MUTED);
-        } else {
-            kicker(summary,"IN JE PLAN",MUTED);
-            if (plan.count()>0) text(summary,plan.count()+" × 30 g",20,ACCENT)
-                .setContentDescription("Eten, "+plan.count()+" keer 30 gram");
-            if (plan.drinks()>0) text(summary,plan.drinks()+" × "
-                +(plan.ml==0 ? "dorstcheck" : plan.ml+" ml"),plan.ml==0 ? 16 : 20,DRINK)
-                .setContentDescription("Drinken, "+plan.drinks()+" keer "
-                    +(plan.ml==0 ? "dorstcheck" : plan.ml+" milliliter bij dorst"));
-            int next = Math.min(plan.interval>0 ? plan.interval : plan.duration,
-                plan.drink>0 ? plan.drink : plan.duration);
-            text(summary,"Eerste seintje na "+next+" min",15,MUTED);
-        }
         LinearLayout presets = new LinearLayout(this);
         c.addView(presets,-1,-2);
         for (int m : new int[]{60,90,120,180}) {
             Button b = choice(presets,String.valueOf(m),m == plan.duration,v -> chooseDuration(m));
             b.setContentDescription(m + " minuten");
         }
+
+        LinearLayout legend = new LinearLayout(this);
+        legend.setPadding(0,dp(this,16),0,0);
+        legend.setGravity(Gravity.CENTER);
+        if (getResources().getConfiguration().fontScale > 1.15f)
+            legend.setOrientation(LinearLayout.VERTICAL);
+        c.addView(legend,-1,-2);
+        if (plan.total()==0) {
+            text(legend,"Stille timer",15,MUTED).setGravity(Gravity.CENTER);
+        } else {
+            if (plan.count()>0) legend(legend,plan.count()+" × 30 g",R.drawable.ic_bolt,ACCENT,
+                "Eten, "+plan.count()+" keer 30 gram");
+            if (plan.drinks()>0) legend(legend,plan.drinks()+" × "
+                +(plan.ml==0 ? "dorstcheck" : plan.ml+" ml"),R.drawable.ic_drop,DRINK,
+                "Drinken, "+plan.drinks()+" keer "+(plan.ml==0 ? "dorstcheck" : plan.ml+" milliliter bij dorst"));
+        }
+        PlanStrip timeline = new PlanStrip(this,AlertPlan.parse(plan.link("phone")));
+        c.addView(timeline,-1,-2);
+        if (plan.total()>0) {
+            String label = (plan.total()==1 ? "1 seintje" : plan.total()+" seintjes   ·   Eerste")
+                + " na " + timeline.firstMinute() + " min";
+            Button details = button(c,label,false,v -> timeline.showTimes());
+            details.setTextSize(14);
+            details.setContentDescription("Eerste seintje na "+timeline.firstMinute()+" minuten. Bekijk alle tijden");
+            details.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,getDrawable(R.drawable.ic_next),null);
+            details.setCompoundDrawablePadding(dp(this,4));
+        }
+    }
+
+    private void legend(LinearLayout row,String value,int icon,int color,String description) {
+        TextView label = text(row,value,wideText() ? 15 : 17,color);
+        label.setContentDescription(description);
+        label.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        Drawable mark = getDrawable(icon).mutate();
+        mark.setTint(color);
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(mark,null,null,null);
+        label.setCompoundDrawablePadding(dp(this,4));
+        int gap = dp(this,wideText() ? 5 : 10);
+        label.setPadding(gap,0,gap,dp(this,4));
     }
 
     private void decorate(Button target, int icon) {
@@ -458,10 +492,12 @@ public final class HomeActivity extends Activity {
             if (plan.duration<=75) text(options,"Geen eetmeldingen tot en met 75 min.",15,MUTED);
             else setting(options,"Eten  ·  " + modeLabel(),R.drawable.ic_bolt,ACCENT,v -> rhythm());
             drinkSettings(options,plan);
-            if (plan.total()>0) {
-                button(options,plan.total() + (plan.total()==1 ? " seintje" : " seintjes")
-                    + "  ·  Bekijk tijden",false,v -> timing(plan));
-            }
+            PersonalModel model = new PersonalModel(plan,prefs.getAll());
+            String caution = model.warning(plan);
+            if (!caution.isEmpty()) text(options,caution,15,WARN);
+            setting(options,"Waarom dit plan?",android.R.drawable.ic_menu_info_details,MUTED,v ->
+                Kit.dialog(this).setTitle("Waarom dit plan?").setMessage(model.explanation(plan,mode()))
+                  .setNegativeButton("Sluiten",null).setPositiveButton("Naar profiel",(dialog,which)->go(PROFILE)).show());
         }
         if (pendingTest) {
             text(body,"Rond eerst de polstest af voor je een training start.",15,WARN);
@@ -514,22 +550,6 @@ public final class HomeActivity extends Activity {
         button(phone,"Enkel op telefoon",false,v -> show(plan.link("phone")));
     }
 
-    private void timing(PhonePlan plan) {
-        StringBuilder rows = new StringBuilder();
-        for (int minute=1; minute<plan.duration; minute++) {
-            boolean food = plan.interval > 0 && minute%plan.interval==0;
-            boolean drink = plan.drink > 0 && minute%plan.drink==0;
-            if (!food && !drink) continue;
-            if (rows.length() > 0) rows.append('\n');
-            rows.append(String.format(Locale.ROOT,"%d:%02d   ·   ",minute/60,minute%60));
-            if (food) rows.append("30 g");
-            if (food && drink) rows.append(" + ");
-            if (drink) rows.append(plan.ml>0 ? plan.ml + " ml bij dorst" : "Dorstcheck");
-        }
-        Kit.dialog(this).setTitle("Tijd sinds de start")
-            .setMessage(rows.toString()).setNegativeButton("Sluiten",null).show();
-    }
-
     private void drinkSettings(LinearLayout c, PhonePlan plan) {
         setting(c,"Drinken  ·  " + (plan.drink==0 ? "Uit" : "Om de "+plan.drink+" min"),R.drawable.ic_drop,DRINK,v ->
             Kit.dialog(this).setTitle("Drinkmomenten")
@@ -571,6 +591,7 @@ public final class HomeActivity extends Activity {
         text(c,"Profiel",27,INK);
         button(c,age()==0 ? "Leeftijd invullen" : "Leeftijd  ·  " + age() + " jaar",false,v -> editAge());
         button(c,"Horloge wijzigen of testen",false,v -> go(WATCH));
+        AthleteProfile.render(this,body,prefs,this::update);
         LinearLayout info = card(body);
         text(info,plan.sport() + "  ·  " + plan.duration + " min",20,INK);
         text(info,"Wijzigingen gelden voor deze sport. Kies op Home een andere sport of zet je plan opnieuw op je horloge.",15,MUTED);
@@ -580,7 +601,7 @@ public final class HomeActivity extends Activity {
         }
         LinearLayout about = card(body);
         text(about,"Over je plan",20,INK);
-        text(about,"Eetmeldingen starten pas bij een geplande duur van meer dan 75 minuten. De automatische stand gebruikt dan een interval van 60 minuten en boven 150 minuten een interval van 30 minuten.",15,MUTED);
+        text(about,"Eetmeldingen starten pas bij een geplande duur van meer dan 75 minuten. De automatische stand kijkt ook naar je inspanning en wat je al hebt getest. Bekijk op Home waarom je dit ritme krijgt.",15,MUTED);
         text(about,"Drinkmomenten kies je apart. Een dorstcheck telt nooit als inname. Eet- en drinkseintjes zijn bedoeld voor volwassenen.",15,MUTED);
         text(about,"Je profiel, plannen en laatste 50 trainingen staan lokaal op je telefoon. De webversie heeft een eigen historiek.",15,MUTED);
     }

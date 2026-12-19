@@ -39,7 +39,7 @@ public final class AlertsActivity extends Activity {
     private SharedPreferences prefs;
     private AlertPlan proposal;
     private PhoneAlarm.Session session;
-    private PlanProgress progress;
+    private PlanStrip progress;
     private TextView clock, next, countdown, last;
     private String watch;
     private boolean testing, invalid;
@@ -231,8 +231,8 @@ public final class AlertsActivity extends Activity {
         Kit.text(card, s.offer.sport() + " · " + s.status() + " · " + label(s.offer.watch), 18, Kit.INK);
         clock = Kit.text(card, "", 40, Kit.ACCENT);
         clock.setFontFeatureSettings("tnum");
-        progress = new PlanProgress(this, s.offer);
-        card.addView(progress, -1, Kit.dp(this, 24));
+        progress = new PlanStrip(this, s.offer);
+        card.addView(progress, -1, -2);
         Kit.text(card, s.offer.plan.summary(), 16, Kit.INK);
         next = Kit.text(card, "", 18, Kit.DRINK);
         last = Kit.text(card, "", 14, Kit.MUTED);
@@ -361,7 +361,7 @@ public final class AlertsActivity extends Activity {
         if (clock != null) {
             long elapsed = session.elapsed(), due = session.offer.next(elapsed);
             clock.setText(time(elapsed));
-            progress.update(elapsed);
+            progress.setElapsed(elapsed);
             next.setText(due < 0 ? "Resterend · " + time(session.offer.end() - elapsed)
                     : session.offer.cue(due) + " over " + time(due - elapsed + 999));
             last.setText(prefs.getString("last", ""));

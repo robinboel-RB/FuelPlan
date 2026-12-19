@@ -141,13 +141,13 @@ public class NativeHomeTest {
     }
 
 
-    @Test public void dialRejectsInvalidMinutesAndUpdatesTheSavedPlanOnConfirmation() {
+    @Test public void durationEditorRejectsInvalidMinutesAndUpdatesTheSavedPlanOnConfirmation() {
         prefs.edit().putBoolean("introduced",true).apply();
         try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
             View root = screen.get().findViewById(android.R.id.content);
-            View dial = find(root,"Trainingsduur wijzigen, 90 minuten");
-            assertNotNull(dial);
-            assertTrue(dial.performClick());
+            View editor = find(root,"Trainingsduur wijzigen, 90 minuten");
+            assertNotNull(editor);
+            assertTrue(editor.performClick());
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             EditText field = (EditText)find(dialog.getWindow().getDecorView(),"90");
             assertNotNull(field);
@@ -162,6 +162,38 @@ public class NativeHomeTest {
             assertNotNull(find(root,"Trainingsduur wijzigen, 155 minuten"));
             assertNull(PhoneAlarm.current(app));
         }
+    }
+
+    @Test public void linearTimelineUsesActiveMinutesAndListsCombinedCuesOnlyOnce() {
+        prefs.edit().putBoolean("introduced",true).putInt("duration",120)
+            .putInt("drink",20).putInt("ml",150).apply();
+        try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
+            View root = screen.get().findViewById(android.R.id.content);
+            PlanStrip timeline = (PlanStrip)find(root,"Tijdlijn van start tot 120 minuten, 5 seintjes");
+            assertNotNull(timeline);
+            assertEquals(20,timeline.firstMinute());
+            String rows = timeline.times();
+            assertEquals(7,rows.split("\n").length);
+            assertTrue(rows.startsWith("0:00   ·   Start\n0:20   ·   150 ml bij dorst"));
+            assertTrue(rows.contains("1:00   ·   30 g · 150 ml bij dorst"));
+            assertTrue(rows.endsWith("1:40   ·   150 ml bij dorst\n2:00   ·   Einde"));
+            assertTrue(timeline.performClick());
+            AlertDialog details = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(find(details.getWindow().getDecorView(),rows));
+            assertNull(PhoneAlarm.current(app));
+        }
+    }
+
+    @Test public void timelineSuppressesFinishCuesAndKeepsLongPlanDetails() {
+        PhonePlan shortPlan = new PhonePlan(15,35,30,15,150,false);
+        PlanStrip silent = new PlanStrip(app,AlertPlan.parse(shortPlan.link("phone")));
+        assertEquals(-1,silent.firstMinute());
+        assertFalse(silent.isClickable());
+        assertEquals("0:00   ·   Start\n0:15   ·   Einde",silent.times());
+        PhonePlan longPlan = new PhonePlan(720,35,30,15,0,true);
+        PlanStrip longDay = new PlanStrip(app,AlertPlan.parse(longPlan.link("phone")));
+        assertEquals(longPlan.total()+2,longDay.times().split("\n").length);
+        assertTrue(longDay.times().endsWith("11:45   ·   Dorst?\n12:00   ·   Einde"));
     }
 
     @Test public void durationAndSportChangesRecalculateWithoutStartingTheTimer() {

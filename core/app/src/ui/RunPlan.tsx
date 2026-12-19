@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import type { FuelingCoreResult } from "@/types/fuelingCore";
+import { PlanExplanation } from "./PlanExplanation";
+import { planCaution } from "@/engine/planAdvice";
 import { drinkPlan, DRINK_INTERVALS, DRINK_VOLUMES, plannedMoments } from "@/engine/nutrition";
 import { sports, sportOf, type CoachInput } from "@/engine/fuelingEngine";
 import { formatPaceInput } from "@/utils/format";
 import { Icon, type useWatchState } from "./Navigation";
+import "./schedule.css";
 
 interface Props {
   input: CoachInput;
@@ -12,7 +16,7 @@ interface Props {
   saved: boolean;
   ready: boolean;
   offline: boolean;
-  energy: number;
+  energy: FuelingCoreResult | null;
   error: string | null;
   watch: ReturnType<typeof useWatchState>;
   onChange: (input: CoachInput) => void;
@@ -24,26 +28,37 @@ function time(m: number) {
 }
 
 function Schedule({ duration, moments }: { duration: number; moments: ReturnType<typeof plannedMoments> }) {
-  // On narrow screens the list provides exact times when two marks are too close.
+  const first = moments[0];
   const dense = moments.some(({ minute }, index) =>
-    minute - (moments[index - 1]?.minute ?? 0) < duration * .2 || duration - minute < duration * .22);
+    minute - (moments[index - 1]?.minute ?? 0) < duration * .23 || duration - minute < duration * .23);
+  const mixed = moments.some(m => m.drink) && moments.some(m => m.carbDoseG);
+  const position = (minute: number) => 100 * minute / duration + "%";
+  const label = (m: typeof first) => [
+    m.carbDoseG > 0 && m.carbDoseG + " g",
+    m.drink && (m.drinkMl ? m.drinkMl + " ml bij dorst" : "Dorstcheck")
+  ].filter(Boolean).join(" + ");
   return <div className="fp-schedule">
-    {moments.length <= 30 && <div aria-hidden="true" className={"fp-track" + (dense ? " fp-dense" : "")}>
+    <div role="img" aria-label={"Tijdlijn van " + duration + " minuten. " +
+      (first ? "Eerste melding na " + first.minute + " minuten voor " + label(first) + "." : "Geen meldingen.")}
+      className={"fp-track fp-linear" + (dense ? " fp-dense" : "") + (moments.length > 30 ? " fp-long" : "")}>
       <span className="fp-line-start">Start</span>
-      {moments.map(m => <i key={m.minute} style={{left: (m.minute / duration * 100) + "%"}}
-        className={m.drink ? (m.carbDoseG ? "fp-both" : "fp-water") : undefined}>
+      {moments.map(m => <i key={m.minute} data-minute={m.minute} style={{left: position(m.minute)}}
+        className={m.drink ? (m.carbDoseG ? "fp-both" : "fp-water") : "fp-food"}>
         {!dense && <b>{time(m.minute)}</b>}
       </i>)}
+      {dense && <b className="fp-first" style={{left: "clamp(3.2ch, " + position(first.minute) + ", 100% - 3.2ch)"}}>
+        {time(first.minute)}
+      </b>}
+      {dense && mixed && <span className="fp-track-key"><span>Eten</span><span>Drinken</span></span>}
       <span className="fp-line-end">{time(duration)}</span>
-    </div>}
-    {dense || moments.length > 1 ? <details className="fp-details">
-      <summary>{moments.length} {moments.length === 1 ? "seintje" : "seintjes"} · eerste na {moments[0].minute} min</summary>
+    </div>
+    {(dense || moments.length > 1) && <details className="fp-details">
+      <summary>{moments.length} {moments.length === 1 ? "seintje" : "seintjes"} · eerste na {first.minute} min</summary>
       <ol className="fp-cues" aria-label="Alle geplande meldingen">{moments.map(m => <li key={m.minute}>
         <time>{time(m.minute)}</time>
-        <span>{m.carbDoseG > 0 && "30 g"}{m.drink && m.carbDoseG > 0 && " + "}
-          {m.drink && (m.drinkMl ? m.drinkMl + " ml bij dorst" : "Dorstcheck")}</span>
+        <span>{label(m)}</span>
       </li>)}</ol>
-    </details> : <p className="sr-only">Eerste melding na {moments[0].minute} minuten. Einde na {duration} minuten.</p>}
+    </details>}
   </div>;
 }
 
@@ -62,6 +77,7 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
   const ageLimited = input.age < 18;
   const { drinkInterval, drinkMl } = drinkPlan(input);
   const moments = plannedMoments(duration, input.age, input.plannedCarbsPerHour, input);
+  const caution = planCaution(input);
   const drinks = moments.filter(m => m.drink);
   const drinkOnly = !invalid && !schedule.length && drinks.length > 0;
   const drinkCount = drinks.length + (drinks.length === 1 ? " drinkmoment" : " drinkmomenten");
@@ -181,6 +197,7 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
           <Schedule key={duration + "-" + moments.length} duration={duration} moments={moments}/>}
       </div>
       <div className="fp-open">
+        {!invalid && caution && <div className="fp-notice mb-2">{caution}</div>}
         {onWrist ?
           <button type="button" className="fp-primary" disabled={invalid} onClick={() => { location.hash = "log"; }}>
             <Icon name="watch"/> Plan op je horloge <Icon name="arrow"/>
@@ -205,15 +222,6 @@ export function RunPlan({ input, schedule, saved, ready, offline, energy, error,
         </div><Icon name="chevron" size={18}/>
       </a>
     </section>
-    <details className="fp-advice fp-details">
-      <summary><Icon name="help" size={20}/>Hoe werkt je voedingsplan?</summary>
-      <p>Tot en met 75 min en onder 18 jaar staan eetmeldingen uit. Daarna krijg je standaard om de 60 minuten een seintje voor 30 g. Duurt je training langer dan 150 minuten, dan komt het om de 30 minuten. We plannen geen portie op de finish. Bij een training van 120 minuten krijg je dus één eetmelding, na 60 minuten.</p>
-      {ready && !offline && !invalid && Number.isFinite(energy) && energy > 0 && <p>
-        Geschat verbruik voor dit {saved ? "profiel" : "standaardprofiel"} · ongeveer {Math.round(energy / 10) * 10} kcal voor de hele training. Dit is een ruwe schatting en bepaalt je inname niet.
-      </p>}
-      <p>De energieschatting geldt alleen voor lopen. Bij fietsen en triatlon gebruiken we je actieve tijd. Voor triatlon start je na het zwemmen en reken je de wissel mee.</p>
-      <p>Voor gezonde volwassenen. Drink op dorst en test je porties op training. Ben je minderjarig of heb je diabetes, hart- of nierproblemen of een vochtbeperking? Bespreek je plan met een zorgverlener.</p>
-      <a className="fp-text-link" href="https://www.andeal.org/files/files/Collaborations/Position_Athletic-Performance_2016March.pdf#page=9">Sportvoedingsrichtlijn (pdf)</a>
-    </details>
+    {!invalid && <PlanExplanation input={input} saved={saved} energy={offline || !ready ? null : energy}/>}
   </div>;
 }

@@ -5,8 +5,8 @@ export interface FuelingCoreUserInputs {
   heightM: number;
   restingHr: number;
   maxHr: number;
-  bodyFatPct: number;
-  vo2max: number;
+  bodyFatPct: number | null;
+  vo2max: number | null;
   runningLevel: number;
 }
 
@@ -32,10 +32,10 @@ export interface FuelingCoreInput {
 }
 
 export interface FuelingCoreDerived {
-  leanBodyMassKg: number;
+  leanBodyMassKg: number | null;
   bmrActive: number;
   bmrBase: number;
-  carbStorageG: number;
+  carbStorageG: number | null;
   compositionGap: number;
   personal1Met: number;
 }
@@ -54,8 +54,8 @@ export interface FuelingCoreTimelinePoint {
   rer: number;
   carbsGPerMin: number;
   cumulativeCarbsG: number;
-  carbReservoirG: number;
-  carbReservoirWithEatingG: number;
+  carbReservoirG: number | null;
+  carbReservoirWithEatingG: number | null;
   cumulativeKcal: number;
 }
 
@@ -67,7 +67,7 @@ export interface FuelingCoreTrigger {
   carbDoseG: number;
   drink?: boolean;
   drinkMl?: number;
-  carbReservoirG: number;
+  carbReservoirG: number | null;
   cumulativeCarbsG: number;
 }
 
@@ -78,4 +78,7 @@ export interface FuelingCoreResult {
   triggers: FuelingCoreTrigger[];
   totalCarbsBurnedG: number;
   totalKcal: number;
+  grossKcal?: number;
+  restingKcal?: number;
+  totalFatBurnedG?: number;
 }

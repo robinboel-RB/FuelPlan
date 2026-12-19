@@ -7,11 +7,18 @@ precondition(!sample.cycling)
 precondition(sample.steps.map(\.start) == [0, 20, 30, 40, 60, 80, 90, 100])
 precondition(sample.steps.map(\.minutes) == [20, 10, 10, 20, 20, 10, 10, 20])
 precondition(sample.steps[4].label == "30 g + 150 ml bij dorst")
+precondition(sample.timeline.count == 7)
+precondition(sample.timeline[3].fraction == 0.5 && sample.timeline[3].food && sample.timeline[3].thirst)
+precondition(sample.timeline[1].food && !sample.timeline[1].thirst)
+let odd = decode(prefix + "run/92/30/20/150")!
+precondition(odd.timeline.map { $0.fraction } == [20, 30, 40, 60, 80, 90].map { Double($0) / 92 })
 let hydration = decode(prefix + "bike/51/0/15/0")!
 precondition(hydration.cycling && hydration.steps[1].label == "Dorst?")
+precondition(hydration.timeline.allSatisfy { !$0.food && $0.thirst })
 precondition(hydration.steps.last?.minutes == 6)
 let ultra = decode(prefix + "run/4320/60/15/150")!
 precondition(ultra.steps.count == 288 && ultra.steps.reduce(0) { $0 + $1.minutes } == 4320)
+precondition(ultra.timeline.count == 287 && ultra.timeline.allSatisfy { $0.fraction > 0 && $0.fraction < 1 })
 for invalid in ["run/120/30/15/200", "run/120/30/0/100", "run/0/0/0/0", "bike/75/30/0/0",
                 "run/120/30/0/0?redirect=1", "run/12/0/15/100", "run/4321/60/15/150",
                 "bike/120/10/0/0", "bike/120/30/19/0", "run/120/0/0/0", "other/120/30/0/0",

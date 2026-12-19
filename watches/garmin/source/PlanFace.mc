@@ -22,6 +22,49 @@ class PlanFace {
         return minutes.toString() + (tail < 10 ? ":0" : ":") + tail.toString();
     }
 
+    // Plot only real transitions, strictly between start and finish. The two
+    // lanes keep a combined cue visible even on a monochrome display.
+    function marks(dc, x, y, width, height, duration, interval) {
+        if (interval <= 0) { return; }
+        var weight = width * interval / (duration * 2);
+        if (weight < 1) { weight = 1; }
+        if (weight > height / 2) { weight = height / 2; }
+        for (var minute = interval; minute < duration; minute += interval) {
+            var pos = x + width * minute / duration;
+            dc.fillRectangle(pos - weight / 2, y, weight, height);
+        }
+    }
+
+    function timeline(dc, cx, cy, side, timer, ink, bg, lime, blue) {
+        var duration = timer.planMinutes();
+        var width = side * 64 / 100;
+        var x = cx - width / 2;
+        var y = cy + side * 26 / 100;
+        var radius = side / 100;
+        var tick = side / 40;
+        var progress = width * timer.elapsed / (duration * 60);
+        dc.setColor(bg == Graphics.COLOR_BLACK ? 0x556666 : 0xAAAAAA, bg);
+        dc.fillRoundedRectangle(x, y - radius, width, 2 * radius, radius);
+        dc.setColor(lime, bg);
+        if (progress >= 2 * radius) {
+            dc.fillRoundedRectangle(x, y - radius, progress, 2 * radius, radius);
+        }
+        marks(dc, x, y - radius - tick - 1, width, tick, duration, timer.foodInterval());
+        dc.setColor(blue, bg);
+        marks(dc, x, y + radius + 1, width, tick, duration, timer.drinkInterval());
+        dc.setColor(ink, bg);
+        if (timer.kind == 4) {
+            marks(dc, x, y - radius - tick - 1, width, tick, duration, 1);
+        }
+        dc.fillRoundedRectangle(x + progress - radius, y - 2 * radius, 2 * radius, 4 * radius, radius);
+        var minutes = (timer.elapsed / 60).toString();
+        var label = minutes + "/" + duration.toString() + " min";
+        var bottom = cy + side * 35 / 100;
+        if (!line(dc, cx, bottom, side * 43 / 100, side * 8 / 100, label, Graphics.FONT_XTINY)) {
+            line(dc, cx, bottom, side * 43 / 100, side * 8 / 100, minutes + "/" + duration.toString(), Graphics.FONT_XTINY);
+        }
+    }
+
     function draw(dc, bg, flags, message, timer) {
         var w = dc.getWidth();
         var h = dc.getHeight();
@@ -81,46 +124,36 @@ class PlanFace {
 
         dc.setColor(ink, bg);
         dc.clear();
-        // Full round watch face. Never draw the perimeter in shared fields.
+        // Full watch face. Keep the track clear of the curved screen edges.
         var allEdges = WatchUi.DataField.OBSCURE_LEFT | WatchUi.DataField.OBSCURE_RIGHT |
             WatchUi.DataField.OBSCURE_TOP | WatchUi.DataField.OBSCURE_BOTTOM;
         if ((flags == 0 || flags == allEdges) && w >= 210 && h >= 210 && w * 8 <= h * 10 && h * 8 <= w * 10) {
             var side = w < h ? w : h;
             var cx = w / 2;
             var cy = h / 2;
-            var radius = side * 46 / 100;
-            var weight = side / 36;
-            dc.setPenWidth(weight);
-            dc.setColor(dark ? 0x335544 : 0xCCCCCC, bg);
-            dc.drawArc(cx, cy, radius, Graphics.ARC_CLOCKWISE, 240, 300);
-            var pct = timer == null ? 0 : timer.percent;
-            if (pct > 0) {
-                dc.setColor(accent, bg);
-                // Equal start and end angles would draw an entire circle.
-                dc.drawArc(cx, cy, radius, Graphics.ARC_CLOCKWISE, 240, (600 - pct * 3) % 360);
-            }
-            dc.setPenWidth(1);
+            var showPlan = timer != null && timer.planMinutes() > 0 &&
+                (kind > 0 || message.equals("Start") || message.equals("Klaar") || message.equals("Einde"));
+            var middle = showPlan ? cy - side * 7 / 100 : cy;
             dc.setColor(accent, bg);
             var band = side * 27 / 100;
-            line(dc, cx, cy - side * 22 / 100, side * 62 / 100, side * 15 / 100, title, Graphics.FONT_SMALL);
+            line(dc, cx, middle - side * 21 / 100, side * 55 / 100, side * 14 / 100, title, Graphics.FONT_SMALL);
             dc.setColor(ink, bg);
             var number = Graphics.FONT_NUMBER_MEDIUM;
             if (counting && dc.getTextWidthInPixels(value, number) <= side * 8 / 10 &&
                     dc.getFontHeight(number) <= band) {
-                dc.drawText(cx, cy, number, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+                dc.drawText(cx, middle, number, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             } else {
-                line(dc, cx, cy, side * 8 / 10, band, value, Graphics.FONT_LARGE);
+                line(dc, cx, middle, side * 8 / 10, band, value, Graphics.FONT_LARGE);
             }
             if (detail.length() > 0) {
                 if (kind == 3 && !counting) { dc.setColor(blue, bg); }
-                var lower = cy + side * 22 / 100;
+                var lower = middle + side * 21 / 100;
                 if (!line(dc, cx, lower, side * 63 / 100, side * 14 / 100, detail, Graphics.FONT_SMALL) &&
                         extra.length() > 0) {
                     line(dc, cx, lower, side * 63 / 100, side * 14 / 100, extra, Graphics.FONT_TINY);
                 }
             }
-            dc.setColor(accent, bg);
-            dc.fillRoundedRectangle(cx - side / 14, cy + side * 37 / 100, side / 7, weight, weight / 2);
+            if (showPlan) { timeline(dc, cx, cy, side, timer, ink, bg, lime, blue); }
             return;
         }
 

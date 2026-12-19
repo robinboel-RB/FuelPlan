@@ -163,7 +163,19 @@ class PlanTimer {
     // 1 food, 2 thirst check, 3 both, 4 real notification test.
     var kind = 0;
     var seconds = 0;
-    var percent = 0;
+    var elapsed = 0;
+    function planMinutes() {
+        return _duration;
+    }
+
+    function foodInterval() {
+        return _food;
+    }
+
+    function drinkInterval() {
+        return _drink;
+    }
+
     function volume() {
         return _volume;
     }
@@ -281,7 +293,7 @@ class PlanTimer {
         notifyNow = false;
         kind = 0;
         seconds = 0;
-        percent = 0;
+        elapsed = 0;
         if (_duration < 0) { return "Code?"; }
         if (!_test && _food == 0 && _drink == 0) { return "Uit"; }
         if (ms == null || ms < 0 || state == null) { return "--"; }
@@ -292,8 +304,8 @@ class PlanTimer {
             cancelAlert();
             return state == Activity.TIMER_STATE_OFF ? "Start" : "Pauze";
         }
-        if (minute >= _duration) { percent = 100; return "Einde"; }
-        percent = ms / (_duration * 600);
+        if (minute >= _duration) { elapsed = _duration * 60; return "Einde"; }
+        elapsed = ms / 1000;
 
         // A combined event occupies one active minute. Never look back to
         // earlier windows, and never re-alert after a pause or Auto Pause.
@@ -311,10 +323,9 @@ class PlanTimer {
             var water = _volume == 0 ? "Dorst?" : _volume.toString() + " ml?";
             return food ? "30 g + " + water : water;
         }
-        var elapsedSeconds = ms / 1000;
         if (_test) {
             kind = 4;
-            seconds = 60 - elapsedSeconds;
+            seconds = 60 - elapsed;
             return "Test 1m";
         }
         var next = _duration - minute;
@@ -330,7 +341,7 @@ class PlanTimer {
         var due = minute + next;
         kind = (_food > 0 && due % _food == 0 ? 1 : 0) +
             (_drink > 0 && due % _drink == 0 ? 2 : 0);
-        seconds = due * 60 - elapsedSeconds;
+        seconds = due * 60 - elapsed;
         return next.toString() + " min";
     }
 }

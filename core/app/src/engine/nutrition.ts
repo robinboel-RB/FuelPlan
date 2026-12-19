@@ -5,6 +5,11 @@ export const DRINK_INTERVALS = [0, 15, 20, 30, 60] as const;
 export const DRINK_VOLUMES = [0, 100, 150, 200] as const;
 const MAX_PLANNED_ML_PER_HOUR = 600;
 
+export type PersonalInputs = {
+  testedCarbs?: number | null;
+  effort?: "easy" | "steady" | "hard" | null;
+  sweatRateMlH?: number | null;
+};
 type DrinkOptions = { drinkInterval?: number; drinkMl?: number };
 export type PlanMoment = {
   minute: number;
@@ -21,9 +26,20 @@ function validDuration(minutes: number) {
   return Number.isInteger(minutes) && minutes > 0 && minutes <= 4320;
 }
 
-export function nutrition(minutes: number, age: number, requested: number | null = null) {
+// Durations are active minutes. Intensity is chosen before the workout; an
+// individual sensor sample must never rewrite an already scheduled workout.
+// See docs/SPORTVOEDING.md for the difference between guidance and app rules.
+export function automaticRate(minutes: number, profile: PersonalInputs = {}) {
+  if (profile.effort === "easy" || profile.testedCarbs === 30) return 30;
+  if (minutes > 150) return 60;
+  const demanding = profile.effort === "hard" && minutes >= 90;
+  const sustained = profile.effort === "steady" && minutes >= 120;
+  return profile.testedCarbs === 60 && (demanding || sustained) ? 60 : 30;
+}
+
+export function nutrition(minutes: number, age: number, requested: number | null = null, profile: PersonalInputs = {}) {
   const valid = validDuration(minutes) && minutes > 75 && adult(age);
-  const rate = valid ? (requested === null ? (minutes > 150 ? 60 : 30)
+  const rate = valid ? (requested === null ? automaticRate(minutes, profile)
     : requested === 30 || requested === 60 ? requested : 0) : 0;
   const interval = rate ? CARB_DOSE_G * 60 / rate : 0;
   const schedule = interval ? timeline(minutes, interval).map(m => m.minute) : [];
@@ -62,8 +78,8 @@ export function timeline(duration: number, interval: number, drinkInterval = 0, 
   return result;
 }
 
-export function plannedMoments(duration: number, age: number, requested: number | null | undefined, drinks: DrinkOptions) {
-  const { interval } = nutrition(duration, age, requested);
+export function plannedMoments(duration: number, age: number, requested: number | null | undefined, drinks: DrinkOptions & PersonalInputs) {
+  const { interval } = nutrition(duration, age, requested, drinks);
   const { drinkInterval, drinkMl } = drinkPlan({ ...drinks, age });
   return timeline(duration, interval, drinkInterval, drinkMl);
 }

@@ -48,7 +48,9 @@ Dit [gegevensveld](https://developer.garmin.com/connect-iq/api-docs/Toybox/Watch
 
 ### Kies het scherm
 
-Wil je tijdens een lange training vooral weten wanneer je weer iets kan nemen? Geef FuelPlan een eigen gegevensscherm met één groot veld. De boog toont hoever je in het plan bent. In het midden telt de tijd af in minuten en seconden. De tekst erboven geeft aan of het om eten, een dorstcheck of beide gaat. Bij een gecombineerd seintje zie je **30 g** en daaronder je drinkportie **bij dorst**. Een vraagteken bij een hoeveelheid geeft aan dat je die alleen overweegt bij dorst.
+Geef FuelPlan een eigen gegevensscherm met één groot veld. De klok telt af naar het volgende seintje. De rechte tijdlijn loopt van links naar rechts. De markeringen boven de lijn tonen wanneer je eet en die eronder wanneer je je dorst checkt. Onder de lijn zie je de actieve minuten en de geplande duur.
+
+Staan twee markeringen recht boven elkaar? Dan krijg je één gecombineerd seintje. Je ziet **30 g** en daaronder je drinkportie **bij dorst**. Een vraagteken bij een hoeveelheid geeft aan dat je die alleen overweegt bij dorst.
 
 Gebruik je tegelijk tempo of hartslag? Zet FuelPlan dan in een [kleiner schermvak](https://developer.garmin.com/connect-iq/articles/user-experience-guidelines/Data_Fields.html). Het veld volgt de lichte of donkere Garmin-achtergrond. Waar de ronde rand ruimte wegneemt, schuift de info naar binnen. In het kleinste vak kan het tweede deel van een gecombineerde melding afgekort worden tot een dorstcheck. Schakel de schermmeldingen in voor het volledige voorstel.
 
@@ -84,7 +86,7 @@ python3 verify.py test
 monkeydo bin/FuelPlan-fr255.prg fr255
 ```
 
-3. Test in de simulator de App Settings Editor, een vol scherm en kleine vakken met beide achtergrondkleuren. Controleer met code `12022239` de aftelklok op 19:59, een enkele dorstcheck op minuut 20 en beide acties op minuut 60. Controleer ook een pauze vlak voor en na een signaal, de eindtijd en een volgende training. Vergelijk met de webtests in `core/app/tests/unit/garminWorkout.test.ts` en `core/app/tests/e2e/garmin-workout.spec.ts`.
+3. Test in de simulator de App Settings Editor, een vol scherm en kleine vakken met beide achtergrondkleuren. Controleer met code `12022239` de aftelklok op 19:59, een enkele dorstcheck op minuut 20 en beide acties op minuut 60. Op het grote scherm verwacht je vijf markeringen onder de lijn en één erboven. Na 60 actieve minuten staat de aanwijzer in het midden. Controleer ook een pauze vlak voor en na een signaal, de eindtijd en een volgende training. Vergelijk met de webtests in `core/app/tests/unit/garminWorkout.test.ts` en `core/app/tests/e2e/garmin-workout.spec.ts`.
 4. Voor een handmatige installatie kopieer je de juiste PRG naar `GARMIN/APPS`. Bij sideloading kunnen mobiele instellingen ontbreken. Maak dan een persoonlijke build met een standaardcode voor elke sport. Deze opdracht zet alleen de looptest aan en laat de bronbestanden ongemoeid.
 
 ```sh

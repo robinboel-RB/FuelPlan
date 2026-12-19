@@ -138,25 +138,88 @@ struct SportSwitch: View {
     }
 }
 
+// The preview reflects the planned steps. The two lanes keep simultaneous
+// prompts distinct even when the display is monochrome.
+private struct PlanTimeline: View {
+    let plan: Plan
+    var expanded = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Canvas { context, size in
+                let length = max(0, size.width - 4)
+                let mid = size.height / 2
+                let rail = CGRect(x: 0, y: mid - 1, width: size.width, height: 2)
+                context.fill(Path(roundedRect: rail, cornerRadius: 1), with: .color(Fuel.secondary.opacity(0.65)))
+                let markHeight = mid - 2
+                for mark in plan.timeline {
+                    let x = 2 + CGFloat(mark.fraction) * length
+                    if mark.food {
+                        let width = tickWidth(length, interval: plan.carbs)
+                        let rect = CGRect(x: x - width / 2, y: 0, width: width, height: markHeight)
+                        context.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(Fuel.lime))
+                    }
+                    if mark.thirst {
+                        let width = tickWidth(length, interval: plan.drink)
+                        let rect = CGRect(x: x - width / 2, y: mid + 2, width: width, height: markHeight)
+                        context.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(Fuel.aqua))
+                    }
+                }
+            }
+            .frame(height: expanded ? 26 : 16)
+            .accessibilityHidden(true)
+            if expanded {
+                HStack {
+                    Text("0 min")
+                    Spacer()
+                    Text("\(plan.duration) min")
+                }.font(.caption.monospacedDigit()).foregroundStyle(Fuel.secondary)
+                HStack {
+                    if plan.carbs > 0 { Text("↑ Eten").foregroundStyle(Fuel.lime) }
+                    if plan.drink > 0 { Text("↓ Dorst").foregroundStyle(Fuel.aqua) }
+                }.font(.footnote.weight(.semibold))
+            }
+        }
+    }
+
+    private func tickWidth(_ length: CGFloat, interval: Int) -> CGFloat {
+        min(4, max(0.7, length * CGFloat(interval) / CGFloat(plan.duration) * 0.5))
+    }
+}
+
 struct PlanSummary: View {
     let plan: Plan
 
     var body: some View {
+        let sport = Label(plan.sport, systemImage: plan.symbol)
+            .font(.system(.headline, design: .rounded)).foregroundStyle(Fuel.lime)
+        let count = Text(plan.countLabel).foregroundStyle(Fuel.secondary)
         VStack(alignment: .leading, spacing: 4) {
-            Label(plan.sport, systemImage: plan.symbol)
-                .font(.system(.headline, design: .rounded)).foregroundStyle(Fuel.lime)
             #if os(watchOS)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    sport
+                    count.font(.caption2)
+                }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 2) {
+                    sport
+                    count.font(.footnote)
+                }
+            }
             Text("\(plan.duration) min")
                 .font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
             #else
+            sport
             Text("\(plan.duration) min")
                 .font(.system(size: 43, weight: .bold, design: .rounded)).monospacedDigit()
                 .accessibilityAddTraits(.isHeader)
+            count.font(.subheadline)
             #endif
-            Text(plan.countLabel).font(.subheadline).foregroundStyle(Fuel.secondary)
+            PlanTimeline(plan: plan)
             if let first = plan.steps.dropFirst().first {
                 Text("Na \(first.start) min · \(first.label)")
-                    .font(.system(.footnote, design: .rounded, weight: .semibold)).foregroundStyle(Fuel.aqua)
+                    .font(.system(.footnote, design: .rounded, weight: .semibold))
+                    .foregroundStyle(plan.carbs == first.start ? Fuel.lime : Fuel.aqua)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,6 +233,7 @@ struct Moments: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Fuel.gap) {
+                PlanTimeline(plan: plan, expanded: true)
                 Text("Bij de stapwissel").font(.headline)
                 Text("Volg elk seintje één keer. Haal niets in.")
                     .font(.footnote).foregroundStyle(Fuel.secondary)

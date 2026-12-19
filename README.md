@@ -2,22 +2,22 @@
 
 ## FuelPlan voor Android en Galaxy Watch
 
-Open [FuelPlan installeren](https://app-phi-flame-83.vercel.app/install) op je Android-telefoon en kies **Download voor Android**. De zelfstandige testapp 0.6.0 bevat de horlogeapp. Na installatie kan je offline je loop- en fietsplan maken, seintjes krijgen en je historiek bijhouden. Je hoeft geen browser, computer of FuelPlan-account te gebruiken om te trainen.
+Open [FuelPlan installeren](https://app-phi-flame-83.vercel.app/install) op je Android-telefoon en kies **Download voor Android**. De zelfstandige testapp 0.7.0 bevat de horlogeapp. Na installatie kan je offline je loop- en fietsplan maken, seintjes krijgen en je historiek bijhouden. Je hoeft geen browser, computer of FuelPlan-account te gebruiken om te trainen.
 
 Bij de eerste start kies je je merk of **Verder zonder horloge**. Voor een Galaxy Watch kies je **Galaxy Watch installeren**. De [installatiegids](watches/galaxy/README.md) legt uit hoe je met Wear Installer 2 de app via wifi op je horloge zet. De installatiehulp is alleen nodig om de horlogeapp te installeren of bij te werken. De testversie staat buiten de Play Store.
 
 ### Van plan tot training
 
-1. **Home** toont je gekozen sport en duur, de eerste melding en de tijden voor eten en drinken. De gekleurde stippen zijn geplande herinneringen. Alleen wat je zelf bevestigt telt mee als inname.
+1. **Home** toont je sport en duur. Op de tijdlijn van start tot finish zie je in groen wanneer je een eetmelding krijgt en in blauw wanneer je een drinkmelding krijgt. Twee stippen op dezelfde minuut geven één seintje. Alleen wat je zelf bevestigt telt mee als inname.
 2. **Horloges** onthoudt per ondersteund merk of je op je horloge of via je telefoon wil trainen. Gebruik **Via telefoon** als je een melding van de telefoon wil doorsturen. Draag het horloge en bevestig de vier cijfers die je op je pols ziet. Controleer dit opnieuw als je van toestel verandert.
 3. **Historiek** toont je bewaarde trainingen op deze telefoon. Deel een resultaat vanaf de Galaxy Watch om het hier te bewaren. Importeer bestanden van andere merken via Historiek in de webapp. De twee historieken blijven gescheiden.
-4. **Profiel** bevat de persoonlijke instellingen van dit toestel. Kijk vóór je training je sport en porties na.
+4. **Profiel** bewaart je gegevens op dit toestel. Vul de intensiteit en de hoeveelheid koolhydraten die je al getest hebt in. Voor een raming van je energieverbruik bij het lopen zijn gewicht en tempo belangrijk. Onder **Waarom dit plan?** op Home kan je de uitkomst nakijken. Web en Android hebben elk een eigen profiel.
 
 ## Start op je horloge
 
 Stel eenmalig je sport, duur, eetritme en drinkmomenten in op **Home**. Open [Zonder telefoon trainen](https://app-phi-flame-83.vercel.app/?start=watch#log). Kies je merk en neem je schema over. Bij vertrek start je alleen op je horloge. Laat de livecoach op je telefoon uit. Kies na een planwijziging opnieuw je schema op het horloge.
 
-Op de [Galaxy Watch met Wear OS](watches/galaxy/README.md) luistert de testapp 0.6.0 naar een nieuwe loop- of fietstraining. Controleer of **FuelPlan gestart** verschijnt. Test eerst de [start, het eerste seintje en het stoppen](docs/POLSTEST.md) met je eigen sportapp. Pauzeer en hervat ook in FuelPlan. De webapp kan het horloge niet uitlezen. Voor [Garmin](watches/garmin/README.md), [COROS](docs/COROS.md) en [Apple Watch](docs/APPLE.md) kies je een ondersteund sportprofiel of een vooraf klaargezette training.
+Op de [Galaxy Watch met Wear OS](watches/galaxy/README.md) luistert de testapp 0.7.0 naar een nieuwe loop- of fietstraining. Controleer of **FuelPlan gestart** verschijnt. Test eerst de [start, het eerste seintje en het stoppen](docs/POLSTEST.md) met je eigen sportapp. Pauzeer en hervat ook in FuelPlan. De webapp kan het horloge niet uitlezen. Voor [Garmin](watches/garmin/README.md), [COROS](docs/COROS.md) en [Apple Watch](docs/APPLE.md) kies je een ondersteund sportprofiel of een vooraf klaargezette training.
 
 ## De webapp op je telefoon gebruiken
 
@@ -138,14 +138,14 @@ Controleer voor vertrek of Home en de livecoach op je toestel offline openen.
 ### Waarom deze intervallen?
 
 Zie [de onderbouwing en uitzonderingen](docs/SPORTVOEDING.md). Voor gezonde
-volwassenen staat de automatische timer tot en met 75 min uit. Daarna volgt
-een interval van 60 min, boven 150 min van 30 min. De webapp laat ook uit,
-30 of 60 g/u toe bij lange trainingen. Dit is een herinneringsritme. Het
+volwassenen blijven de eetmeldingen tot en met 75 min uit. Daarna is het
+standaardinterval 60 min, boven 150 min 30 min. Bij automatisch plannen
+tellen ook je geplande intensiteit en geteste hoeveelheid mee. Je kan de
+meldingen zelf uitzetten of een interval kiezen. Het
 werkelijke totaal is het aantal volledige intervallen vóór de finish maal
 30 g. Voor 120 min aan een ritme van 30 g/u is er dus één herinnering na
-60 min. Het theoretische uurdoel kan hoger liggen. De Python-kern bewaart
-de oorspronkelijke verbruiksberekening voor analyse. De app gebruikt die
-drempels niet als advies om te eten.
+60 min. Het theoretische uurdoel kan hoger liggen. De aparte berekening
+van het energieverbruik tijdens het lopen verandert de tijdstippen niet.
 
 ## Runtime-flow
 

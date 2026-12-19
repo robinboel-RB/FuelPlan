@@ -54,6 +54,7 @@ export function parseFuelingCoreInput(
   ];
 
   for (const field of requiredUserFields) {
+    if ((field === "bodyFatPct" || field === "vo2max") && candidate.user[field] === null) continue;
     if (!isFiniteNumber(candidate.user[field])) {
       return { ok: false, error: `user.${field} must be a finite number` };
     }
@@ -64,9 +65,13 @@ export function parseFuelingCoreInput(
   }
 
   const user = candidate.user;
-  if (user.weightKg <= 0 || user.heightM <= 0 || user.maxHr <= user.restingHr ||
-      user.bodyFatPct < 0 || user.bodyFatPct > 0.6 || !Number.isInteger(user.age)) {
-    return { ok: false, error: "Controleer gewicht, lengte, leeftijd, hartslag en vetpercentage." };
+  if (user.weightKg < 35 || user.weightKg > 220 || user.heightM < 1.2 || user.heightM > 2.3 ||
+      user.age < 16 || user.age > 90 || ![1, 2, 3, 4].includes(user.runningLevel) ||
+      user.restingHr < 30 || user.restingHr > 120 || user.maxHr < 90 || user.maxHr > 240 ||
+      user.maxHr <= user.restingHr ||
+      (user.bodyFatPct !== null && (user.bodyFatPct < 0 || user.bodyFatPct > 0.6)) ||
+      (user.vo2max !== null && (user.vo2max < 20 || user.vo2max > 90)) || !Number.isInteger(user.age)) {
+    return { ok: false, error: "Controleer je lichaamsgegevens, leeftijd, hartslag en loopniveau." };
   }
 
   const requiredPointFields: Array<keyof FuelingCoreInput["sessionPoints"][number]> = [
@@ -94,8 +99,11 @@ export function parseFuelingCoreInput(
       }
     }
 
-    if (point.minute !== index + 1 || point.paceMinPerKm <= 0) {
-      return { ok: false, error: "Gebruik één meetpunt per minuut vanaf minuut 1 en een positief tempo." };
+    if (point.minute !== index + 1 || point.paceMinPerKm < 1000 / 700 || point.paceMinPerKm > 1000 ||
+        point.temperatureC < -25 || point.temperatureC > 55 || point.heartRate < 40 || point.heartRate > 240 ||
+        Math.abs(point.slope) > 0.45 || point.terrainIndex < 1 || point.terrainIndex > 1.6 ||
+        point.cumulativeAscentM < 0 || point.cumulativeDescentM < 0) {
+      return { ok: false, error: `Controleer het meetpunt voor minuut ${index + 1} en de eenheden.` };
     }
 
     if (
@@ -154,6 +162,9 @@ export function normalizeFuelingCoreResult(raw: unknown, input?: FuelingCoreInpu
     time_for_carbs: number[];
     total_carbs_burned_g: number;
     total_kcal: number;
+    gross_kcal?: number;
+    resting_kcal?: number;
+    total_fat_burned_g?: number;
   };
 
   const timeline = result.timeline.map((point) => ({
@@ -195,6 +206,9 @@ export function normalizeFuelingCoreResult(raw: unknown, input?: FuelingCoreInpu
     timeForCarbs,
     triggers: buildTriggers(moments, timeline),
     totalCarbsBurnedG: result.total_carbs_burned_g,
+    grossKcal: result.gross_kcal,
+    restingKcal: result.resting_kcal,
+    totalFatBurnedG: result.total_fat_burned_g,
     totalKcal: result.total_kcal
   };
 }

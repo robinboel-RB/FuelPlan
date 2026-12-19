@@ -172,21 +172,22 @@ function nextAction(logger) {
     var on = Activity.TIMER_STATE_ON;
     timer.configure(12022239);
     timer.update(0, on);
-    if (timer.kind != 2 || timer.seconds != 1200 || timer.percent != 0 ||
+    if (timer.kind != 2 || timer.seconds != 1200 || timer.elapsed != 0 ||
+            timer.planMinutes() != 120 || timer.foodInterval() != 60 || timer.drinkInterval() != 20 ||
             timer.volume() != 150 || timer.notifyNow) { return false; }
     timer.update(1199999, on);
-    if (timer.seconds != 1 || timer.kind != 2) { return false; }
+    if (timer.seconds != 1 || timer.kind != 2 || timer.elapsed != 1199) { return false; }
     timer.update(1200000, on);
     if (timer.seconds != 0 || !timer.notifyNow || timer.kind != 2) { return false; }
     timer.displayed();
     timer.update(3599000, on);
     if (timer.seconds != 1 || timer.kind != 3 || timer.notifyNow) { return false; }
     timer.update(3600000, on);
-    if (timer.percent != 50 || timer.kind != 3 || timer.seconds != 0) { return false; }
+    if (timer.elapsed != 3600 || timer.kind != 3 || timer.seconds != 0) { return false; }
     timer.update(3600000, Activity.TIMER_STATE_PAUSED);
     if (timer.kind != 0 || timer.seconds != 0 || timer.notifyNow) { return false; }
     timer.update(7200000, on);
-    if (timer.percent != 100 || timer.kind != 0 || timer.seconds != 0) { return false; }
+    if (timer.elapsed != 7200 || timer.kind != 0 || timer.seconds != 0) { return false; }
     timer.configure(12020017);
     timer.update(1000, on);
     if (timer.kind != 1 || timer.seconds != 3599) { return false; }

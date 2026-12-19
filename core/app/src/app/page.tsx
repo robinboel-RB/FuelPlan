@@ -85,7 +85,7 @@ export default function HomePage() {
     window.scrollTo(0, 0);
   }, [page, loaded]);
 
-  const { interval, schedule } = nutrition(input.segmentDurationMin, input.age, input.plannedCarbsPerHour);
+  const { interval, schedule } = nutrition(input.segmentDurationMin, input.age, input.plannedCarbsPerHour, input);
   const moments = plannedMoments(input.segmentDurationMin, input.age, input.plannedCarbsPerHour, input);
   const latest = session.calculationStatus === "ready" && session.plan.sessionDurationMin === input.segmentDurationMin &&
     session.plan.carbSchedule.join() === schedule.join() &&
@@ -122,11 +122,11 @@ export default function HomePage() {
           <span>{active.paused ? "Gepauzeerd" : "Training bezig"}</span> Terug naar livecoach
         </a>)}
         {page === "home" && !active && <RunPlan watch={watch} input={input} saved={saved} schedule={schedule} onChange={changePlan}
-          ready={latest} offline={session.offlinePlan} energy={session.plan.totalKcal} error={session.calculationError} open={session.startLiveSession}/>}
+          ready={latest} offline={session.offlinePlan} energy={latest && session.calculatedFuelingPlan && !("clockOnly" in session.calculatedFuelingPlan) ? session.calculatedFuelingPlan : null} error={session.calculationError} open={session.startLiveSession}/>}
         {(page === "history" || page === "log") && (watchInput || page === "history" ?
           <TrainingLog sport={watchInput?.sport} {...drinkPlan(watchInput ?? input)} duration={watchInput?.segmentDurationMin ?? input.segmentDurationMin}
             busy={!!active || !!serverWarning}
-            interval={active?.input ? nutrition(active.input.segmentDurationMin, active.input.age, active.input.plannedCarbsPerHour).interval : interval}
+            interval={active?.input ? nutrition(active.input.segmentDurationMin, active.input.age, active.input.plannedCarbsPerHour, active.input).interval : interval}
             view={page === "history" ? "history" : "watch"}/> :
           <p role="alert">Kan het lopende plan niet laden. Controleer eerst de livecoach.</p>)}
         {page === "settings" && <SetupPanel value={input} saved={saved} onSave={next => {

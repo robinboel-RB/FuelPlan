@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     private boolean resumed;
     private ScrollView scroll;
     private LinearLayout column;
-    private Dial dial;
+    private Timeline timeline;
     private Runnable back;
     private boolean editing;
     private TextView clock, status, context;
@@ -53,17 +53,14 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Herstart. Controleer de bewaarde tijd.", Toast.LENGTH_LONG).show();
         }
 
-        dial = new Dial(this);
         scroll = new ScrollView(this);
         column = content(scroll);
-        dial.addView(scroll, -1, -1);
-        setContentView(dial);
+        setContentView(scroll);
     }
 
     private void screen(Runnable previous) {
         back = previous;
         editing = false;
-        dial.progress(-1, LIME);
         column.removeAllViews();
         scroll.scrollTo(0, 0);
     }
@@ -546,10 +543,11 @@ public final class MainActivity extends Activity {
         lastAction = 0;
         context = caption("");
         clock = title("");
-        clock.setTextSize(28);
         clock.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         clock.setFontFeatureSettings("tnum");
-        status = label("", 14);
+        status = label("", compact(this) ? 13 : 14);
+        timeline = new Timeline(this, plan);
+        column.addView(timeline, -1, dp(this, compact(this) ? 21 : 24));
         food = primary("30 g genomen", () -> confirm(Plan.FOOD));
         water = addButton(column, plan.ml > 0 ? plan.ml + " ml op" : "Gedronken", SKY,
             () -> confirm(Plan.WATER));
@@ -657,7 +655,9 @@ public final class MainActivity extends Activity {
         lastAction = pending;
         totals.setText(intake());
         int color = pending == Plan.WATER ? SKY : LIME;
-        dial.progress((float) elapsed / plan.end(), color);
+        timeline.progress(elapsed);
+        boolean combined = pending == (Plan.FOOD | Plan.WATER);
+        context.setVisibility(combined ? View.GONE : View.VISIBLE);
         context.setTextColor(color);
         clock.setTextColor(INK);
         status.setVisibility(View.VISIBLE);
@@ -679,10 +679,11 @@ public final class MainActivity extends Activity {
             status.setText("Nog " + time(plan.end() - elapsed + 999));
         } else if (pending != 0) {
             context.setText("Nu · " + time(elapsed));
-            clock.setText(plan.label(pending));
+            // On a small round face, the two full-size buttons already carry the quantities.
+            String prompt = combined && compact(this) ? "Eten · dorst?" : plan.label(pending);
+            clock.setText(prompt);
             clock.setTextColor(color);
-            int length = plan.label(pending).length();
-            clock.setTextSize(length > 17 ? 14 : length > 10 ? 17 : 23);
+            clock.setTextSize(combined ? 14 : prompt.length() > 10 ? 17 : 23);
             status.setVisibility(View.GONE);
         } else {
             long next = plan.next(elapsed);
@@ -699,7 +700,7 @@ public final class MainActivity extends Activity {
             }
             if (changing) scroll.scrollTo(0,0);
         }
-        if (pending == 0) clock.setTextSize(28);
+        if (pending == 0) clock.setTextSize(compact(this) ? 23 : 28);
         if (skip != null) {
             boolean available = plan.next(elapsed) >= 0
                 && plan.seen <= elapsed / Plan.MIN && pending == 0;

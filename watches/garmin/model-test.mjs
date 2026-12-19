@@ -21,7 +21,6 @@ const source = timer.split("\n").map(line => {
   if (line.startsWith("    function ")) return line.replace("function ", "");
   return line.replace(instance, "this.$1");
 }).join("\n")
-  .replace("ms / (this._duration * 600)", "Math.trunc(ms / (this._duration * 600))")
   .replace(/(code|value|ms) \/ (\d+)/g, "Math.trunc($1 / $2)")
   .replace(/(code|receipt\[1\]) instanceof Lang.Number/g, "Number.isInteger($1)")
   .replace(/receipt instanceof Lang.Array/g, "Array.isArray(receipt)")
@@ -42,7 +41,7 @@ for (const name of cases) assert.equal(suite[name](null), true, name);
 // All combinations of supported portions and intervals at short and long
 // duration boundaries. Check both edges of each active minute.
 let plans = 0, minutes = 0;
-for (const duration of [1, 15, 16, 45, 60, 75, 76, 90, 120, 150, 151, 180, 600, 1440]) {
+for (const duration of [1, 15, 16, 45, 60, 75, 76, 90, 92, 120, 150, 151, 180, 600, 1440]) {
   for (const food of [0, 30, 60]) for (const drink of [0, 15, 20, 30, 60]) {
     for (const ml of [0, 100, 150, 200]) {
       if ((food && duration <= 75) || ml * 60 > 600 * drink) continue;
@@ -50,6 +49,9 @@ for (const duration of [1, 15, 16, 45, 60, 75, 76, 90, 120, 150, 151, 180, 600, 
         [0, 100, 150, 200].indexOf(ml);
       const plan = new suite.PlanTimer();
       plan.configure(data * 100 + data % 97);
+      assert.equal(plan.planMinutes(), duration);
+      assert.equal(plan.foodInterval(), food);
+      assert.equal(plan.drinkInterval(), drink);
       plan.identify(100, null);
       for (let m = 0; m <= duration; m++) {
         const eat = !!food && m % food === 0;
@@ -67,7 +69,7 @@ for (const duration of [1, 15, 16, 45, 60, 75, 76, 90, 120, 150, 151, 180, 600, 
         assert.equal(plan.kind, kind);
         assert.equal(plan.seconds, kind ? (first - m) * 60 : 0);
         if (drink) assert.equal(plan.volume(), ml);
-        if (food || drink) assert.equal(plan.percent, Math.floor(m * 100 / duration));
+        if (food || drink) assert.equal(plan.elapsed, m * 60);
         if (cue) {
           assert.equal(label.includes("30 g"), eat);
           assert.equal(label.includes(ml ? ml + " ml?" : "Dorst?"), water);
@@ -80,6 +82,7 @@ for (const duration of [1, 15, 16, 45, 60, 75, 76, 90, 120, 150, 151, 180, 600, 
         assert.equal(plan.notifyNow, false);
         plan.resume();
         plan.update(ms + 59_999, Activity.TIMER_STATE_ON);
+        if (food || drink) assert.equal(plan.elapsed, Math.min(m * 60 + 59, duration * 60));
         assert.equal(plan.notifyNow, false);
         minutes++;
       }

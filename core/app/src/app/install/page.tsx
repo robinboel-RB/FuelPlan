@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Installeer de zelfstandige FuelPlan-testapp op je Android-telefoon en Galaxy Watch zonder computer."
 };
 
-const version = "0.6.0";
+const version = "0.7.0";
 const phone = "FuelPlan-Android-" + version + ".apk";
 const watch = "FuelPlan-Galaxy-Watch-" + version + ".apk";
 const helper = "https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2";

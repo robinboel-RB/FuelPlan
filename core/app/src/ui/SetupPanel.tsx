@@ -28,9 +28,12 @@ const advanced = [
   ["cumulativeDescentM", "Daling (m)", 0, 20000, 1],
   ["terrainFactor", "Terreinfactor (1–1,6)", 1, 1.6, 0.01],
 ] as const;
-const fields = [...basic, ...advanced];
+const sweat = ["sweatRateMlH", "Gemeten zweetverlies (ml/u)", 50, 4000, 1] as const;
+const fields = [...basic, ...advanced, sweat];
 type Field = typeof fields[number];
-const optional = (name: string) => name === "bodyFatPct" || name === "vo2MaxMlKgMin";
+function optional(name: string): name is "bodyFatPct" | "vo2MaxMlKgMin" | "sweatRateMlH" {
+  return name === "bodyFatPct" || name === "vo2MaxMlKgMin" || name === "sweatRateMlH";
+}
 
 function validProfile(input: CoachInput) {
   return input && (input.gender === "female" || input.gender === "male") &&
@@ -39,7 +42,7 @@ function validProfile(input: CoachInput) {
     input.maxHrBpm > input.restingHrBpm &&
     fields.every(([key, , min, max, step]) => {
       const n = input[key];
-      if (n === null) return optional(key);
+      if (n == null) return optional(key);
       return Number.isFinite(n) && n >= min && n <= max && Math.abs(n / step - Math.round(n / step)) < 1e-7;
     });
 }
@@ -58,7 +61,19 @@ export function restoreProfile() {
     const raw = localStorage.getItem(PROFILE);
     if (raw) {
       const profile = JSON.parse(raw);
+      // Older local profiles predate these optional values. A bad new setting
+      // must not erase the athlete's existing age, pace or body measurements.
+      const rate = profile?.sweatRateMlH;
+      if (rate != null && (!Number.isInteger(rate) || rate < sweat[2] || rate > sweat[3])) {
+        profile.sweatRateMlH = null;
+        warnings.push("Controleer je gemeten zweetverlies in Profiel.");
+      }
       if (!validProfile(profile)) throw Error();
+      profile.vo2MaxMlKgMin ??= null;
+      profile.bodyFatPct ??= null;
+      if (profile.heartRate <= profile.restingHrBpm || profile.heartRate >= profile.maxHrBpm) {
+        warnings.push("Controleer je trainingspols in Profiel. Die moet tussen je rustpols en je maximale hartslag liggen.");
+      }
       Object.assign(input, sanitizeCoachInput({ ...profile, segmentDurationMin: input.segmentDurationMin,
         cumulativeTimeMin: input.cumulativeTimeMin, plannedCarbsPerHour: null }));
       saved = true;
@@ -95,7 +110,10 @@ const decimal = (n: number) => Number(n.toFixed(5)).toString().replace(".", ",")
 const multiplier = (name: string) => name === "slopeDecimal" ? 100 : 1;
 
 function valuesFor(value: CoachInput): Draft {
-  const values: Draft = { gender: value.gender, pace: formatPaceInput(value.speedMPerMin) };
+  const values: Draft = {
+    gender: value.gender, pace: formatPaceInput(value.speedMPerMin),
+    effort: value.effort ?? "", testedCarbs: String(value.testedCarbs ?? "")
+  };
   for (const [name] of fields) {
     const n = value[name];
     values[name] = n == null ? "" : decimal(n * multiplier(name));
@@ -111,7 +129,11 @@ function readPace(raw: string) {
 
 function check(values: Draft, value: CoachInput) {
   const errors: Draft = {};
-  const next = { ...value, gender: values.gender === "female" ? "female" as const : "male" as const };
+  const next: CoachInput = {
+    ...value, gender: values.gender === "female" ? "female" : "male",
+    effort: values.effort === "easy" || values.effort === "steady" || values.effort === "hard" ? values.effort : null,
+    testedCarbs: values.testedCarbs === "30" || values.testedCarbs === "60" ? Number(values.testedCarbs) : null
+  };
   const pace = readPace(values.pace);
   if (values.pace !== formatPaceInput(value.speedMPerMin)) {
     if (!pace || pace < 1 || pace > 700) errors.pace = "Vul een geldig tempo in, bv. 05:30 of 530.";
@@ -119,7 +141,7 @@ function check(values: Draft, value: CoachInput) {
   }
   for (const [key, , min, max, step] of fields) {
     const raw = values[key].trim().replace(",", ".");
-    if (optional(key) && !raw && (key === "bodyFatPct" || key === "vo2MaxMlKgMin")) {
+    if (optional(key) && !raw) {
       next[key] = null;
       continue;
     }
@@ -131,9 +153,68 @@ function check(values: Draft, value: CoachInput) {
       errors[key] = step === 1 ? "Gebruik een geheel getal." : "Gebruik stappen van " + decimal(step * scale) + ".";
     } else next[key] = n;
   }
-  if (!errors.maxHrBpm && !errors.restingHrBpm && next.maxHrBpm <= next.restingHrBpm)
-    errors.maxHrBpm = "Kies een hogere waarde dan je rustpols.";
+  if (!errors.maxHrBpm && !errors.restingHrBpm) {
+    if (next.maxHrBpm <= next.restingHrBpm + 1) {
+      errors.maxHrBpm = "Laat tussen je rustpols en je maximale hartslag ruimte voor je trainingspols.";
+    } else if (!errors.heartRate && (next.heartRate <= next.restingHrBpm || next.heartRate >= next.maxHrBpm)) {
+      errors.heartRate = "Je trainingspols moet hoger zijn dan je rustpols (" + next.restingHrBpm +
+        ") en lager dan je maximale hartslag (" + next.maxHrBpm + ").";
+    }
+  }
   return { errors, next };
+}
+
+const measurements = [
+  ["before", "Gewicht vóór (kg)"], ["after", "Gewicht na (kg)"],
+  ["drank", "Gedronken (ml)"], ["urine", "Urine (ml)"], ["minutes", "Duur meting (min)"]
+] as const;
+
+function SweatMeasurement({ apply }: { apply: (rate: number) => void }) {
+  // Keep the five raw measurements local to this panel. Only the result can
+  // be copied to the draft, and only the profile save button persists it.
+  const [values, setValues] = useState<Draft>({});
+  const panel = useRef<HTMLDetailsElement>(null);
+  const number = (key: string) => {
+    const raw = values[key]?.trim().replace(",", ".");
+    return raw && /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw) ? Number(raw) : NaN;
+  };
+  const complete = measurements.every(([key]) => values[key]?.trim());
+  const before = number("before");
+  const after = number("after");
+  const minutes = number("minutes");
+  const lost = (before - after) * 1000 + number("drank") - number("urine");
+  const rate = Math.round(lost * 60 / minutes);
+  const valid = before > 0 && after > 0 && minutes > 0 && rate >= sweat[2] && rate <= sweat[3];
+  return <details ref={panel} className="fp-details account-sweat" onToggle={event => {
+    if (!event.currentTarget.open) setValues({});
+  }}>
+    <summary>Bereken je zweetverlies</summary>
+    <p className="account-caption">Weeg je droog voor en na een vergelijkbare training. Vul ook nul in als je niets dronk of niet plaste.</p>
+    <div className="fp-fields account-grid">
+      {measurements.map(([key, label]) => <div key={key}>
+        <label htmlFor={"measure-" + key}>{label}</label>
+        <input id={"measure-" + key} inputMode="decimal" autoComplete="off" type="text"
+          value={values[key] ?? ""} onChange={event => setValues({...values, [key]:event.target.value})}
+          onKeyDown={event => {
+            if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+          }}/>
+      </div>)}
+    </div>
+    <p className="account-caption">Schatting in ml/u = ((kg vóór − kg na) × 1000 + gedronken ml − urine in ml) × 60 ÷ minuten.</p>
+    <p className="account-caption">De invoer verdwijnt zodra je dit luik sluit. Alleen de uitkomst kan je overnemen.</p>
+    <div role="status" className="account-status">
+      {complete && !valid && <p className="account-error">Controleer de meting en de eenheden. Vul een positieve duur en gewichten in. FuelPlan aanvaardt 50 tot 4000 ml/u.</p>}
+    </div>
+    <button className="fp-secondary" type="button" disabled={!valid} onClick={() => {
+      if (!valid) return;
+      apply(rate);
+      if (panel.current) panel.current.open = false;
+      document.getElementById("profile-sweatRateMlH")?.focus();
+    }}>{valid ? "Neem " + rate + " ml/u over" : "Neem de uitkomst over"}</button>
+    <a className="fp-text-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5634236/" target="_blank" rel="noopener noreferrer">
+      Meetmethode van NATA · tabel 2
+    </a>
+  </details>;
 }
 
 export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
@@ -142,6 +223,7 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const advancedPanel = useRef<HTMLDetailsElement>(null);
+  const [measurementVersion, resetMeasurement] = useState(0);
   const initial = valuesFor(value);
   const values = { ...initial, ...draft };
   const dirty = Object.keys(draft).length > 0;
@@ -157,6 +239,7 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
   function clearDraft() {
     edits = {};
     setDraft(edits);
+    resetMeasurement(i => i + 1);
     setSubmitted(false);
     setMessage("");
     setError("");
@@ -217,7 +300,7 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
         <h2 className="fp-title">Profiel</h2>
         <span className="account-chip">{dirty ? "Niet bewaard" : saved ? "Op dit toestel" : "Standaard"}</span>
       </div>
-      <p className="fp-copy">{!saved && !dirty && "Vul je eigen gegevens in. "}Je leeftijd bepaalt mee of je eetmeldingen krijgt.</p>
+      <p className="fp-copy">{!saved && "Vervang de voorbeeldwaarden door je eigen gegevens. "}Je leeftijd bepaalt mee of je meldingen krijgt.</p>
     </div>
     <div className="fp-fields account-grid">
       {field(basic[0])}
@@ -243,12 +326,39 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
       </div>
     </div>
     {!errors.age && next.age < 18 && <p className="fp-notice">Voor sporters jonger dan 18 jaar staan eet- en drinkmeldingen uit.</p>}
+    <fieldset className="account-fueling">
+      <legend>Je training <span>Optioneel</span></legend>
+      <div className="fp-fields account-grid">
+        <div>
+          <label htmlFor="profile-effort">Intensiteit</label>
+          <select {...control("effort")}>
+            <option value="">Onbekend</option>
+            <option value="easy">Rustig</option>
+            <option value="steady">Gemiddeld</option>
+            <option value="hard">Zwaar</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="profile-testedCarbs">Getest per uur</label>
+          <select {...control("testedCarbs")} aria-describedby="carb-help">
+            <option value="">Onbekend</option>
+            <option value="30">30 g/u</option>
+            <option value="60">60 g/u</option>
+          </select>
+        </div>
+      </div>
+      <p id="carb-help" className="account-caption">Welke hoeveelheid koolhydraten verdraag je per uur? Kies alleen wat je al hebt getest op training.</p>
+      <div className="fp-fields">{field(sweat)}</div>
+      <p className="account-caption">Gebruik een meting bij vergelijkbare inspanning en temperatuur. Je zweetverlies is geen drinkdoel.</p>
+      <SweatMeasurement key={measurementVersion} apply={rate => edit("sweatRateMlH", String(rate))}/>
+    </fieldset>
     <details ref={advancedPanel} className="fp-details account-advanced">
       <summary>Geavanceerde instellingen</summary>
       <fieldset>
         <legend>Hartslag en conditie</legend>
+        {!saved && <p className="account-caption mb-3">De ingevulde waarden zijn voorbeelden. Pas ze aan als je je eigen waarden kent.</p>}
         <div className="fp-fields">{advanced.slice(0,6).map(field)}</div>
-        <p className="fp-copy mt-3">Laat je vetpercentage of VO₂max leeg? Dan gebruiken we 12% of 60 ml/kg/min.</p>
+        <p className="account-caption mt-3">Laat vetpercentage en VO₂max leeg als je ze niet kent. FuelPlan vult geen schatting in.</p>
       </fieldset>
       <fieldset>
         <legend>Parcours en weer</legend>
@@ -261,6 +371,6 @@ export function SetupPanel({ value, saved, onSave }: SetupPanelProps) {
     {message && !dirty ? <a className="fp-primary" href="#home">Terug naar je plan</a> :
       <button type="submit" className="fp-primary">Bewaar profiel</button>}
     {dirty && <button className="fp-text-link mx-auto" type="button" onClick={clearDraft}>Wijzigingen ongedaan maken</button>}
-    <p className="account-caption">Je profiel blijft in deze browser. De server verwerkt je gegevens om je energieverbruik te schatten. Een lopende training blijft ongewijzigd.</p>
+    <p className="account-caption">Je profiel wordt op dit toestel bewaard. De server verwerkt gegevens voor de energieschatting bij lopen. Je intensiteit, geteste hoeveelheid en zweetmeting blijven op dit toestel. Je lopende training verandert niet.</p>
   </form>;
 }
