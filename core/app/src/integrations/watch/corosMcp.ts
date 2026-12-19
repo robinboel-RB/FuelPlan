@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { MAX_ACTIVITY_BYTES } from "./activityImport";
 import { parseFit } from "./fitImport";
-import { corosIssuer } from "./corosRegions";
+import { corosIssuer, corosRegions } from "./corosRegions";
 
 // Server only. Fixed issuer and resource from COROS's MCP gateway.
 // No refresh token, user lookup, calendar writes or arbitrary MCP method calls.
@@ -42,13 +42,23 @@ async function read(response: Response, maxBytes: number) {
   } finally { await reader.cancel().catch(() => undefined); }
 }
 
-const registrations = new Map<string, { callback: string; client: string }>();
+// These are public OAuth client identifiers (RFC 6749 §2.2), not credentials.
+// COROS registered each one for exactly this HTTPS callback with PKCE and
+// token_endpoint_auth_method=none. Production cold starts must not register
+// another client for every user. Separate preview hosts cannot reuse these IDs.
+const productionCallback = "https://app-phi-flame-83.vercel.app/api/coros";
+const registrations = new Map<string, { callback: string; client: string }>([
+  [corosRegions.eu, { callback: productionCallback, client: "aed60a10-7ff5-449d-8284-8e7a22ae0aeb" }],
+  [corosRegions.us, { callback: productionCallback, client: "be8edfb5-fb22-46db-9880-935bb4d19b43" }],
+  [corosRegions.cn, { callback: productionCallback, client: "b29cc7ea-b630-4a9c-bf1b-adbb30ed1de8" }]
+]);
 
 async function register(callback: string, issuer: string) {
-  const registration = registrations.get(issuer);
+  const key = callback === productionCallback ? issuer : issuer + "/preview";
+  const registration = registrations.get(key);
   if (registration?.callback === callback) return registration.client;
   const response = await fetch(issuer + "/connect/register", {
-    ...options, headers: json, signal: AbortSignal.timeout(8000),
+    ...options, headers: { ...json, Accept: "application/json" }, signal: AbortSignal.timeout(12000),
     body: JSON.stringify({
       client_name: app, redirect_uris: [callback], grant_types: ["authorization_code"],
       response_types: ["code"], scope, token_endpoint_auth_method: "none"
@@ -56,7 +66,7 @@ async function register(callback: string, issuer: string) {
   });
   const client: unknown = JSON.parse(await read(response, 32768)).client_id;
   ensure(typeof client === "string" && client.length && client.length <= 256);
-  registrations.set(issuer, { callback, client });
+  registrations.set(key, { callback, client });
   return client;
 }
 
@@ -104,7 +114,7 @@ export async function finishCoros(callback: string, flow: CorosFlow, code: strin
   const endpoint = issuer + "/mcp";
   const signal = AbortSignal.timeout(20000);
   const exchange = await fetch(issuer + "/oauth2/token", {
-    ...options, signal,
+    ...options, signal, headers: { Accept: "application/json" },
     body: new URLSearchParams({
       grant_type: "authorization_code", client_id: flow.client, code,
       redirect_uri: callback, code_verifier: flow.verifier, resource: endpoint

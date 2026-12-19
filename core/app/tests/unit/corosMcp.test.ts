@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { Encoder, Profile, type FileIdMesg, type SessionMesg } from "@garmin/fitsdk";
 import { GET, POST } from "@/app/api/coros/route";
-import { finishCoros } from "@/integrations/watch/corosMcp";
+import { beginCoros, finishCoros } from "@/integrations/watch/corosMcp";
 
 vi.mock("@/lib/push/rateLimit", () => ({ checkPushRateLimit: async () => ({ ok: true }) }));
 const host = "https://app-phi-flame-83.vercel.app";
@@ -54,6 +54,30 @@ function provider(content: unknown[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("one-off COROS import", () => {
+  it("reuses public regional registrations without contacting COROS before consent", async () => {
+    const calls = provider([]);
+    const ids = new Set<string>();
+    for (const region of ["eu", "us", "cn"]) {
+      const first = await beginCoros(callback, "20250225", region);
+      const next = await beginCoros(callback, "20250225", region);
+      const url = new URL(first.authorize);
+      expect(url.origin).toBe("https://mcp" + region + ".coros.com");
+      expect(url.searchParams.get("redirect_uri")).toBe(callback);
+      expect(url.searchParams.get("client_id")).toBe(first.flow.client);
+      expect(first.flow.client).toBe(next.flow.client);
+      expect(first.flow.state).not.toBe(next.flow.state);
+      expect(first.flow.verifier).not.toBe(next.flow.verifier);
+      ids.add(first.flow.client);
+    }
+    expect(ids.size).toBe(3);
+    expect(calls).not.toHaveBeenCalled();
+    const preview = await beginCoros("https://preview.example/api/coros", "20250225", "eu");
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(ids.has(preview.flow.client)).toBe(false);
+    expect(ids.has((await beginCoros(callback, "20250225", "eu")).flow.client)).toBe(true);
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
   it("exchanges PKCE, obtains one FIT, limits the preview and discards all credentials", async () => {
     const fetches = provider([{ type: "resource", resource: { blob: sample() } }]);
     const start = await POST(request("?day=2025-02-25"));

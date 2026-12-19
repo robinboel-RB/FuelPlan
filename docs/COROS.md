@@ -64,3 +64,7 @@ De test importeert in beide volgordes twee rondes van 5 km met 122 meetpunten en
 De tests `corosPlan.test.ts` en `corosMcp.test.ts` behandelen het samenvallen van meldingen, de finish, ongeldige intervallen, geweigerde aanmelding, OAuth met PKCE, de regiokeuze, de eenmalige FIT-import en de afwijzing van downloadlinks. `coros-offline.spec.ts` controleert de kaart op een smal scherm, de bevestiging vóór import, het weigeren van dubbele activiteiten en het annuleren van de aanmelding.
 
 De accountimport vereist HTTPS op de productie-URL, een Vercel-URL van de huidige deployment of het adres uit `NEXT_PUBLIC_APP_URL`. De callback op `/api/coros` gebruikt uitsluitend vaste regionale COROS-hosts. In een lokale HTTP-omgeving blijven de kaart en de gewone bestandsimport beschikbaar.
+
+### Registratie van FuelPlan
+
+Het vaste productieadres gebruikt voor elke regio één vooraf geregistreerde publieke OAuth-client met PKCE. De publieke identificatiecodes zijn gebonden aan de exacte terugkeer-URL. Nieuwe app-instanties kunnen de aanmelding meteen starten. Tijdelijke testadressen gebruiken een eigen registratie. De aanmelding en het opvragen van een training zijn afzonderlijke stappen. Zonder toestemming van de sporter haalt FuelPlan niets op.
