@@ -198,3 +198,90 @@ function nextAction(logger) {
     timer.update(0, on);
     return timer.kind == 0 && timer.seconds == 0 && !timer.notifyNow;
 }
+
+(:test)
+function strictPlanEntry(logger) {
+    var timer = new PlanTimer();
+    if (!timer.readCode("12022239") || timer.planCode() != 12022239 ||
+            timer.foodInterval() != 60 || timer.drinkInterval() != 20 || timer.volume() != 150 ||
+            !timer.update(null, Activity.TIMER_STATE_OFF).equals("Start")) { return false; }
+    var bad = [null, "", "0a", "+1", "01", " 1", "1.0", "1 ", "12022239x",
+        "12022238", "15011354", "7510022", "1000000000", "999999999"];
+    for (var i = 0; i < bad.size(); i++) {
+        if (timer.readCode(bad[i]) || timer.planCode() != 0 || timer.planMinutes() >= 0 ||
+                timer.foodInterval() != 0 || timer.drinkInterval() != 0 || timer.volume() != 0) { return false; }
+    }
+    return timer.readCode("1") && timer.planCode() == 1 && timer.planMinutes() == 2 &&
+        timer.readCode("0") && timer.planCode() == 0 && timer.planMinutes() == 0;
+}
+
+(:test)
+function activitySnapshot(logger) {
+    var run = Activity.SPORT_RUNNING;
+    var bike = Activity.SPORT_CYCLING;
+    var on = Activity.TIMER_STATE_ON;
+    var timer = new PlanTimer();
+    if (timer.bind(null, run, 1, 0, null) || timer.bind(100, null, 1, 0, null)) { return false; }
+    if (!timer.bind(100, run, 12022239, 12020017, null)) { return false; }
+    var before = timer.snapshot();
+    // A mobile sync between activity start and first alert belongs to the next session.
+    if (!timer.bind(100, run, 1, 0, null) || timer.planCode() != 12022239 ||
+            timer.bind(100, bike, 0, 1, null)) { return false; }
+    var reload = new PlanTimer();
+    if (!reload.bind(100, run, 1, 0, before) || reload.planCode() != 12022239) { return false; }
+    reload.update(1200000, on);
+    if (!reload.notifyNow || reload.alertCount() != 0) { return false; }
+    reload.displayed();
+    reload.displayed();
+    if (reload.alertCount() != 1) { return false; }
+    var resumed = new PlanTimer();
+    if (!resumed.bind(100, run, 0, 0, reload.snapshot())) { return false; }
+    resumed.update(1201000, on);
+    if (resumed.notifyNow || resumed.alertCount() != 1) { return false; }
+    if (!resumed.update(3600000, on).equals("30 g + 150 ml?") || !resumed.notifyNow) { return false; }
+    resumed.displayed();
+    if (resumed.alertCount() != 2) { return false; }
+    var finalState = resumed.snapshot();
+    resumed.reset();
+    if (resumed.snapshot() != null || resumed.alertCount() != 0) { return false; }
+    return resumed.bind(300, bike, 0, 12020017, finalState) && resumed.planCode() == 12020017 &&
+        resumed.update(3600000, on).equals("30 g") && resumed.notifyNow && resumed.alertCount() == 0;
+}
+
+(:test)
+function delayedOrAmbiguous(logger) {
+    var timer = new PlanTimer();
+    var on = Activity.TIMER_STATE_ON;
+    timer.bind(100, Activity.SPORT_RUNNING, 1, 0, null);
+    timer.update(60000, on);
+    var ticket = timer.ticket;
+    if (timer.isCurrent(ticket, 60000, on, null) ||
+            !timer.isCurrent(ticket, 69999, on, 100) ||
+            timer.isCurrent(ticket, 70000, on, 100)) { return false; }
+    timer.update(null, on);
+    if (timer.isCurrent(ticket, 60000, on, 100)) { return false; }
+    timer.update(62000, on);
+    if (!timer.notifyNow || timer.isCurrent(ticket, 62000, on, 100)) { return false; }
+    ticket = timer.ticket;
+    timer.update(63000, null);
+    if (timer.isCurrent(ticket, 63000, on, 100) || timer.notifyNow) { return false; }
+    // A late sample still shows the current minute. No new buzz or FIT count.
+    if (!timer.update(71000, on).equals("TEST") || timer.notifyNow ||
+            timer.alertCount() != 0) { return false; }
+    timer.update(120000, on);
+    return timer.update(60000, on).equals("--") && !timer.notifyNow && timer.alertCount() == 0;
+}
+
+(:test)
+function legacyReceipt(logger) {
+    var timer = new PlanTimer();
+    var on = Activity.TIMER_STATE_ON;
+    timer.bind(100, Activity.SPORT_RUNNING, 12022239, 0, [100, 20]);
+    timer.update(1200000, on);
+    if (timer.notifyNow || timer.alertCount() != 0) { return false; }
+    timer.update(2400000, on);
+    timer.displayed();
+    if (timer.alertCount() != 1) { return false; }
+    timer.bind(200, Activity.SPORT_SWIMMING, 1, 1, [200, 1, 1, 1, Activity.SPORT_SWIMMING]);
+    return timer.update(60000, on).equals("Uit") && !timer.notifyNow;
+}

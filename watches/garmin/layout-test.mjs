@@ -10,7 +10,7 @@ const Graphics = {
   TEXT_JUSTIFY_CENTER: 1, TEXT_JUSTIFY_VCENTER: 2
 };
 const WatchUi = { DataField: { OBSCURE_LEFT: 1, OBSCURE_TOP: 2, OBSCURE_RIGHT: 4, OBSCURE_BOTTOM: 8 } };
-const model = readFileSync(new URL("./source/PlanFace.mc", import.meta.url), "utf8")
+const model = readFileSync(new URL("./shared/PlanFace.mc", import.meta.url), "utf8")
   .replace(/\/\/[^\n]*/g, "").replaceAll("using Toybox.Graphics;", "").replaceAll("using Toybox.WatchUi;", "")
   .split("\n").map(line => line.startsWith("    function ") ? line.replace("function ", "") :
     line.replace(/\b(clock|line|marks|timeline)\(/g, "this.$1(")).join("\n")
@@ -69,7 +69,7 @@ for (const size of [260,416,454]) {
         }
       };
       face.draw(dc, bg, flags, message, message === "Vervallen" || message === "--" ? null :
-        { kind, seconds, elapsed, volume:()=>volume, planMinutes:()=>duration,
+        { kind, seconds, elapsed, volume:()=>volume, planCode:()=>12022239, planMinutes:()=>duration,
           foodInterval:()=>food, drinkInterval:()=>drink });
       assert(lines.length>0, message);
       if (full && (kind || ["Start","Klaar","Einde"].includes(message))) {

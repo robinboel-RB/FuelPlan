@@ -25,7 +25,8 @@ def validate_sources():
     require(app is not None and app.get("type") == "datafield", "Expected Connect IQ data field")
     products = [node.get("id") for node in app.findall("iq:products/iq:product", NS)]
     require(tuple(products) == MODELS, "Unexpected device matrix")
-    require(not app.findall("iq:permissions/*", NS), "Review new permissions")
+    permissions = [node.get("id") for node in app.findall("iq:permissions/*", NS)]
+    require(permissions == ["FitContributor", "Communications"], "Review new permissions")
     resources = ET.parse(ROOT / "resources/resources.xml")
     strings = {item.get("id") for item in resources.findall("string") if item.text}
     require(app.get("name") == "@Strings.AppName" and "AppName" in strings, "Missing app name")
@@ -43,17 +44,29 @@ def validate_sources():
         cfg = field.find("settingConfig")
         require(cfg is not None and cfg.get("min") == "0" and cfg.get("max") == "144024396",
                 "Unexpected plan code range")
+    metrics = resources.findall("fitContributions/fitField")
+    require([m.get("id") for m in metrics] == ["0", "1"] and
+            all(m.get("displayInActivitySummary") == "true" and
+                all(m.get(key) in {"@Strings." + s for s in strings} for key in ("dataLabel", "unitLabel"))
+                for m in metrics), "Invalid FIT session field definitions")
     source = (ROOT / "source/FuelPlanApp.mc").read_text()
+    require("function getSettingsView()" in source and "new PlanSettings()" in source,
+            "Missing on-watch settings")
+    require('createField("fuelplan_code", 0, FitContributor.DATA_TYPE_UINT32' in source and
+            'createField("fuelplan_alerts", 1, FitContributor.DATA_TYPE_UINT16' in source and
+            'FitContributor.MESG_TYPE_SESSION' in source, "FIT session contract changed")
     require(f"class {app.attrib['entry']} extends Application.AppBase" in source, "Unknown entry point")
     require("class FuelPlanField extends WatchUi.DataField " in source and
             "getObscurityFlags()" in source and "getBackgroundColor()" in source,
             "Missing field layout or background handling")
-    tests = (ROOT / "source/Tests.mc").read_text()
+    tests = (ROOT / "source/Tests.mc").read_text() + (ROOT / "source/SettingsTests.mc").read_text()
     names = re.findall(r"\(:test\)\s+function\s+(\w+)\(", tests)
     for event in ("Start", "Resume", "Pause", "Stop", "Reset"):
         require(f"function onTimer{event}()" in source, f"Missing timer callback {event}")
     require({"boundaries", "inactive", "hydration", "notificationTest", "nextAction", "watchStartAndStop",
-             "staleOrInterruptedAlert", "fieldReload", "sportSelection", "boundedRetry"}.issubset(names),
+             "staleOrInterruptedAlert", "fieldReload", "sportSelection", "boundedRetry",
+             "strictPlanEntry", "activitySnapshot", "delayedOrAmbiguous", "legacyReceipt",
+             "onDevicePreview", "packetValidation", "phoneReview"}.issubset(names),
             "Missing device tests")
     if shutil.which("node"):
         subprocess.run(["node", str(ROOT / "model-test.mjs")], cwd=ROOT, timeout=30, check=True)
@@ -84,7 +97,7 @@ def private_copy(temp, codes):
     # the explicitly selected defaults without editing the shared source.
     root = Path(temp) / "personal"
     root.mkdir()
-    for folder in ("resources", "source"):
+    for folder in ("resources", "source", "shared"):
         shutil.copytree(ROOT / folder, root / folder)
     for name in ("manifest.xml", "monkey.jungle"):
         shutil.copy(ROOT / name, root / name)
@@ -96,7 +109,8 @@ def private_copy(temp, codes):
     return root
 
 
-def run_native(mode, names, devices, codes):
+def run_native(mode, names, devices, codes, project=ROOT, prefix='FuelPlan'):
+    require(not codes or project == ROOT, 'Personal defaults only apply to the data field')
     commands = ["monkeyc"] + (["monkeydo", "connectiq"] if mode == "test" else [])
     missing = [c for c in commands if not shutil.which(c)]
     key = Path(os.environ.get("GARMIN_KEY", "")).expanduser().resolve()
@@ -104,23 +118,22 @@ def run_native(mode, names, devices, codes):
         missing.append("GARMIN_KEY (external developer DER file)")
     require(not missing, "Missing " + ", ".join(missing) +
             ". Install Garmin Connect IQ SDK Manager, sign in, install device profiles and add the SDK bin directory to PATH.")
-    output = ROOT / "bin"
+    output = project / "bin"
     output.mkdir(exist_ok=True)
     for device in devices:
         # Never pass off an old binary as the result of a failed compilation.
         with tempfile.TemporaryDirectory(dir=output) as temp:
-            root = private_copy(temp, codes) if codes else ROOT
+            root = private_copy(temp, codes) if codes else project
             suffix = "-personal" if codes else "-test" if mode == "test" else ""
-            filename = "FuelPlan-" + device + suffix + ".prg"
+            filename = prefix + "-" + device + suffix + ".prg"
             prg = Path(temp) / filename
             command = ["monkeyc", "-f", "monkey.jungle", "-d", device, "-y", str(key), "-o", str(prg)]
-            if mode == "test":
-                command.append("--unit-test")
+            command.append("--unit-test" if mode == "test" else "-r")
             subprocess.run(command, cwd=root, timeout=180, check=True)
             require(prg.is_file() and prg.stat().st_size > 0, "Empty compiler output")
             if mode == "test":
                 # Launch connectiq once before calling this command on a graphical host.
-                result = subprocess.run(["monkeydo", str(prg), device, "-t"], cwd=ROOT,
+                result = subprocess.run(["monkeydo", str(prg), device, "-t"], cwd=project,
                                         timeout=120, text=True, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT)
                 print(result.stdout)
