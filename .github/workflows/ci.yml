@@ -227,6 +227,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Build a side-by-side FuelPlan phone preview with matching Wear APK
+        run: |
+          gradle :phone:assembleDebug -PfuelPlanPreview --no-daemon
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          phone=phone/build/outputs/apk/debug/phone-debug.apk
+          "$tools/apksigner" verify "$phone"
+          "$tools/aapt" dump badging "$phone" > build/preview-package.txt
+          grep -q "^package: name='be.fuelplan.watch.preview'" build/preview-package.txt
+          unzip -p "$phone" assets/FuelPlan-Galaxy-Watch-0.8.0.apk > build/preview-watch.apk
+          cmp build/preview-watch.apk build/outputs/apk/debug/*-debug.apk
+          cp "$phone" build/FuelPlan-Android-Test-0.8.0.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-Android-Test-0.8.0
+          path: watches/galaxy/build/FuelPlan-Android-Test-0.8.0.apk
+          if-no-files-found: error
+          retention-days: 30
+
   apple-workout:
     runs-on: macos-15
     timeout-minutes: 12

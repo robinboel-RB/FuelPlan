@@ -66,6 +66,47 @@ public class NativeHomeTest {
         assertTrue(text,target instanceof Button && target.isEnabled() && target.performClick());
     }
 
+
+    @Test public void nativeTransfersStartFromHomeAndCannotSendStalePlans() {
+        prefs.edit().putString("watch","garmin").putBoolean("introduced",true).putInt("drink",20).apply();
+        try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
+            HomeActivity a = screen.get();
+            View root = a.findViewById(android.R.id.content);
+            tap(root,"Plan naar Garmin");
+            Intent offer = shadowOf(a).getNextStartedActivity();
+            assertEquals(GarminActivity.class.getName(),offer.getComponent().getClassName());
+            assertEquals(HomeActivity.savedPlan(a).code(),offer.getStringExtra("code"));
+            assertNull(offer.getData());
+            try (ActivityController<GarminActivity> transfer = Robolectric.buildActivity(GarminActivity.class,offer).setup()) {
+                View page = transfer.get().findViewById(android.R.id.content);
+                tap(page,"Kies FuelPlan Solo");
+                assertNotNull(find(page,"Kies gegevensveld"));
+                PhoneAlarm.store(a).edit().putString("testWatch","garmin").apply();
+                tap(page,"Zoek verbonden horloges");
+                assertNotNull(find(page,"Controleer je plan"));
+                assertNull(shadowOf(transfer.get()).getNextStartedActivity());
+                PhoneAlarm.store(a).edit().clear().apply();
+            }
+            tap(root,"Horloges");
+            tap(root,"COROS");
+            tap(root,"Plan naar COROS");
+            Intent link = shadowOf(a).getNextStartedActivity();
+            assertEquals(CorosActivity.class.getName(),link.getComponent().getClassName());
+            assertNull(link.getData());
+            try (ActivityController<CorosActivity> transfer = Robolectric.buildActivity(CorosActivity.class,link).setup()) {
+                View page = transfer.get().findViewById(android.R.id.content);
+                assertNotNull(find(page,"COROS koppelen"));
+                assertNull(find(page,"Naar kalender"));
+                assertNull(shadowOf(transfer.get()).getNextStartedActivity());
+            }
+            prefs.edit().putInt("age",17).apply();
+            try (ActivityController<CorosActivity> transfer = Robolectric.buildActivity(CorosActivity.class,link).setup()) {
+                assertNull(find(transfer.get().findViewById(android.R.id.content),"COROS koppelen"));
+            }
+            assertNull(PhoneAlarm.current(a));
+        }
+    }
+
     @Test public void initialSetupOpensNativeInstallerOnlyWhenTapped() {
         try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
             HomeActivity a = screen.get();
@@ -249,6 +290,10 @@ public class NativeHomeTest {
                 if (id.equals("galaxy")) {
                     assertEquals(TransferActivity.class.getName(),intent.getComponent().getClassName());
                     assertEquals(HomeActivity.savedPlan(a).transfer(),intent.getDataString());
+                } else if (id.equals("garmin") || id.equals("coros")) {
+                    Class<?> target = id.equals("garmin") ? GarminActivity.class : CorosActivity.class;
+                    assertEquals(target.getName(),intent.getComponent().getClassName());
+                    assertEquals(HomeActivity.savedPlan(a).code(),intent.getStringExtra("code"));
                 } else {
                     assertNull(intent);
                     assertNull(find(root,"Training op telefoon"));

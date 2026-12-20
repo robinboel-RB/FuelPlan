@@ -26,7 +26,7 @@ import com.garmin.android.connectiq.IQDevice;
 import java.util.List;
 
 /** A foreground-only sender. No listener can start a transfer or apply a plan. */
-public final class TransferActivity extends Activity {
+public class TransferActivity extends Activity {
     private static final int INK = 0xfff6fbf7, MUTED = 0xffbbcfc6, LIME = 0xffb9f76c, DARK = 0xff101814;
     private static final String UNKNOWN =
         "Geen bevestiging van de overdracht. Kijk eerst op je horloge of het voorstel er al is.";
@@ -39,6 +39,7 @@ public final class TransferActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (integrated() && state != null) getIntent().putExtra("solo", state.getBoolean("solo"));
         open(getIntent(), state != null && state.getBoolean("pending"));
     }
 
@@ -48,8 +49,30 @@ public final class TransferActivity extends Activity {
         open(intent, sending);
     }
 
+    // The host phone app locks the offer to the current plan. Only the
+    // standalone sender supports links and manual editing.
+    protected boolean integrated() { return false; }
+    protected boolean stillCurrent(int code, boolean cycling) { return true; }
+
+    private boolean checkPlan() {
+        if (plan != null && stillCurrent(plan.code, plan.cycling)) return true;
+        release();
+        screen("Controleer je plan");
+        label("Je plan is gewijzigd of er loopt een training of polstest.", 16, MUTED);
+        action("Terug naar FuelPlan", true, this::finish);
+        return false;
+    }
+
     private void open(Intent intent, boolean interrupted) {
         release();
+        if (integrated()) {
+            plan = Offer.parse(intent.getStringExtra("code"), intent.getBooleanExtra("cycling", false),
+                    intent.getBooleanExtra("solo", false));
+            if (!checkPlan()) return;
+            if (interrupted) failed(UNKNOWN);
+            else review();
+            return;
+        }
         boolean link = Intent.ACTION_VIEW.equals(intent.getAction());
         plan = link ? Offer.fromLink(intent.getDataString()) : null;
         if (plan != null && !interrupted) review();
@@ -58,6 +81,7 @@ public final class TransferActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("pending", sending);
+        if (integrated() && plan != null) state.putBoolean("solo", plan.solo);
         super.onSaveInstanceState(state);
     }
 
@@ -108,10 +132,18 @@ public final class TransferActivity extends Activity {
         screen("Klaar voor overdracht");
         summary();
         label("Controleer je eigen FuelPlan-schema (18–90 jaar). Kies één bron voor je meldingen.", 16, MUTED);
-        label("Open Garmin Connect met bluetooth aan. Open " + plan.target() +
+        label("Laat Garmin Connect gekoppeld en bluetooth aan. Open " + plan.target() +
                 " op je horloge voordat je de activiteit start.", 16, MUTED);
         action("Zoek verbonden horloges", true, this::connect);
-        action("Wijzig plan of bestemming", false, () -> edit(""));
+        if (integrated()) {
+            action(plan.solo ? "Kies gegevensveld" : "Kies FuelPlan Solo", false, () -> {
+                getIntent().putExtra("solo", !plan.solo);
+                open(getIntent(), false);
+            });
+            label(plan.solo ? "Solo maakt een eigen opname zonder gps-route. BACK opent je inname." :
+                "Het veld volgt je gewone activiteit. Zet Waarschuwingen → Connect IQ → FuelPlan aan.", 16, MUTED);
+            action("Terug naar FuelPlan", false, this::finish);
+        } else action("Wijzig plan of bestemming", false, () -> edit(""));
     }
 
     private void summary() {
@@ -120,6 +152,7 @@ public final class TransferActivity extends Activity {
     }
 
     private void connect() {
+        if (!checkPlan()) return;
         int step = waitFor("Verbinden met Garmin", "Geen verbinding. Controleer Garmin Connect en bluetooth.");
         try {
             sdk = ConnectIQ.getInstance(getApplicationContext(), ConnectIQ.IQConnectType.WIRELESS);
@@ -186,6 +219,7 @@ public final class TransferActivity extends Activity {
     }
 
     private void send(IQDevice watch, IQApp app) {
+        if (!checkPlan()) return;
         sending = true;
         int step = waitFor("Plan versturen", UNKNOWN);
         try {

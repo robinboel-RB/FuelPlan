@@ -6,11 +6,13 @@ android {
     namespace 'be.fuelplan.watch'
     compileSdk 35
     defaultConfig {
-        applicationId 'be.fuelplan.watch'
+        def preview = project.hasProperty('fuelPlanPreview')
+        applicationId = preview ? 'be.fuelplan.watch.preview' : 'be.fuelplan.watch'
+        manifestPlaceholders = [fuelLabel: preview ? 'FuelPlan Test' : 'FuelPlan']
         minSdk 26
         targetSdk 35
         versionCode 14
-        versionName '0.7.0'
+        versionName = preview ? '0.8.0' : '0.7.0'
     }
     buildTypes {
         release {
@@ -23,10 +25,13 @@ android {
     sourceSets.release.assets.srcDir layout.buildDirectory.dir('pairedAssets')
     buildFeatures { buildConfig true }
     sourceSets.main.java.srcDir '../shared'
+    sourceSets.main.java.srcDir '../../garmin/android/src/main/java'
     testOptions { unitTests.includeAndroidResources = true }
 }
 
 dependencies {
+    implementation 'com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar'
+    implementation 'androidx.browser:browser:1.8.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     implementation 'com.google.android.gms:play-services-wearable:19.0.0'

@@ -8,11 +8,13 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'be.fuelplan.watch'
+        def preview = project.hasProperty('fuelPlanPreview')
+        applicationId = preview ? 'be.fuelplan.watch.preview' : 'be.fuelplan.watch'
+        manifestPlaceholders = [fuelLabel: preview ? 'FuelPlan Test' : 'FuelPlan']
         minSdk 30
         targetSdk 35
         versionCode 15
-        versionName '0.7.0'
+        versionName = preview ? '0.8.0' : '0.7.0'
     }
 
     buildTypes {

@@ -21,6 +21,22 @@ final class Watches {
     private static final String[] IDS = {"galaxy", "garmin", "coros", "other"};
     private static final String[] NAMES = {"Galaxy Watch", "Garmin", "COROS", "Ander horloge"};
 
+    static boolean available(Context context, PhonePlan plan) {
+        PhonePlan current = HomeActivity.savedPlan(context);
+        return current.total() > 0 && current.cycling == plan.cycling &&
+            current.code().equals(plan.code()) && PhoneAlarm.current(context) == null &&
+            !PhoneAlarm.store(context).contains("testWatch");
+    }
+
+    static void sendPlan(Activity a, PhonePlan plan, boolean coros) {
+        if (!available(a, plan)) {
+            Toast.makeText(a, "Controleer je huidige plan of stop de actieve sessie.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        a.startActivity(new Intent(a, coros ? CorosActivity.class : GarminActivity.class)
+                .putExtra("code", plan.code()).putExtra("cycling", plan.cycling));
+    }
+
     static boolean viaPhone(Context c, String watch) {
         return "other".equals(watch) || c.getSharedPreferences("watch-guides", Context.MODE_PRIVATE)
                 .getBoolean("phone." + watch, false);
@@ -159,6 +175,8 @@ final class Watches {
         if (plan.total() == 0) {
             empty(main, editPlan);
             if (!coros) garminOptions(a, parent, plan);
+            else if (new CorosVault(a).region() >= 0)
+                button(main,"COROS beheren",false,v -> a.startActivity(new Intent(a,CorosActivity.class)));
             return;
         }
         boolean regular = schedule.cadence > 0;
@@ -168,8 +186,13 @@ final class Watches {
         if (plan.drinks() > 0) text(main, (plan.ml > 0 ? plan.ml + " ml bij dorst" : "Dorstcheck") +
                 "  ·  om de " + plan.drink + " min", 17, DRINK);
         text(main, "Start en pauzeer op je horloge. Laat de telefoontimer uit.", 15, MUTED);
+        button(main, "Plan naar " + brand, true, v -> sendPlan(a, plan, coros));
+        text(main, coros ? "Naar je COROS-kalender of bibliotheek. Synchroniseer daarna met je horloge." :
+            "Via Garmin Connect naar het FuelPlan-veld of Solo. Bevestig op je horloge.", 14, MUTED);
         button(main, "Plan aanpassen", false, v -> editPlan.run());
 
+        text(parent, "Zelf instellen als alternatief", 18, INK);
+        text(parent, "Gebruik maar één methode. Zet een vorig voedingsalarm uit.", 14, MUTED);
         if (regular) {
             LinearLayout alarm = card(parent);
             kicker(alarm, "EENMALIG OP JE HORLOGE", ACCENT);
@@ -245,7 +268,7 @@ final class Watches {
         text(iq, "Plancode " + plan.sport().toLowerCase(java.util.Locale.ROOT), 15, INK);
         text(iq, plan.total() == 0 ? "0" : plan.code(), 26, ACCENT).setTextIsSelectable(true);
         text(iq, "Voeg het veld toe in je sportprofiel. Vul bij de veldinstellingen de code voor je sport in en schakel Waarschuwingen → Connect IQ → FuelPlan in. Start daarna je gewone activiteit.", 15, INK);
-        text(iq, "Ontbreken de instellingen? Vraag een testversie met je eigen code. Code 1 test de trilling na één minuut. Vul daarna je eigen code in. Code 0 zet het veld uit. Gebruik het veld los van de FIT-training.", 14, MUTED);
+        text(iq, "Ontbreken de instellingen? Controleer of het veld voor jouw model geïnstalleerd is. Code 1 test de trilling na één minuut. Vul daarna je eigen code in. Code 0 zet het veld uit. Gebruik het veld los van de FIT-training.", 14, MUTED);
     }
 
     private static void mirrored(Activity a, LinearLayout parent, String watch, Runnable test, Runnable editPlan) {

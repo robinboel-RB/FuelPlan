@@ -516,6 +516,7 @@ public final class HomeActivity extends Activity {
                 if (PhoneAlarm.current(this)!=null || PhoneAlarm.store(this).contains("testWatch")) { draw(); return; }
                 Watches.viaPhone(this,device,false);
                 if (galaxy) Watches.review(this,plan);
+                else if (plan.total() > 0) Watches.sendPlan(this,plan,"coros".equals(device));
                 else go(WATCH);
             });
             if (viaPhone) return;
@@ -603,7 +604,7 @@ public final class HomeActivity extends Activity {
         text(about,"Over je plan",20,INK);
         text(about,"Eetmeldingen starten pas bij een geplande duur van meer dan 75 minuten. De automatische stand kijkt ook naar je inspanning en wat je al hebt getest. Bekijk op Home waarom je dit ritme krijgt.",15,MUTED);
         text(about,"Drinkmomenten kies je apart. Een dorstcheck telt nooit als inname. Eet- en drinkseintjes zijn bedoeld voor volwassenen.",15,MUTED);
-        text(about,"Je profiel, plannen en laatste 50 trainingen staan lokaal op je telefoon. De webversie heeft een eigen historiek.",15,MUTED);
+        text(about,"Je profiel, plannen en laatste 50 trainingen staan lokaal op je telefoon. De webversie heeft een eigen historiek. Alleen als je bevestigt, stuur je het gekozen plan naar Garmin of COROS.",15,MUTED);
     }
 
     private void number(String title,int current,int min,int max,java.util.function.IntConsumer done) {
