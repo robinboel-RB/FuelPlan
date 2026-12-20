@@ -21,17 +21,26 @@ test.describe("FuelPlan for Android", () => {
     await expect(page).toHaveURL(/\/install$/);
     const phone = page.getByRole("link", { name: "Download voor Android" });
     await expect(phone).toBeInViewport();
-    await expect(phone).toHaveAttribute("href", "/apps/FuelPlan-Android-0.7.0.apk");
-    await expect(phone).toHaveAttribute("download", "FuelPlan-Android-0.7.0.apk");
+    await expect(phone).toHaveAttribute("href", "/apps/FuelPlan-Android-Test-0.8.0.apk");
+    await expect(phone).toHaveAttribute("download", "FuelPlan-Android-Test-0.8.0.apk");
     await expect(page.locator("a[download]:visible")).toHaveCount(1);
     await expect(page.locator("a[href^='intent:']")).toHaveCount(0);
     await page.getByText("Alleen de Galaxy Watch installeren", { exact: true }).click();
     const watch = page.getByRole("link", { name: "Download voor Galaxy Watch" });
-    await expect(watch).toHaveAttribute("href", "/apps/FuelPlan-Galaxy-Watch-0.7.0.apk");
-    await expect(watch).toHaveAttribute("download", "FuelPlan-Galaxy-Watch-0.7.0.apk");
+    await expect(watch).toHaveAttribute("href", "/apps/FuelPlan-Galaxy-Watch-0.8.0.apk");
+    await expect(watch).toHaveAttribute("download", "FuelPlan-Galaxy-Watch-0.8.0.apk");
     await expect(page.getByRole("link", { name: "Wear Installer 2", exact: true })).toHaveAttribute(
       "href", "https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2");
     await expect(page.getByText(/Zet beide opties voor foutopsporing/)).toBeVisible();
+    await page.getByText("Garmin installeren en koppelen").click();
+    for (const model of ["255", "265", "965"]) {
+      await expect(page.getByRole("link", { name: "Gegevensveld voor Forerunner " + model })).toHaveAttribute("href", "/apps/garmin/FuelPlan-fr" + model + ".prg");
+      await expect(page.getByRole("link", { name: "Solo voor Forerunner " + model })).toHaveAttribute("href", "/apps/garmin/FuelPlanSolo-fr" + model + ".prg");
+    }
+    await page.getByText("COROS koppelen en synchroniseren").click();
+    await expect(page.getByText("Send to Device", { exact: true })).toBeVisible();
+    await page.getByText("Vorige versie 0.7.0").click();
+    await expect(page.getByRole("link", { name: "Android 0.7.0" })).toHaveAttribute("href", "/apps/FuelPlan-Android-0.7.0.apk");
     await page.addStyleTag({ content: "html {font-size:125% !important}" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.getByRole("link", { name: "Webapp en meldingen instellen" }).click();

@@ -39,3 +39,9 @@
 .download-shell .fp-card { border-radius:1.85rem; }
 .download-shell .download-intro { background:radial-gradient(ellipse at 98% -8%, #355943, transparent 62%),#152721; }
 .download-steps strong { overflow-wrap:anywhere; }
+
+.download-garmin { display:grid; gap:1rem; }
+.download-garmin > div { display:flex; flex-wrap:wrap; gap:.45rem; }
+.download-garmin strong { flex-basis:100%; }
+.download-garmin .fp-secondary { flex:1 0 auto; padding-inline:.65rem; font-size:.9rem; }
+.download-help .download-steps { overflow-wrap:anywhere; }

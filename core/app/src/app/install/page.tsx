@@ -3,12 +3,12 @@ import { Brand, Icon } from "@/ui/Navigation";
 import "./install.css";
 
 export const metadata: Metadata = {
-  title: "FuelPlan installeren op Android en Galaxy Watch",
-  description: "Installeer de zelfstandige FuelPlan-testapp op je Android-telefoon en Galaxy Watch zonder computer."
+  title: "FuelPlan 0.8.0 voor Android, Galaxy Watch, Garmin en COROS",
+  description: "Download FuelPlan Test voor Android en stuur je plan vanuit de app naar je Galaxy Watch, Garmin of COROS-account."
 };
 
-const version = "0.7.0";
-const phone = "FuelPlan-Android-" + version + ".apk";
+const version = "0.8.0";
+const phone = "FuelPlan-Android-Test-" + version + ".apk";
 const watch = "FuelPlan-Galaxy-Watch-" + version + ".apk";
 const helper = "https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2";
 
@@ -48,24 +48,24 @@ export default function AndroidInstall() {
           </div>
           <Devices/>
         </div>
-        <p className="fp-copy">Maak je plan, krijg seintjes en bewaar trainingen zonder browser. De app voor je Galaxy Watch zit in dezelfde download.</p>
+        <p className="fp-copy">Stuur je plan vanuit FuelPlan naar je Galaxy Watch, Garmin of COROS-account. Na de synchronisatie kan je zonder telefoon trainen.</p>
         <a className="fp-primary" href={"/apps/" + phone} download={phone}>
           <Icon name="install"/>Download voor Android
         </a>
-        <p className="download-note">APK voor je telefoon · buiten de Play Store</p>
+        <p className="download-note">APK · 6,5 MB · buiten de Play Store</p>
         <ol className="download-steps">
           <li><div><h2>Installeer op je telefoon</h2>
-            <p>Open <strong>{phone}</strong> in Downloads. Kies <strong>Installeren</strong> en daarna <strong>Openen</strong>.</p>
+            <p>Open de APK in Downloads en kies <strong>Installeren</strong>. <strong>FuelPlan Test</strong> staat naast versie 0.7.0 en heeft een eigen profiel en historiek. Laat je huidige app staan.</p>
           </div></li>
-          <li><div><h2>Ook op je Galaxy Watch?</h2>
-            <p>Kies in FuelPlan <strong>Galaxy Watch installeren</strong>. De app begeleidt je via Wear Installer 2 en wifi. Je hebt geen computer nodig.</p>
+          <li><div><h2>Kies je horloge</h2>
+            <p>Ga naar <strong>Horloges</strong> en kies je merk. Stel je plan in op <strong>Home</strong>. Bekijk hieronder wat je per horloge nodig hebt.</p>
           </div></li>
         </ol>
       </section>
       <section className="fp-card download-help" aria-label="Andere opties">
         <details className="fp-details">
           <summary><Icon name="watch"/>Alleen de Galaxy Watch installeren</summary>
-          <p>Voor Galaxy Watch met Wear OS. Gebruik je Android-telefoon en verbind beide toestellen met hetzelfde vertrouwde wifinetwerk.</p>
+          <p>De Galaxy Watch-app zit al in de Android-download. Kies <strong>Galaxy Watch installeren</strong> in FuelPlan Test. Gebruik op beide toestellen dezelfde versie. Voor een losse installatie op Wear OS verbind je beide toestellen met hetzelfde vertrouwde wifinetwerk.</p>
           <a className="fp-secondary" href={"/apps/" + watch} download={watch}>
             <Icon name="install"/>Download voor Galaxy Watch
           </a>
@@ -82,10 +82,44 @@ export default function AndroidInstall() {
           <a className="fp-secondary" href="/?start=watch#log">Naar mijn plancode<Icon name="arrow" size={17}/></a>
         </details>
         <details className="fp-details">
-          <summary>Garmin, COROS of een ander horloge</summary>
-          <p>Kies in de Android-app <strong>Horloges</strong> en je merk. Bij Garmin en COROS zet je een alarm of een training klaar. Daarna kan je zonder telefoon starten.</p>
-          <p>Gebruik bij andere modellen <strong>Ander horloge</strong> en controleer met de polstest of de meldingen van je telefoon aankomen.</p>
-          <a className="fp-secondary" href="/?start=watch#log">Bekijk de stappen per merk</a>
+          <summary>Garmin installeren en koppelen</summary>
+          <p>Koppel je horloge met Garmin Connect. Kies hieronder één bestand voor je exacte Forerunner-model. De S- en Music-varianten zijn niet getest.</p>
+          <p>Het <strong>gegevensveld</strong> volgt je gewone activiteit met gps. <strong>Solo</strong> registreert de training en je inname zonder gps-route.</p>
+          <div className="download-garmin">
+            {["255", "265", "965"].map(model => <div key={model}>
+              <strong>Forerunner {model}</strong>
+              <a className="fp-secondary" aria-label={"Gegevensveld voor Forerunner " + model}
+                href={"/apps/garmin/FuelPlan-fr" + model + ".prg"} download>Gegevensveld</a>
+              <a className="fp-secondary" aria-label={"Solo voor Forerunner " + model}
+                href={"/apps/garmin/FuelPlanSolo-fr" + model + ".prg"} download>Solo</a>
+            </div>)}
+          </div>
+          <ol className="download-steps">
+            <li><div>Kopieer het PRG-bestand één keer via USB naar <strong>GARMIN/APPS</strong>. Koppel veilig los.</div></li>
+            <li><div>Voeg het veld toe aan Lopen of Fietsen. Zet <strong>Waarschuwingen → Connect IQ → FuelPlan</strong> aan en open de veldinstellingen. Gebruik je Solo? Open dan FuelPlan Solo op het horloge.</div></li>
+            <li><div>Kies <strong>Plan naar Garmin</strong> op Home in FuelPlan Test. Kies het veld of Solo, zoek je horloge en bevestig. Garmin Connect moet gekoppeld blijven tijdens de overdracht.</div></li>
+            <li><div>Controleer binnen tien minuten <strong>Plancode → Van telefoon → Bewaren</strong> op je horloge. Start je gewone activiteit of Solo. Laat de telefoontimer uit.</div></li>
+          </ol>
+        </details>
+        <details className="fp-details">
+          <summary>COROS koppelen en synchroniseren</summary>
+          <p>Je gebruikt de ingebouwde trainingsspeler van COROS. Je hoeft geen extra app op je horloge te installeren.</p>
+          <ol className="download-steps">
+            <li><div>Kies <strong>Plan naar COROS</strong> op Home. Kies je accountregio en meld je via <strong>COROS koppelen</strong> aan bij COROS. Sluit het inlogvenster. Bij verlopen toegang meld je je opnieuw aan.</div></li>
+            <li><div>Kies in FuelPlan <strong>Naar kalender</strong> of <strong>Naar bibliotheek</strong>. Controleer de blokken en bevestig. Kijk bij twijfel eerst in COROS of de training al bestaat.</div></li>
+            <li><div>Synchroniseer de kalender in de COROS-app of kies <strong>Send to Device</strong> in de bibliotheek. Controleer de blokken op je horloge.</div></li>
+            <li><div>Zet <strong>Auto Advance</strong> aan. Zet Nutrition Alert en de telefoontimer uit. Start de opgeslagen training. Een blokwissel is je seintje. Onthoud zelf de porties.</div></li>
+          </ol>
+        </details>
+        <details className="fp-details">
+          <summary>Vorige versie 0.7.0</summary>
+          <p>Gebruik deze bestanden samen als je bij de vorige versie wilt blijven. Versie 0.8.0 heeft een aparte historiek. Verwijder je bestaande app niet.</p>
+          <a className="fp-secondary" href="/apps/FuelPlan-Android-0.7.0.apk" download>Android 0.7.0</a>
+          <a className="fp-secondary" href="/apps/FuelPlan-Galaxy-Watch-0.7.0.apk" download>Galaxy Watch 0.7.0</a>
+        </details>
+        <details className="fp-details">
+          <summary>Ander horloge</summary>
+          <p>Kies <strong>Horloges → Ander horloge</strong> en controleer met de polstest of de meldingen van je telefoon aankomen.</p>
         </details>
         <details className="fp-details">
           <summary>Apple Watch met iPhone</summary>
@@ -99,7 +133,7 @@ export default function AndroidInstall() {
         </details>
         <details className="fp-details">
           <summary>Mijn bestaande plan overnemen</summary>
-          <p>Ga na installatie in de webapp naar <a href="/?start=watch#log">Horloges</a>. Kies bij Galaxy Watch <strong>Plan naar de Android-app</strong> of bij Garmin en COROS <strong>Verder in de Android-app</strong>. Controleer je plan en bevestig in de app. Je historiek en profiel uit de webapp blijven in deze browser.</p>
+          <p>Stel je plan in FuelPlan Test opnieuw in op Home. De bestaande webkoppeling opent versie 0.7.0. Ga daarvoor in de webapp naar <a href="/?start=watch#log">Horloges</a>. Kies bij Galaxy Watch <strong>Plan naar de Android-app</strong> of bij Garmin en COROS <strong>Verder in de Android-app</strong>. Controleer je plan en bevestig in de app. Je historiek en profiel uit de webapp blijven in deze browser.</p>
           <p>Rond een lopende webtraining af voor je een andere timer start. Gebruik één bron voor je meldingen.</p>
         </details>
       </section>
