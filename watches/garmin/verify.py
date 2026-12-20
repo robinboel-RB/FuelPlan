@@ -109,7 +109,20 @@ def private_copy(temp, codes):
     return root
 
 
-def run_native(mode, names, devices, codes, project=ROOT, prefix='FuelPlan'):
+def simulator_passed(output, names):
+    # SDK 9 uses passed/failed/errors. Older SDKs only list failures/errors.
+    # Require the exact test set in the results table, never names echoed
+    # while loading tests or the summary of an unrelated project.
+    rows = re.findall(r"^(\w+)[ \t]+PASS[ \t]*$", output, re.MULTILINE)
+    summaries = re.findall(
+        r"^PASSED\s*\((?:passed=(\d+),\s*failed=0|failures=0),\s*errors=0\)[ \t]*$",
+        output, re.MULTILINE)
+    return (bool(names) and sorted(rows) == sorted(names) and
+            len(summaries) == 1 and summaries[0] in ("", str(len(names))) and
+            re.findall(r"^Ran (\d+) tests?[ \t]*$", output, re.MULTILINE) == [str(len(names))])
+
+
+def run_native(mode, names, devices, codes, project=ROOT, prefix="FuelPlan"):
     require(not codes or project == ROOT, 'Personal defaults only apply to the data field')
     commands = ["monkeyc"] + (["monkeydo", "connectiq"] if mode == "test" else [])
     missing = [c for c in commands if not shutil.which(c)]
@@ -137,10 +150,17 @@ def run_native(mode, names, devices, codes, project=ROOT, prefix='FuelPlan'):
                                         timeout=120, text=True, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT)
                 print(result.stdout)
-                require(result.returncode == 0 and
-                        re.search(r"PASSED\s*\(failures=0,\s*errors=0\)", result.stdout) and
-                        all(re.search(rf"\b{re.escape(n)}\b", result.stdout) for n in names),
-                        "Simulator did not confirm every test for " + device)
+                # On Linux monkeydo 9.3.1 can exit 1 even after the complete
+                # all-PASS table. Keep the exception specific to this SDK and
+                # reject partial runs, exceptions and any nonzero test count.
+                rc_ok = result.returncode == 0
+                if result.returncode == 1 and sys.platform.startswith("linux"):
+                    version = subprocess.check_output(["monkeyc", "-v"], text=True, timeout=30)
+                    if re.search(r"Compiler version: 9\.3\.1\b", version):
+                        print("monkeydo exited 1 on Linux SDK 9.3.1, checking the complete result table.")
+                        rc_ok = not re.search(r"^\s*(?:FAILED|ERROR|Error:|Exception|Stack Trace)", result.stdout, re.M)
+                require(rc_ok and simulator_passed(result.stdout, names),
+                        f"Simulator did not confirm every test for {device} (exit {result.returncode})")
             prg.replace(output / filename)
             print(device, mode, "OK:", filename)
 

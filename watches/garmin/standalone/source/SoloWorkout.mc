@@ -96,7 +96,7 @@ class SoloRecording {
 
     function bindFields() {
         var kind = Fit.MESG_TYPE_SESSION;
-        _code = _session.createField("fuelplan_code", 0, Fit.DATA_TYPE_UINT32, {:mesgType=>kind});
+        _code = _session.createField("fuelplan_code", 0, Fit.DATA_TYPE_UINT32, {:mesgType=>kind, :units=>"FP1S"});
         _alerts = _session.createField("fuelplan_alerts", 1, Fit.DATA_TYPE_UINT16, {:mesgType=>kind, :units=>"x"});
         _grams = _session.createField("fuelplan_grams", 2, Fit.DATA_TYPE_UINT16, {:mesgType=>kind, :units=>"g"});
         _water = _session.createField("fuelplan_water", 3, Fit.DATA_TYPE_UINT16, {:mesgType=>kind, :units=>"ml"});

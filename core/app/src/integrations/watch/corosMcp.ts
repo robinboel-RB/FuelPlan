@@ -2,9 +2,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { MAX_ACTIVITY_BYTES } from "./activityImport";
 import { parseFit } from "./fitImport";
 import { corosIssuer, corosRegions } from "./corosRegions";
+import type { CorosCourse } from "./corosWorkout";
 
 // Server only. Fixed issuer and resource from COROS's MCP gateway.
-// No refresh token, user lookup, calendar writes or arbitrary MCP method calls.
+// No refresh token, user lookup or arbitrary MCP method calls. Import and
+// one-off workout creation have distinct OAuth intents and confirmation paths.
 const scope = "openid mcp.tools";
 const protocol = "2025-06-18";
 const app = "FuelPlan";
@@ -16,12 +18,13 @@ export type CorosFlow = {
   state: string;
   verifier: string;
   client: string;
-  day: string;
+  day: string | null; // null for a new workout, yyyyMMdd for a FIT import
+  courseHash?: string;
   expires: number;
 };
 
 function ensure(value: unknown): asserts value {
-  if (!value) throw Error("COROS import unavailable");
+  if (!value) throw Error("COROS unavailable");
 }
 
 // Check decoded size too: Content-Length may be missing or reflect compression.
@@ -70,7 +73,7 @@ async function register(callback: string, issuer: string) {
   return client;
 }
 
-export async function beginCoros(callback: string, day: string, region: string) {
+export async function beginCoros(callback: string, day: string | null, region: string) {
   const issuer = corosIssuer(region);
   ensure(issuer);
   const endpoint = issuer + "/mcp";
@@ -90,8 +93,8 @@ export async function beginCoros(callback: string, day: string, region: string) 
 }
 
 // COROS supports JSON and SSE. Accept exactly the response to our own request.
-async function rpcResult(response: Response, id: number) {
-  const raw = await read(response, id === 1 ? 65536 : MAX_ACTIVITY_BYTES * 1.4);
+async function rpcResult(response: Response, id: number, limit = 65536) {
+  const raw = await read(response, limit);
   const events = response.headers.get("content-type")?.includes("text/event-stream")
     ? raw.split(/\r?\n\r?\n/).map(event => event.split(/\r?\n/)
       .filter(line => line.startsWith("data:")).map(line => line.slice(5).trimStart()).join("\n"))
@@ -108,7 +111,7 @@ async function rpcResult(response: Response, id: number) {
 
 type Block = { type: string; resource?: { blob?: unknown } };
 
-export async function finishCoros(callback: string, flow: CorosFlow, code: string) {
+async function connect(callback: string, flow: CorosFlow, code: string) {
   const issuer = corosIssuer(flow.region);
   ensure(issuer);
   const endpoint = issuer + "/mcp";
@@ -139,10 +142,15 @@ export async function finishCoros(callback: string, flow: CorosFlow, code: strin
   const ready = await post({ method: "notifications/initialized" });
   ensure(ready.ok);
   await ready.body?.cancel();
+  return post;
+}
 
+export async function finishCoros(callback: string, flow: CorosFlow, code: string) {
+  ensure(flow.day && /^\d{8}$/.test(flow.day));
+  const post = await connect(callback, flow, code);
   const files = await rpcResult(await post({ id: 2, method: "tools/call", params: {
     name: "downloadActivityFitFiles", arguments: { startDate: flow.day, endDate: flow.day, limit: 1 }
-  }}), 2);
+  }}), 2, MAX_ACTIVITY_BYTES * 1.4);
   // Never fetch third-party links in tool text, including signed download URLs.
   ensure(Array.isArray(files.content));
   const resources = (files.content as Block[]).filter(block => block.type === "resource" && block.resource?.blob);
@@ -152,4 +160,62 @@ export async function finishCoros(callback: string, flow: CorosFlow, code: strin
   // Keep the response purpose-limited even if the local FIT parser gains metrics.
   const { startMs, durationSeconds, distanceMeters, sport } = file;
   return { startMs, durationSeconds, distanceMeters, sport };
+}
+
+type Schema = {
+  type?: string;
+  properties?: Record<string, Schema>;
+  $defs?: Record<string, Schema>;
+  items?: Schema;
+  $ref?: string;
+  required?: string[];
+  maxItems?: number;
+};
+
+// Inspect the regional contract at runtime. Some versions put the section
+// definitions on the course instead of the tool. Never fetch a remote $ref.
+function supportsWorkout(schema: Schema, course: CorosCourse, scheduled: boolean) {
+  const root = schema?.properties;
+  const fields = root?.course?.properties;
+  const list = fields?.sections;
+  const item = list?.items;
+  const name = item?.$ref?.split("/").at(-1);
+  const section = name ? schema.$defs?.[name] ?? root?.course?.$defs?.[name] : item;
+  const props = section?.properties;
+  return (!scheduled || root?.date?.type === "string") &&
+    fields?.sportType?.type === "integer" && fields.courseName?.type === "string" &&
+    fields.courseDescription?.type === "string" && list?.type === "array" &&
+    (!list.maxItems || course.sections.length <= list.maxItems) &&
+    props?.sectionType?.type === "integer" && props.targetType?.type === "integer" &&
+    props.targetValue?.type === "integer" &&
+    (!course.sections.some(s => "sets" in s) || (props.intervalGroup?.type === "boolean" &&
+      props.repeats?.type === "integer" && props.sets?.type === "array")) &&
+    !schema.required?.some(key => key !== "course" && !(scheduled && key === "date")) &&
+    !root?.course?.required?.some(key => !Object.hasOwn(course, key)) &&
+    !section?.required?.some(key => course.sections.some(s => !Object.hasOwn(s, key)));
+}
+
+export async function uploadCorosWorkout(callback: string, flow: CorosFlow, code: string,
+  course: CorosCourse, date: string | null) {
+  ensure(flow.day === null);
+  const post = await connect(callback, flow, code);
+  const name = date ? "createScheduledWorkout" : "createSingleWorkout";
+  let cursor: string | undefined;
+  let schema: Schema | undefined;
+  let id = 2;
+  do {
+    const list = await rpcResult(await post({ id, method: "tools/list", params: { cursor } }), id, 1024 * 1024);
+    id++;
+    schema = list.tools?.find((entry: { name: string }) => entry.name === name)?.inputSchema;
+    cursor = typeof list.nextCursor === "string" ? list.nextCursor : undefined;
+  } while (!schema && cursor && id < 12);
+  if (!schema || !supportsWorkout(schema, course, !!date)) return "unsupported";
+  try {
+    // Exactly one create operation. A timeout after sending could still mean
+    // the workout exists. Never auto-retry or interpret prose as watch receipt.
+    const result = await rpcResult(await post({ id, method: "tools/call", params: {
+      name, arguments: date ? { date, course } : { course }
+    }}), id);
+    return Array.isArray(result.content) && result.content.length ? "submitted" : "unknown";
+  } catch { return "unknown"; }
 }

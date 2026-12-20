@@ -65,7 +65,7 @@ class FuelPlanField extends WatchUi.DataField {
         // Summary only. A painted reminder is never an intake registration.
         try {
             _codeField = createField("fuelplan_code", 0, FitContributor.DATA_TYPE_UINT32,
-                {:mesgType => FitContributor.MESG_TYPE_SESSION, :units => "code"});
+                {:mesgType => FitContributor.MESG_TYPE_SESSION, :units => "FP1F"});
             _countField = createField("fuelplan_alerts", 1, FitContributor.DATA_TYPE_UINT16,
                 {:mesgType => FitContributor.MESG_TYPE_SESSION, :units => "keer"});
         } catch (e) {

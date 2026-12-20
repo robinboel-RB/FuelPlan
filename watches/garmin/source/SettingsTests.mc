@@ -1,4 +1,5 @@
 using Toybox.Application;
+using Toybox.Lang;
 
 // Use Garmin's native Menu2, TextPickerDelegate and application properties in
 // the simulator. The guard keeps the test deterministic during FIT playback.
@@ -17,6 +18,7 @@ class SettingsUnderTest extends PlanSettings {
 function onDevicePreview(logger) {
     var settings = new SettingsUnderTest();
     var pair = settings.views(null);
+    if (!(pair instanceof Lang.Array) || pair.size() != 2) { return false; }
     var menu = pair[0];
     var entry = new PlanEntry(settings, "BikeCode");
     var previous = Application.Properties.getValue("BikeCode");
@@ -91,7 +93,9 @@ function phoneReview(logger) {
         Application.Properties.setValue("PlanCode", 0);
         Application.Properties.setValue("BikeCode", 0);
         inbox.offer(["FP1", stamp, "cycling", 12022239]);
-        var menu = settings.withPhone(inbox, null)[0];
+        var pair = settings.withPhone(inbox, null);
+        if (!(pair instanceof Lang.Array) || pair.size() != 2) { return false; }
+        var menu = pair[0];
         if (!menu.getItem(2).getLabel().equals("Van telefoon")) { return false; }
         settings.onSelect(menu.getItem(2));
         if (!menu.getItem(2).getLabel().equals("Bewaren") ||

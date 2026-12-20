@@ -17,7 +17,9 @@ Bij de eerste start kies je je merk of **Verder zonder horloge**. Voor een Galax
 
 Stel eenmalig je sport, duur, eetritme en drinkmomenten in op **Home**. Open [Zonder telefoon trainen](https://app-phi-flame-83.vercel.app/?start=watch#log). Kies je merk en neem je schema over. Bij vertrek start je alleen op je horloge. Laat de livecoach op je telefoon uit. Kies na een planwijziging opnieuw je schema op het horloge.
 
-Op de [Galaxy Watch met Wear OS](watches/galaxy/README.md) luistert de testapp 0.7.0 naar een nieuwe loop- of fietstraining. Controleer of **FuelPlan gestart** verschijnt. Test eerst de [start, het eerste seintje en het stoppen](docs/POLSTEST.md) met je eigen sportapp. Pauzeer en hervat ook in FuelPlan. De webapp kan het horloge niet uitlezen. Voor [Garmin](watches/garmin/README.md), [COROS](docs/COROS.md) en [Apple Watch](docs/APPLE.md) kies je een ondersteund sportprofiel of een vooraf klaargezette training.
+Op de [Galaxy Watch met Wear OS](watches/galaxy/README.md) luistert de testapp 0.7.0 naar een nieuwe loop- of fietstraining. Controleer of **FuelPlan gestart** verschijnt. Test eerst de [start, het eerste seintje en het stoppen](docs/POLSTEST.md) met je eigen sportapp. Pauzeer en hervat ook in FuelPlan. De webapp kan het horloge niet uitlezen. De testversies op deze branch voegen het [Garmin-gegevensveld en Solo](watches/garmin/README.md) toe. Bij [COROS](docs/COROS.md) kies je een ingebouwd alarm of een vooraf klaargezette training. Voor [Apple Watch](docs/APPLE.md) blijft de bestaande route beschikbaar.
+
+De nieuwe overdracht en Garmin-samenvatting staan in de webversie van deze branch. De installatiepagina en de bestaande Android- en Galaxy-apps blijven ongewijzigd. In Android 0.7.0 vind je dezelfde plancode via **Horloges → Garmin → Op horloge → Ik heb het Connect IQ-veld**. Je kan de code op de Garmin invoeren of overnemen in de [aparte Android-testapp](watches/garmin/android/README.md).
 
 ## De webapp op je telefoon gebruiken
 
@@ -104,9 +106,9 @@ Kies **Horloges → Zonder telefoon trainen**. Volg de [polstest](docs/POLSTEST.
 
 | Toestel | Plan op je horloge | Na afloop |
 | --- | --- | --- |
-| [Garmin](watches/garmin/README.md) | Maak zonder computer een training met tijdsblokken in Garmin Connect of stel een terugkerend alarm in. Je kan ook een FIT-training overzetten via USB. Het Connect IQ-veld voor het gewone sportprofiel vereist een eigen build en toesteltest. | Importeer de geregistreerde activiteit als FIT of TCX. |
+| [Garmin](watches/garmin/README.md) | Kies voor Forerunner 255, 265 of 965 het gegevensveld in je gewone activiteit of Solo met eigen opname en inname. Installeer het juiste [testbestand](core/app/public/apps/garmin/) via USB en controleer je plancode. Andere opties zijn ingebouwde alarmen en workouts. | Importeer de originele FIT in Historiek. Controleer het plan en de getoonde signalen en bij Solo ook je bevestigde inname. |
 | [Galaxy Watch met Wear OS](watches/galaxy/README.md) | Gebruik Plancode en kies Autostart voor één sport. Werkt als Health Services de trainingsstatus met sporttype doorgeeft. | De laatste tien resultaten van Autostart blijven lokaal. Voor import in de webapp kan je de bijbehorende Android-testapp gebruiken. |
-| [COROS](docs/COROS.md) | Neem een vast interval manueel over als Nutrition Alert. Neem wisselende intervallen vooraf over in een gestructureerde training en start die op je horloge. | Importeer een bestand lokaal of geef eenmalig toegang tot een afgeronde activiteit via je COROS-account. Bij die laatste optie verwerkt de server het bestand tijdelijk. |
+| [COROS](docs/COROS.md) | Stel Nutrition Alert handmatig in of zet een training met tijdsblokken klaar in je bibliotheek of kalender. Geef via je account eenmalig toestemming of neem de blokken zelf over. Synchroniseer en start de training op je horloge. | Importeer een bestand lokaal of geef eenmalig toegang tot een afgeronde activiteit via je COROS-account. Bij die laatste optie verwerkt de server het bestand tijdelijk. |
 | [Apple Watch](docs/APPLE.md) | Start de bewaarde training in Work-out. De watchOS-bèta kan via WorkoutKit een training openen en vereist installatie via Xcode. | De optionele iPhone-bèta voor WorkoutKit en HealthKit vereist een eigen Xcode-installatie en ondertekening. |
 
 ### Hartslag en meldingen
@@ -230,7 +232,7 @@ De GitHub Actions workflow draait dezelfde hoofdchecks voor pull requests en
 pushes naar `main`. De browserproeven gebruiken synthetische gegevens, een
 lokale productiebuild en de echte Next- en Python-berekening. De externe
 pushdienst wordt in de tests gesimuleerd. De Android-job bouwt en controleert
-beide debug-APK's, ook op overeenkomende app-ID en ondertekening. De macOS-job test de planoverdracht en bouwt de iPhone-app en de zelfstandige watchOS-app voor hun respectieve simulators. Voor Connect IQ controleert de workflow de manifest- en bronverwijzingen. Voor de native Garmin-build heb je de SDK en een ontwikkelaarssleutel nodig.
+beide debug-APK's, ook op overeenkomende app-ID en ondertekening. De macOS-job test de planoverdracht en bouwt de iPhone-app en de zelfstandige watchOS-app voor hun respectieve simulators. De Connect IQ-job bouwt beide Garmin-projecten per toestelprofiel met een tijdelijke sleutel en draait de simulatortests. De dashboardimport controleert de door Solo opgeslagen testactiviteit. Een aparte Android-job bouwt en test de optionele Garmin-overdracht.
 
 ## Deployment
 

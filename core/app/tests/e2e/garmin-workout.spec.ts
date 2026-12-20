@@ -10,6 +10,7 @@ test("downloads a decodable Garmin workout for the chosen duration on mobile", a
   await page.getByRole("link",{name:"Horloges",exact:true}).click();
   await page.getByRole("button",{name:"Garmin",exact:true}).click();
   await page.getByText("Zonder telefoon trainen", {exact:true}).click();
+  await page.getByRole("button",{name:"Andere opties"}).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button",{name:"Download Garmin-training (.fit)"}).click();
   const file = await downloaded;
@@ -47,9 +48,10 @@ test("uses one combined Garmin step for food and fluid and emits the same Connec
   const panel = page.getByRole("region", {name:"Garmin instellen"});
   await panel.getByText("5 seintjes · eerste na 20 min", {exact:true}).click();
   await expect(panel.getByRole("list",{name:"Alle Garmin-momenten"}).getByRole("listitem")).toHaveCount(5);
-  await panel.getByText("Ik heb het FuelPlan-veld voor Connect IQ", {exact:true}).click();
+  await expect(panel.getByRole("button", {name:"Gegevensveld"})).toHaveAttribute("aria-pressed","true");
   await expect(panel.getByLabel("Plancode Garmin")).toHaveText("12022239");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await panel.getByRole("button",{name:"Andere opties"}).click();
   const downloaded = page.waitForEvent("download");
   await panel.getByRole("button",{name:"Download Garmin-training (.fit)"}).click();
   const file = await downloaded;

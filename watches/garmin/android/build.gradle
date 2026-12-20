@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+
+android {
+    namespace 'be.fuelplan.garmin'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'be.fuelplan.garmin'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0-test'
+    }
+}
+
+dependencies {
+    implementation 'com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}

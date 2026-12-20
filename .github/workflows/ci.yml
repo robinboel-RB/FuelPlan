@@ -84,6 +84,21 @@ jobs:
           echo '329ebb68bf55a07d86cda993a1381b20f7fc786eba059737abbf1d72778d2feb  devices.tar.gz' | sha256sum -c
           mkdir -p "$HOME/.Garmin/ConnectIQ/Devices"
           tar -xzf devices.tar.gz -C "$HOME/.Garmin/ConnectIQ/Devices" ./fr255 ./fr265 ./fr965
+          # Device definitions refer to Roboto. Missing fonts crash the Linux
+          # simulator when it draws the first native view.
+          mkdir -p "$HOME/.Garmin/ConnectIQ/Fonts"
+          (
+            cd "$HOME/.Garmin/ConnectIQ/Fonts"
+            for font in Roboto-Regular Roboto-Italic RobotoCondensed-Regular RobotoCondensed-Bold; do
+              curl -fsSL --retry 3 "https://raw.githubusercontent.com/googlefonts/roboto/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted/$font.ttf" -o "$font.ttf"
+            done
+            sha256sum -c <<'HASHES'
+          fa0b17bb4aaac4a1b2ee149dd4ca3b55e97d3077aa6ba9bb02541b316e7c46ce  Roboto-Italic.ttf
+          56a45233d29f11b4dfb86d248e921939d115778f87325e7ae8cc108383d6664d  Roboto-Regular.ttf
+          2d06877e39956ec96dbafb0d152644e8b2245d647e58c7bb7c91bb2b15defa93  RobotoCondensed-Bold.ttf
+          a9603db0f52e244064de480253ab7f48e6c21c22e24528207cab06d39abc7bb7  RobotoCondensed-Regular.ttf
+          HASHES
+          )
           echo "$RUNNER_TEMP/sdk/bin" >> "$GITHUB_PATH"
           umask 077
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 2>/dev/null |
@@ -96,6 +111,50 @@ jobs:
           python3 standalone/verify.py build
       - name: Exercise both projects in the Garmin simulator
         run: xvfb-run -a bash simulator-check.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate the simulator FIT using the dashboard importer
+        working-directory: core/app
+        run: |
+          cd public/apps/garmin && sha256sum -c SHA256SUMS && cd ../../..
+          shopt -s nullglob
+          files=(/tmp/com.garmin.connectiq/GARMIN/Activities/*.fit)
+          test "${#files[@]}" = 1
+          export FUELPLAN_GARMIN_SMOKE_FILE="${files[0]}"
+          npm ci
+          npx vitest run tests/unit/garminResult.test.ts
+
+  garmin-android-transfer:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: watches/garmin/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Build, test and lint the separate Garmin sender
+        run: gradle testDebugUnitTest assembleDebug lintDebug --no-daemon
+      - name: Check the downloadable test APK
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk="../../../core/app/public/apps/garmin/FuelPlan-Garmin-Transfer-0.1.0-test.apk"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > build/packaged-test.txt
+          grep -q "^package: name='be.fuelplan.garmin' versionCode='1' versionName='0.1.0-test'" build/packaged-test.txt
 
   galaxy-watch:
     runs-on: ubuntu-24.04

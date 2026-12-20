@@ -1,3 +1,5 @@
+import type { GarminResult } from "./garminResult";
+
 export const MAX_ACTIVITY_BYTES = 8 * 1024 * 1024;
 
 export type ActivitySummary = {
@@ -5,6 +7,7 @@ export type ActivitySummary = {
   durationSeconds: number;
   distanceMeters: number | null;
   sport: string;
+  garmin?: GarminResult;
 };
 
 function invalid(): never {
