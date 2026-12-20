@@ -227,6 +227,40 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Build unsigned in-place update for local signing
+        run: |
+          set -euo pipefail
+          gradle :assembleRelease :phone:assembleRelease --no-daemon
+          mkdir -p build/update
+          cp build/outputs/apk/release/*-unsigned.apk build/update/watch-unsigned.apk
+          cp phone/build/outputs/apk/release/*-unsigned.apk build/update/phone-unsigned.apk
+          cp sign_update.py UPDATE.md build/update/
+          cd build/update
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os
+          import sign_update as update
+          tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
+          for name, wrist in (("phone",False), ("watch",True)):
+              update.check_manifest(tools, Path(name + "-unsigned.apk"), wrist)
+          for name in ("Android","Galaxy-Watch"):
+              update.check_signer(tools, Path("../../../../core/app/public/apps") / ("FuelPlan-" + name + "-0.7.0.apk"))
+          try:
+              update.check_signer(tools, Path("../../phone/build/outputs/apk/debug/phone-debug.apk"))
+          except ValueError as exc:
+              if "Signer does not match" not in str(exc):
+                  raise
+          else:
+              raise RuntimeError("Unexpected update signer")
+          PY
+          sha256sum *.apk sign_update.py UPDATE.md > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-0.8.0-unsigned-for-signing
+          path: watches/galaxy/build/update/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Build a side-by-side FuelPlan phone preview with matching Wear APK
         run: |
           gradle :phone:assembleDebug -PfuelPlanPreview --no-daemon

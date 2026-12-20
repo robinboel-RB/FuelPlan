@@ -115,6 +115,46 @@ public class NativeHomeTest {
         }
     }
 
+    @Test public void opensExisting070ProfileAndHistoryWithoutResetOrReimport() throws Exception {
+        // Literal on-disk keys and JSON from the 0.7.0 format. All values are synthetic.
+        SharedPreferences profile = app.getSharedPreferences("phone-profile-v1",Context.MODE_PRIVATE);
+        SharedPreferences history = app.getSharedPreferences("fuelplan.logbook.v1",Context.MODE_PRIVATE);
+        profile.edit().clear().putBoolean("introduced",true).putInt("age",35)
+            .putString("watch","galaxy").putString("weightKg","68")
+            .putInt("duration",135).putInt("interval",60).putInt("drink",20).putInt("ml",150)
+            .putInt("cycling.duration",180).putInt("cycling.interval",30).commit();
+        history.edit().clear()
+            .putString("run.1700000000000","{\"sport\":\"Lopen\",\"elapsed\":4500000,\"duration\":135,"
+                + "\"interval\":60,\"drink\":20,\"ml\":150,\"watch\":\"phone\",\"feedback\":1,"
+                + "\"events\":[{\"elapsed\":3600000,\"grams\":30}]}")
+            .putString("run.1700100000000","{\"elapsed\":6000000,\"duration\":180,\"interval\":30,"
+                + "\"drink\":20,\"ml\":150,\"watch\":\"galaxy\",\"watchGrams\":60,\"watchDrinks\":2,\"events\":[]}")
+            .commit();
+        java.util.Map<String,?> profileBefore = profile.getAll(), historyBefore = history.getAll();
+        assertEquals("be.fuelplan.watch",BuildConfig.APPLICATION_ID);
+        assertEquals("0.8.0",BuildConfig.VERSION_NAME);
+        assertTrue(BuildConfig.VERSION_CODE > 14);
+        for (int launch=0;launch<2;launch++) {
+            try (ActivityController<HomeActivity> screen = Robolectric.buildActivity(HomeActivity.class).setup()) {
+                HomeActivity a = screen.get();
+                View root = a.findViewById(android.R.id.content);
+                PhonePlan plan = HomeActivity.savedPlan(a);
+                assertEquals(135,plan.duration);
+                assertEquals(20,plan.drink);
+                assertEquals(150,plan.ml);
+                tap(root,"Profiel");
+                assertNotNull(find(root,"Leeftijd  ·  35 jaar"));
+                tap(root,"Historiek");
+                assertNotNull(find(root,"2 trainingen"));
+                assertNotNull(find(root,"30 g genoteerd"));
+                assertNotNull(find(root,"60 g · 300 ml"));
+                assertNull(PhoneAlarm.current(a));
+            }
+            assertEquals(profileBefore,profile.getAll());
+            assertEquals(historyBefore,history.getAll());
+        }
+    }
+
     @Test public void initialSetupOpensNativeInstallerOnlyWhenTapped() {
         try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
             HomeActivity a = screen.get();

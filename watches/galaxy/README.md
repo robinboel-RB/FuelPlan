@@ -94,21 +94,7 @@ De terugweg via `/fuelplan/timer/v1/result` is alleen beschikbaar terwijl het sc
 
 ## Ondertekende testbestanden voor de website
 
-De directe download en de Play Store vereisen aparte builds. De publieke testdownload bevat geen sleutel of debugfuncties. Gebruik voor updates dezelfde ondertekening als de vorige testversie. Laat apksigner interactief om de wachtwoorden vragen. Bewaar de sleutel buiten de broncode. Plaats uitsluitend de twee geverifieerde APK-bestanden in `core/app/public/apps/`. Kies bij een nieuwe versie twee nieuwe versiecodes, pas bestandsnamen en de installatiepagina aan en controleer de hash van beide downloads.
-
-```sh
-gradle :assembleRelease
-mkdir -p phone/build/pairedAssets build/paired
-watch=phone/build/pairedAssets/FuelPlan-Galaxy-Watch-0.7.0.apk
-phone=build/paired/FuelPlan-Android-0.7.0.apk
-tools="$ANDROID_HOME/build-tools/35.0.0"
-"$tools/apksigner" sign --ks "$KEYSTORE" --out "$watch" build/outputs/apk/release/*-unsigned.apk
-gradle :phone:assembleRelease
-"$tools/apksigner" sign --ks "$KEYSTORE" --out "$phone" phone/build/outputs/apk/release/*-unsigned.apk
-python3 verify-pair.py "$tools" "$phone" "$watch"
-```
-
-Het hulpprogramma controleert de pakketnaam, versies, apparaattypes, ondertekeningen en of de ingesloten APK byte voor byte overeenkomt. Voor een afzonderlijke Play-release gebruik je een schoon project zonder `pairedAssets` en aparte appbundels voor telefoon en Wear OS.
+De **0.8.0-update** voor bestaande gebruikers gebruikt dezelfde pakketnaam en opslag als 0.7.0. Gebruik het [afzonderlijke ondertekenpakket](UPDATE.md) uit CI. De openbare testversie met de naam FuelPlan Test blijft een aparte installatie. Voor een afzonderlijke Play-release gebruik je een schoon project zonder `pairedAssets` en aparte appbundels voor telefoon en Wear OS.
 
 ## Bouwen en testen
 
