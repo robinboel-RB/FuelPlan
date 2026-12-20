@@ -66,6 +66,95 @@ public class NativeHomeTest {
         assertTrue(text,target instanceof Button && target.isEnabled() && target.performClick());
     }
 
+
+    @Test public void nativeTransfersStartFromHomeAndCannotSendStalePlans() {
+        prefs.edit().putString("watch","garmin").putBoolean("introduced",true).putInt("drink",20).apply();
+        try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
+            HomeActivity a = screen.get();
+            View root = a.findViewById(android.R.id.content);
+            tap(root,"Plan naar Garmin");
+            Intent offer = shadowOf(a).getNextStartedActivity();
+            assertEquals(GarminActivity.class.getName(),offer.getComponent().getClassName());
+            assertEquals(HomeActivity.savedPlan(a).code(),offer.getStringExtra("code"));
+            assertNull(offer.getData());
+            try (ActivityController<GarminActivity> transfer = Robolectric.buildActivity(GarminActivity.class,offer).setup()) {
+                View page = transfer.get().findViewById(android.R.id.content);
+                tap(page,"Kies FuelPlan Solo");
+                assertNotNull(find(page,"Kies gegevensveld"));
+                PhoneAlarm.store(a).edit().putString("testWatch","garmin").apply();
+                tap(page,"Zoek verbonden horloges");
+                assertNotNull(find(page,"Controleer je plan"));
+                assertNull(shadowOf(transfer.get()).getNextStartedActivity());
+                PhoneAlarm.store(a).edit().clear().apply();
+            }
+            tap(root,"Horloges");
+            tap(root,"COROS");
+            tap(root,"Plan naar COROS");
+            Intent link = shadowOf(a).getNextStartedActivity();
+            assertEquals(CorosActivity.class.getName(),link.getComponent().getClassName());
+            assertNull(link.getData());
+            try (ActivityController<CorosActivity> transfer = Robolectric.buildActivity(CorosActivity.class,link).setup()) {
+                View page = transfer.get().findViewById(android.R.id.content);
+                assertNotNull(find(page,"COROS koppelen"));
+                assertNull(find(page,"Naar kalender"));
+                assertNull(shadowOf(transfer.get()).getNextStartedActivity());
+            }
+            CorosVault vault = new CorosVault(app);
+            assertTrue(vault.check(true));
+            try (ActivityController<CorosActivity> transfer = Robolectric.buildActivity(CorosActivity.class,link).setup()) {
+                View page = transfer.get().findViewById(android.R.id.content);
+                assertNotNull(find(page,"Ik heb COROS gecontroleerd"));
+                assertNull(find(page,"Naar kalender"));
+            }
+            assertTrue(vault.check(false));
+            prefs.edit().putInt("age",17).apply();
+            try (ActivityController<CorosActivity> transfer = Robolectric.buildActivity(CorosActivity.class,link).setup()) {
+                assertNull(find(transfer.get().findViewById(android.R.id.content),"COROS koppelen"));
+            }
+            assertNull(PhoneAlarm.current(a));
+        }
+    }
+
+    @Test public void opensExisting070ProfileAndHistoryWithoutResetOrReimport() throws Exception {
+        // Literal on-disk keys and JSON from the 0.7.0 format. All values are synthetic.
+        SharedPreferences profile = app.getSharedPreferences("phone-profile-v1",Context.MODE_PRIVATE);
+        SharedPreferences history = app.getSharedPreferences("fuelplan.logbook.v1",Context.MODE_PRIVATE);
+        profile.edit().clear().putBoolean("introduced",true).putInt("age",35)
+            .putString("watch","galaxy").putString("weightKg","68")
+            .putInt("duration",135).putInt("interval",60).putInt("drink",20).putInt("ml",150)
+            .putInt("cycling.duration",180).putInt("cycling.interval",30).commit();
+        history.edit().clear()
+            .putString("run.1700000000000","{\"sport\":\"Lopen\",\"elapsed\":4500000,\"duration\":135,"
+                + "\"interval\":60,\"drink\":20,\"ml\":150,\"watch\":\"phone\",\"feedback\":1,"
+                + "\"events\":[{\"elapsed\":3600000,\"grams\":30}]}")
+            .putString("run.1700100000000","{\"elapsed\":6000000,\"duration\":180,\"interval\":30,"
+                + "\"drink\":20,\"ml\":150,\"watch\":\"galaxy\",\"watchGrams\":60,\"watchDrinks\":2,\"events\":[]}")
+            .commit();
+        java.util.Map<String,?> profileBefore = profile.getAll(), historyBefore = history.getAll();
+        assertEquals("be.fuelplan.watch",BuildConfig.APPLICATION_ID);
+        assertEquals("0.8.0",BuildConfig.VERSION_NAME);
+        assertTrue(BuildConfig.VERSION_CODE > 14);
+        for (int launch=0;launch<2;launch++) {
+            try (ActivityController<HomeActivity> screen = Robolectric.buildActivity(HomeActivity.class).setup()) {
+                HomeActivity a = screen.get();
+                View root = a.findViewById(android.R.id.content);
+                PhonePlan plan = HomeActivity.savedPlan(a);
+                assertEquals(135,plan.duration);
+                assertEquals(20,plan.drink);
+                assertEquals(150,plan.ml);
+                tap(root,"Profiel");
+                assertNotNull(find(root,"Leeftijd  ·  35 jaar"));
+                tap(root,"Historiek");
+                assertNotNull(find(root,"2 trainingen"));
+                assertNotNull(find(root,"30 g genoteerd"));
+                assertNotNull(find(root,"60 g · 300 ml"));
+                assertNull(PhoneAlarm.current(a));
+            }
+            assertEquals(profileBefore,profile.getAll());
+            assertEquals(historyBefore,history.getAll());
+        }
+    }
+
     @Test public void initialSetupOpensNativeInstallerOnlyWhenTapped() {
         try (ActivityController<HomeActivity> screen = start(PlanOffer.HOME)) {
             HomeActivity a = screen.get();
@@ -249,6 +338,10 @@ public class NativeHomeTest {
                 if (id.equals("galaxy")) {
                     assertEquals(TransferActivity.class.getName(),intent.getComponent().getClassName());
                     assertEquals(HomeActivity.savedPlan(a).transfer(),intent.getDataString());
+                } else if (id.equals("garmin") || id.equals("coros")) {
+                    Class<?> target = id.equals("garmin") ? GarminActivity.class : CorosActivity.class;
+                    assertEquals(target.getName(),intent.getComponent().getClassName());
+                    assertEquals(HomeActivity.savedPlan(a).code(),intent.getStringExtra("code"));
                 } else {
                     assertNull(intent);
                     assertNull(find(root,"Training op telefoon"));

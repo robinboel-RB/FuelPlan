@@ -2,6 +2,19 @@
 
 ## Eén download op je telefoon
 
+### Android-testversie voor Garmin en COROS
+
+Bouw met `gradle :phone:assembleDebug -PfuelPlanPreview` of gebruik het CI-artifact **FuelPlan-Android-Test-0.8.0**. Pak de zip uit en installeer alleen de telefoon-APK. **FuelPlan Test** draait naast de geïnstalleerde versie. De testapp heeft een eigen profiel en historiek. Voor Garmin en COROS is er geen Wear OS-installatie nodig. Laat de bestaande Galaxy Watch-installatie staan.
+
+1. Kies bij **Horloges** het merk en **Op horloge**. Stel op Home de sport, duur en ritmes in. Tik op **Plan naar Garmin** of **Plan naar COROS**. Controleer het schema. Gebruik één meldingsbron en laat de telefoontimer uit.
+2. **Garmin** gebruikt de [Connect IQ Mobile SDK](https://developer.garmin.com/connect-iq/core-topics/mobile-sdk-for-android/) in FuelPlan. Koppel het horloge eerst met Garmin Connect. Installeer op het juiste model het [gegevensveld](../garmin/README.md) of [Solo](../garmin/standalone/README.md). Open die bestemming voor de start, kies dezelfde bestemming op de telefoon en tik op **Zoek verbonden horloges**. Kies je horloge, bevestig verzending en kies op je Garmin binnen tien minuten **Plancode → Van telefoon → Bewaren**. Bekijk de sport en de code. Start de gewone activiteit met het veld of start Solo. Je hebt geen losse FuelPlan-zender nodig.
+3. **COROS** gebruikt de [persoonlijke COROS-koppeling](https://github.com/coroslab/COROS-MCP/blob/main/skill/coros_mcp_login_gateway/scripts/coros_mcp_login.py). Kies je accountregio en **COROS koppelen**. Geef in het systeemvenster toestemming en sluit het. Kies daarna in FuelPlan **Naar kalender** met de gewenste datum, of **Naar bibliotheek**. Bevestig een training zonder intensiteitsdoel. Controleer de training in COROS en [synchroniseer de kalender of kies Send to Device](../../docs/COROS.md). Controleer de blokken op het horloge, schakel Nutrition Alert uit en Auto Advance in en start de opgeslagen training. Blokwissels zijn de signalen. Er is geen afzonderlijke FuelPlan-app op dit horloge.
+4. Ontbreekt een bevestiging, controleer eerst het horloge of de COROS-account voor je opnieuw verstuurt. Een antwoord van de telefoon of de account bevestigt geen ontvangst op de pols.
+
+De nieuwe internetmachtiging op de telefoon dient voor de rechtstreekse COROS-verbinding. Aanmelden gebeurt buiten FuelPlan via OAuth met PKCE en een tijdelijk lokaal terugkeeradres. Bewaar geen wachtwoord in FuelPlan. De app bewaart de hernieuwbare toegang versleuteld via Android Keystore. **COROS loskoppelen** verwijdert die toegang lokaal en laat de eerder gemaakte trainingen staan. Bij verlopen toestemming meld je je opnieuw aan. Alleen de gekozen training gaat bij bevestiging naar COROS. De kalenderdatum volgt de tijdzone van je account. De app leest geen trainingshistoriek uit COROS.
+
+### Galaxy Watch installeren met de bestaande versie
+
 De zelfstandige Android-app 0.7.0 bevat de Wear OS-app. Voor de installatie op het horloge gebruik je tijdelijk de Android-app [Wear Installer 2 van Malcolm Bryant](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2). Gebruik hiervoor je eigen vertrouwde wifi. De telefoon en het horloge horen op hetzelfde netwerk te zitten. Voor oudere Tizen-horloges is de Wear OS-app niet geschikt.
 
 1. Open op je telefoon [FuelPlan installeren](https://app-phi-flame-83.vercel.app/install) en kies **Download voor Android**. Tik op het bestand in Downloads en kies **Installeren** of **Bijwerken**. Beperk eventuele toestemming voor deze bron tot de installatie. Laat Play Protect aan.
@@ -81,21 +94,7 @@ De terugweg via `/fuelplan/timer/v1/result` is alleen beschikbaar terwijl het sc
 
 ## Ondertekende testbestanden voor de website
 
-De directe download en de Play Store vereisen aparte builds. De publieke testdownload bevat geen sleutel of debugfuncties. Gebruik voor updates dezelfde ondertekening als de vorige testversie. Laat apksigner interactief om de wachtwoorden vragen. Bewaar de sleutel buiten de broncode. Plaats uitsluitend de twee geverifieerde APK-bestanden in `core/app/public/apps/`. Kies bij een nieuwe versie twee nieuwe versiecodes, pas bestandsnamen en de installatiepagina aan en controleer de hash van beide downloads.
-
-```sh
-gradle :assembleRelease
-mkdir -p phone/build/pairedAssets build/paired
-watch=phone/build/pairedAssets/FuelPlan-Galaxy-Watch-0.7.0.apk
-phone=build/paired/FuelPlan-Android-0.7.0.apk
-tools="$ANDROID_HOME/build-tools/35.0.0"
-"$tools/apksigner" sign --ks "$KEYSTORE" --out "$watch" build/outputs/apk/release/*-unsigned.apk
-gradle :phone:assembleRelease
-"$tools/apksigner" sign --ks "$KEYSTORE" --out "$phone" phone/build/outputs/apk/release/*-unsigned.apk
-python3 verify-pair.py "$tools" "$phone" "$watch"
-```
-
-Het hulpprogramma controleert de pakketnaam, versies, apparaattypes, ondertekeningen en of de ingesloten APK byte voor byte overeenkomt. Voor een afzonderlijke Play-release gebruik je een schoon project zonder `pairedAssets` en aparte appbundels voor telefoon en Wear OS.
+De **0.8.0-update** voor bestaande gebruikers gebruikt dezelfde pakketnaam en opslag als 0.7.0. Gebruik het [afzonderlijke ondertekenpakket](UPDATE.md) uit CI. De openbare testversie met de naam FuelPlan Test blijft een aparte installatie. Voor een afzonderlijke Play-release gebruik je een schoon project zonder `pairedAssets` en aparte appbundels voor telefoon en Wear OS.
 
 ## Bouwen en testen
 

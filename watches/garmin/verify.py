@@ -23,9 +23,15 @@ def validate_sources():
     manifest = ET.parse(ROOT / "manifest.xml")
     app = manifest.find("iq:application", NS)
     require(app is not None and app.get("type") == "datafield", "Expected Connect IQ data field")
+    require(app.get("id") == "2269f79434754509ae2a666dc52dc4c8",
+            "Data field ID must match the sender and importer")
     products = [node.get("id") for node in app.findall("iq:products/iq:product", NS)]
     require(tuple(products) == MODELS, "Unexpected device matrix")
-    require(not app.findall("iq:permissions/*", NS), "Review new permissions")
+    permissions = [node.get("id") for node in app.findall("iq:permissions/*", NS)]
+    # Like the SDK's SimpleDataField sample, the field needs DataFieldAlert
+    # to make the opt-in switch and full-screen notifications available.
+    require(permissions == ["DataFieldAlert", "FitContributor", "Communications"],
+            "Expected alert, summary and phone permissions")
     resources = ET.parse(ROOT / "resources/resources.xml")
     strings = {item.get("id") for item in resources.findall("string") if item.text}
     require(app.get("name") == "@Strings.AppName" and "AppName" in strings, "Missing app name")
@@ -43,17 +49,32 @@ def validate_sources():
         cfg = field.find("settingConfig")
         require(cfg is not None and cfg.get("min") == "0" and cfg.get("max") == "144024396",
                 "Unexpected plan code range")
+    metrics = resources.findall("fitContributions/fitField")
+    require([m.get("id") for m in metrics] == ["0", "1"] and
+            all(m.get("displayInActivitySummary") == "true" and
+                all(m.get(key) in {"@Strings." + s for s in strings} for key in ("dataLabel", "unitLabel"))
+                for m in metrics), "Invalid FIT session field definitions")
     source = (ROOT / "source/FuelPlanApp.mc").read_text()
+    require("function getSettingsView()" in source and "new PlanSettings()" in source,
+            "Missing on-watch settings")
+    require('createField("fuelplan_code", 0, FitContributor.DATA_TYPE_UINT32' in source and
+            'createField("fuelplan_alerts", 1, FitContributor.DATA_TYPE_UINT16' in source and
+            ':units => "FP1F"' in source and ':units => "keer"' in source and
+            'FitContributor.MESG_TYPE_SESSION' in source, "FIT session contract changed")
+    require("extends WatchUi.DataFieldAlert" in source and "showAlert(new PlanAlert(" in source,
+            "Missing full-screen notification")
     require(f"class {app.attrib['entry']} extends Application.AppBase" in source, "Unknown entry point")
     require("class FuelPlanField extends WatchUi.DataField " in source and
             "getObscurityFlags()" in source and "getBackgroundColor()" in source,
             "Missing field layout or background handling")
-    tests = (ROOT / "source/Tests.mc").read_text()
+    tests = (ROOT / "source/Tests.mc").read_text() + (ROOT / "source/SettingsTests.mc").read_text()
     names = re.findall(r"\(:test\)\s+function\s+(\w+)\(", tests)
     for event in ("Start", "Resume", "Pause", "Stop", "Reset"):
         require(f"function onTimer{event}()" in source, f"Missing timer callback {event}")
     require({"boundaries", "inactive", "hydration", "notificationTest", "nextAction", "watchStartAndStop",
-             "staleOrInterruptedAlert", "fieldReload", "sportSelection", "boundedRetry"}.issubset(names),
+             "staleOrInterruptedAlert", "fieldReload", "sportSelection", "boundedRetry",
+             "strictPlanEntry", "activitySnapshot", "delayedOrAmbiguous", "legacyReceipt",
+             "onDevicePreview", "packetValidation", "phoneReview"}.issubset(names),
             "Missing device tests")
     if shutil.which("node"):
         subprocess.run(["node", str(ROOT / "model-test.mjs")], cwd=ROOT, timeout=30, check=True)
@@ -84,7 +105,7 @@ def private_copy(temp, codes):
     # the explicitly selected defaults without editing the shared source.
     root = Path(temp) / "personal"
     root.mkdir()
-    for folder in ("resources", "source"):
+    for folder in ("resources", "source", "shared"):
         shutil.copytree(ROOT / folder, root / folder)
     for name in ("manifest.xml", "monkey.jungle"):
         shutil.copy(ROOT / name, root / name)
@@ -96,7 +117,21 @@ def private_copy(temp, codes):
     return root
 
 
-def run_native(mode, names, devices, codes):
+def simulator_passed(output, names):
+    # SDK 9 uses passed/failed/errors. Older SDKs only list failures/errors.
+    # Require the exact test set in the results table, never names echoed
+    # while loading tests or the summary of an unrelated project.
+    rows = re.findall(r"^(\w+)[ \t]+PASS[ \t]*$", output, re.MULTILINE)
+    summaries = re.findall(
+        r"^PASSED\s*\((?:passed=(\d+),\s*failed=0|failures=0),\s*errors=0\)[ \t]*$",
+        output, re.MULTILINE)
+    return (bool(names) and sorted(rows) == sorted(names) and
+            len(summaries) == 1 and summaries[0] in ("", str(len(names))) and
+            re.findall(r"^Ran (\d+) tests?[ \t]*$", output, re.MULTILINE) == [str(len(names))])
+
+
+def run_native(mode, names, devices, codes, project=ROOT, prefix="FuelPlan"):
+    require(not codes or project == ROOT, 'Personal defaults only apply to the data field')
     commands = ["monkeyc"] + (["monkeydo", "connectiq"] if mode == "test" else [])
     missing = [c for c in commands if not shutil.which(c)]
     key = Path(os.environ.get("GARMIN_KEY", "")).expanduser().resolve()
@@ -104,30 +139,36 @@ def run_native(mode, names, devices, codes):
         missing.append("GARMIN_KEY (external developer DER file)")
     require(not missing, "Missing " + ", ".join(missing) +
             ". Install Garmin Connect IQ SDK Manager, sign in, install device profiles and add the SDK bin directory to PATH.")
-    output = ROOT / "bin"
+    output = project / "bin"
     output.mkdir(exist_ok=True)
     for device in devices:
         # Never pass off an old binary as the result of a failed compilation.
         with tempfile.TemporaryDirectory(dir=output) as temp:
-            root = private_copy(temp, codes) if codes else ROOT
+            root = private_copy(temp, codes) if codes else project
             suffix = "-personal" if codes else "-test" if mode == "test" else ""
-            filename = "FuelPlan-" + device + suffix + ".prg"
+            filename = prefix + "-" + device + suffix + ".prg"
             prg = Path(temp) / filename
             command = ["monkeyc", "-f", "monkey.jungle", "-d", device, "-y", str(key), "-o", str(prg)]
-            if mode == "test":
-                command.append("--unit-test")
+            command.append("--unit-test" if mode == "test" else "-r")
             subprocess.run(command, cwd=root, timeout=180, check=True)
             require(prg.is_file() and prg.stat().st_size > 0, "Empty compiler output")
             if mode == "test":
                 # Launch connectiq once before calling this command on a graphical host.
-                result = subprocess.run(["monkeydo", str(prg), device, "-t"], cwd=ROOT,
+                result = subprocess.run(["monkeydo", str(prg), device, "-t"], cwd=project,
                                         timeout=120, text=True, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT)
                 print(result.stdout)
-                require(result.returncode == 0 and
-                        re.search(r"PASSED\s*\(failures=0,\s*errors=0\)", result.stdout) and
-                        all(re.search(rf"\b{re.escape(n)}\b", result.stdout) for n in names),
-                        "Simulator did not confirm every test for " + device)
+                # On Linux monkeydo 9.3.1 can exit 1 even after the complete
+                # all-PASS table. Keep the exception specific to this SDK and
+                # reject partial runs, exceptions and any nonzero test count.
+                rc_ok = result.returncode == 0
+                if result.returncode == 1 and sys.platform.startswith("linux"):
+                    version = subprocess.check_output(["monkeyc", "-v"], text=True, timeout=30)
+                    if re.search(r"Compiler version: 9\.3\.1\b", version):
+                        print("monkeydo exited 1 on Linux SDK 9.3.1, checking the complete result table.")
+                        rc_ok = not re.search(r"^\s*(?:FAILED|ERROR|Error:|Exception|Stack Trace)", result.stdout, re.M)
+                require(rc_ok and simulator_passed(result.stdout, names),
+                        f"Simulator did not confirm every test for {device} (exit {result.returncode})")
             prg.replace(output / filename)
             print(device, mode, "OK:", filename)
 

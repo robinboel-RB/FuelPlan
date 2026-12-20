@@ -3,6 +3,16 @@
     <string id="AppName">FuelPlan</string>
     <string id="PlanTitle">Plancode lopen (0 = uit, 1 = test)</string>
     <string id="BikeTitle">Plancode fietsen (0 = uit, 1 = test)</string>
+    <string id="FitCode">FuelPlan plancode</string>
+    <string id="FitAlerts">FuelPlan getoonde meldingen</string>
+    <string id="FitCodeUnit">code</string>
+    <string id="FitAlertsUnit">keer</string>
+    <fitContributions>
+        <fitField id="0" displayInActivitySummary="true" sortOrder="0" precision="0"
+            dataLabel="@Strings.FitCode" unitLabel="@Strings.FitCodeUnit"/>
+        <fitField id="1" displayInActivitySummary="true" sortOrder="1" precision="0"
+            dataLabel="@Strings.FitAlerts" unitLabel="@Strings.FitAlertsUnit"/>
+    </fitContributions>
     <properties>
         <property id="PlanCode" type="number">0</property>
         <property id="BikeCode" type="number">0</property>

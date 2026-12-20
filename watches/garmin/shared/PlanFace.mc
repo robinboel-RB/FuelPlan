@@ -112,7 +112,8 @@ class PlanFace {
         } else if (message.equals("Code?")) {
             detail = "Check plancode";
         } else if (message.equals("Start")) {
-            detail = "Plan klaar";
+            detail = timer == null ? "Plan klaar" :
+                timer.planCode() == 1 ? "Polstest" : "Code " + timer.planCode().toString();
         } else if (message.equals("Klaar")) {
             detail = "Geen seintjes meer";
         } else if (message.equals("Einde")) {

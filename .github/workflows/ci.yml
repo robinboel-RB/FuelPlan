@@ -53,6 +53,109 @@ jobs:
           FUELPLAN_E2E_PRODUCTION: "1"
         run: npm run test:e2e
 
+  garmin-connect-iq:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: watches/garmin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Linux simulator dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgtk-3-0t64 libwebkit2gtk-4.1-0 libjpeg-turbo8 libusb-1.0-0 libsecret-1-0
+      - name: Prepare the official compiler and the three pinned device definitions
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 'https://developer.garmin.com/downloads/connect-iq/sdks/connectiq-sdk-lin-9.3.1-2026-12-07-7ab200325.zip' -o sdk.zip
+          echo '3547bb543c276a1bdf9a5c28638ebec83cb473cd92174994c2e08297882488f4  sdk.zip' | sha256sum -c
+          unzip -q sdk.zip -d sdk
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/DuckSoft/setup-connectiq-actions/64f7145dcd1087c262d89f5f714fa03af27b3cba/devices.tar.gz' -o devices.tar.gz
+          echo '329ebb68bf55a07d86cda993a1381b20f7fc786eba059737abbf1d72778d2feb  devices.tar.gz' | sha256sum -c
+          mkdir -p "$HOME/.Garmin/ConnectIQ/Devices"
+          tar -xzf devices.tar.gz -C "$HOME/.Garmin/ConnectIQ/Devices" ./fr255 ./fr265 ./fr965
+          # Device definitions refer to Roboto. Missing fonts crash the Linux
+          # simulator when it draws the first native view.
+          mkdir -p "$HOME/.Garmin/ConnectIQ/Fonts"
+          (
+            cd "$HOME/.Garmin/ConnectIQ/Fonts"
+            for font in Roboto-Regular Roboto-Italic RobotoCondensed-Regular RobotoCondensed-Bold; do
+              curl -fsSL --retry 3 "https://raw.githubusercontent.com/googlefonts/roboto/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted/$font.ttf" -o "$font.ttf"
+            done
+            sha256sum -c <<'HASHES'
+          fa0b17bb4aaac4a1b2ee149dd4ca3b55e97d3077aa6ba9bb02541b316e7c46ce  Roboto-Italic.ttf
+          56a45233d29f11b4dfb86d248e921939d115778f87325e7ae8cc108383d6664d  Roboto-Regular.ttf
+          2d06877e39956ec96dbafb0d152644e8b2245d647e58c7bb7c91bb2b15defa93  RobotoCondensed-Bold.ttf
+          a9603db0f52e244064de480253ab7f48e6c21c22e24528207cab06d39abc7bb7  RobotoCondensed-Regular.ttf
+          HASHES
+          )
+          echo "$RUNNER_TEMP/sdk/bin" >> "$GITHUB_PATH"
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 2>/dev/null |
+            openssl pkcs8 -topk8 -nocrypt -outform DER -out "$RUNNER_TEMP/test.der"
+          echo "GARMIN_KEY=$RUNNER_TEMP/test.der" >> "$GITHUB_ENV"
+      - name: Compile the field and the standalone app
+        run: |
+          monkeyc -v
+          python3 verify.py build
+          python3 standalone/verify.py build
+      - name: Exercise both projects in the Garmin simulator
+        run: xvfb-run -a bash simulator-check.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate the simulator FIT using the dashboard importer
+        working-directory: core/app
+        run: |
+          cd public/apps/garmin && sha256sum -c SHA256SUMS && cd ../../..
+          shopt -s nullglob
+          files=(/tmp/com.garmin.connectiq/GARMIN/Activities/*.fit)
+          test "${#files[@]}" = 1
+          export FUELPLAN_GARMIN_SMOKE_FILE="${files[0]}"
+          npm ci
+          npx vitest run tests/unit/garminResult.test.ts
+
+  garmin-android-transfer:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: watches/garmin/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Build, test and lint the separate Garmin sender
+        run: gradle testDebugUnitTest assembleDebug lintDebug --no-daemon
+      - name: Check the downloadable test APK
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk="../../../core/app/public/apps/garmin/FuelPlan-Garmin-Transfer-0.1.0-test.apk"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > build/packaged-test.txt
+          grep -q "^package: name='be.fuelplan.garmin' versionCode='1' versionName='0.1.0-test'" build/packaged-test.txt
+
   galaxy-watch:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -123,6 +226,58 @@ jobs:
           path: watches/galaxy/phone/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build unsigned in-place update for local signing
+        run: |
+          set -euo pipefail
+          gradle :assembleRelease :phone:assembleRelease --no-daemon
+          mkdir -p build/update
+          cp build/outputs/apk/release/*-unsigned.apk build/update/watch-unsigned.apk
+          cp phone/build/outputs/apk/release/*-unsigned.apk build/update/phone-unsigned.apk
+          cp sign_update.py UPDATE.md build/update/
+          cd build/update
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os
+          import sign_update as update
+          tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
+          for name, wrist in (("phone",False), ("watch",True)):
+              update.check_manifest(tools, Path(name + "-unsigned.apk"), wrist)
+          for name in ("Android","Galaxy-Watch"):
+              update.check_signer(tools, Path("../../../../core/app/public/apps") / ("FuelPlan-" + name + "-0.7.0.apk"))
+          try:
+              update.check_signer(tools, Path("../../phone/build/outputs/apk/debug/phone-debug.apk"))
+          except ValueError as exc:
+              if "Signer does not match" not in str(exc):
+                  raise
+          else:
+              raise RuntimeError("Unexpected update signer")
+          PY
+          sha256sum *.apk sign_update.py UPDATE.md > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-0.8.0-unsigned-for-signing
+          path: watches/galaxy/build/update/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build a side-by-side FuelPlan phone preview with matching Wear APK
+        run: |
+          gradle :phone:assembleDebug -PfuelPlanPreview --no-daemon
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          phone=phone/build/outputs/apk/debug/phone-debug.apk
+          "$tools/apksigner" verify "$phone"
+          "$tools/aapt" dump badging "$phone" > build/preview-package.txt
+          grep -q "^package: name='be.fuelplan.watch.preview'" build/preview-package.txt
+          unzip -p "$phone" assets/FuelPlan-Galaxy-Watch-0.8.0.apk > build/preview-watch.apk
+          cmp build/preview-watch.apk build/outputs/apk/debug/*-debug.apk
+          cp "$phone" build/FuelPlan-Android-Test-0.8.0.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuelPlan-Android-Test-0.8.0
+          path: watches/galaxy/build/FuelPlan-Android-Test-0.8.0.apk
+          if-no-files-found: error
+          retention-days: 30
 
   apple-workout:
     runs-on: macos-15

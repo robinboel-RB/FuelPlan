@@ -6,12 +6,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-function read(name) {
-  return readFileSync(new URL("./source/" + name + ".mc", import.meta.url), "utf8")
+function read(name, folder = "source") {
+  return readFileSync(new URL("./" + folder + "/" + name + ".mc", import.meta.url), "utf8")
     .replace(/\/\/[^\n]*/g, "");
 }
 
-const raw = read("FuelPlanApp");
+const raw = read("PlanTimer", "shared");
 const timer = raw.slice(raw.indexOf("class PlanTimer"));
 const fields = [...timer.matchAll(/^    (?:private )?var (\w+) = /gm)].map(m => m[1]);
 const methods = [...timer.matchAll(/^    function (\w+)\(/gm)].map(m => m[1]);
@@ -22,8 +22,11 @@ const source = timer.split("\n").map(line => {
   return line.replace(instance, "this.$1");
 }).join("\n")
   .replace(/(code|value|ms) \/ (\d+)/g, "Math.trunc($1 / $2)")
-  .replace(/(code|receipt\[1\]) instanceof Lang.Number/g, "Number.isInteger($1)")
-  .replace(/receipt instanceof Lang.Array/g, "Array.isArray(receipt)")
+  .replace(/(code|receipt\[[12]\]) instanceof Lang.Number/g, "Number.isInteger($1)")
+  .replace(/text instanceof Lang.String/g, 'typeof text === "string"')
+  .replace(/text.toNumber\(\)/g, 'parseInt(text, 10)')
+  .replace(/text.length\(\)/g, "text.length")
+  .replace(/(stored|receipt) instanceof Lang.Array/g, "Array.isArray($1)")
   .replaceAll(".size()", ".length");
 
 const tests = read("Tests").replace("using Toybox.Activity;", "").replaceAll("(:test)", "").replaceAll(".size()", ".length");
@@ -73,7 +76,8 @@ for (const duration of [1, 15, 16, 45, 60, 75, 76, 90, 92, 120, 150, 151, 180, 6
         if (cue) {
           assert.equal(label.includes("30 g"), eat);
           assert.equal(label.includes(ml ? ml + " ml?" : "Dorst?"), water);
-          assert.equal(plan.isCurrent(plan.ticket, ms + 59_999, Activity.TIMER_STATE_ON, 100), true);
+          assert.equal(plan.isCurrent(plan.ticket, ms + 9_999, Activity.TIMER_STATE_ON, 100), true);
+          assert.equal(plan.isCurrent(plan.ticket, ms + 10_000, Activity.TIMER_STATE_ON, 100), false);
           assert.equal(plan.isCurrent(plan.ticket, ms + 60_000, Activity.TIMER_STATE_ON, 100), false);
           plan.displayed();
         }

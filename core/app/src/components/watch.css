@@ -236,3 +236,7 @@
 .wrist-blocks li { padding:.55rem .7rem; line-height:1.4; font-size:.86rem; font-variant-numeric:tabular-nums; border-radius:1rem; }
 .wrist-blocks [aria-current] { background:#29442f; }
 .wrist-blocks [aria-current] strong { color:var(--accent); }
+
+.wrist .garmin-modes { grid-template-columns: 1.4fr .75fr 1.3fr; }
+.wrist .garmin-modes button { min-width: 0; padding-inline: .2rem; }
+.wrist .garmin-modes button:first-child { letter-spacing: -.025em; }

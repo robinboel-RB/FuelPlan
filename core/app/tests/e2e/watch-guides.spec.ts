@@ -29,6 +29,7 @@ test("watch setup remembers only a step for the matching plan and never starts a
   await pick("Volgend blok");
   await expect(intervals.locator("[aria-current]")).toContainText("Stap 2 · 10 min");
   await pick("Garmin");
+  await pick("Andere opties");
   await next();
   await expect(page.getByRole("list",{name:"Blokken in Garmin Connect"}).getByRole("listitem")).toHaveCount(8);
   await expect(page.locator("a[href^='intent:']")).toHaveCount(0);

@@ -1,17 +1,56 @@
 # FuelPlan voor Garmin
 
-## Starten vanaf je pols
+Maak je plan vooraf in FuelPlan. **Kies één route per training.** Laat de telefoontimer en andere voedingsmeldingen uit. Zowel het gegevensveld als Solo gebruiken de actieve tijd van de Garmin en voeren het bewaarde plan zonder telefoon of internet uit.
 
-Stel vooraf in [FuelPlan](https://app-phi-flame-83.vercel.app/) de duur, eetmeldingen en eventuele drinkmomenten in. Kies daarna één methode. De drie opties hieronder lopen zonder de livecoach op je telefoon. Laat die uit om dubbele meldingen te vermijden.
+| Tijdens de training | Kies |
+| --- | --- |
+| Ik wil mijn gewone Garmin-activiteit, gps, sportpagina's of een bestaande workout blijven gebruiken. | **FuelPlan-gegevensveld**. De Garmin neemt op. Het veld toont voorstellen en telt getoonde schermmeldingen. |
+| Ik wil op het horloge zelf inname bevestigen of corrigeren. | **[FuelPlan Solo](standalone/README.md)**. De app start haar eigen [Garmin-opname](https://developer.garmin.com/connect-iq/api-docs/Toybox/ActivityRecording/Session.html). Ze vraagt zelf geen gps of hartslag op. |
+| Ik kan geen Connect IQ-toepassing installeren. | Gebruik een van de [ingebouwde Garmin-functies](#één-terugkerende-garmin-waarschuwing) hieronder. |
 
-| Je wil | Wat doe je vooraf? | Wat doe je op de Garmin bij vertrek? |
-| --- | --- | --- |
-| Een wisselend ritme zonder computer instellen | Neem de blokken over in Garmin Connect en synchroniseer je horloge. | Kies de opgeslagen training en start de timer. |
-| Een eerder gemaakt plan volgen, ook bij verschillende intervallen | Zet de FIT-training op je horloge via USB. | Kies de FuelPlan-workout in je sportprofiel en start de activiteitentimer. |
-| Eén vast ritme gebruiken bij elke gewone activiteit | Stel één terugkerende Garmin-waarschuwing in. | Start je gewone activiteit in dat profiel. |
-| Je eigen meldingen bij een gewone loop- of fietsactiviteit, ook tijdens een andere workout | Laat de testversie van het Connect IQ-gegevensveld bouwen, installeer ze en stel je sportprofiel in. Er is nog geen winkelversie. | Start je gewone activiteit. Het veld volgt de Garmin-timer. |
+Garmin houdt de bediening van een normale [sportactiviteit](https://developer.garmin.com/connect-iq/articles/user-experience-guidelines/Data_Fields.html) zelf in handen. Een gegevensveld kan wel een schermmelding tonen, maar een druk op een knop tijdens de activiteit bevestigt geen inname. Ook een gemiste melding geldt nooit als inname. Haal gemiste porties niet in.
 
-Je hoeft bij vertrek niets op je telefoon te starten. Een planwijziging in de webapp moet je vooraf opnieuw overnemen op het horloge. Een trilling of een getoond voorstel registreert geen inname. Haal gemiste porties niet in.
+## Het gegevensveld installeren
+
+De testbestanden voor deze drie **exacte** modellen zijn gebouwd met de Connect IQ SDK 9.3.1. Dit is een installatie via USB. Er is geen Store-versie. Controleer de werking op je eigen horloge vóór een lange training.
+
+| Model | Gegevensveld | Solo | Scherm |
+| --- | --- | --- | --- |
+| Forerunner 255 | [FuelPlan-fr255.prg](../../core/app/public/apps/garmin/FuelPlan-fr255.prg) | [FuelPlanSolo-fr255.prg](../../core/app/public/apps/garmin/FuelPlanSolo-fr255.prg) | 260 × 260 |
+| Forerunner 265 | [FuelPlan-fr265.prg](../../core/app/public/apps/garmin/FuelPlan-fr265.prg) | [FuelPlanSolo-fr265.prg](../../core/app/public/apps/garmin/FuelPlanSolo-fr265.prg) | 416 × 416 |
+| Forerunner 965 | [FuelPlan-fr965.prg](../../core/app/public/apps/garmin/FuelPlan-fr965.prg) | [FuelPlanSolo-fr965.prg](../../core/app/public/apps/garmin/FuelPlanSolo-fr965.prg) | 454 × 454 |
+
+Kies op GitHub **Download raw file**. Controleer desgewenst de [SHA-256-controlesommen](../../core/app/public/apps/garmin/SHA256SUMS). De [optionele Android-zender](../../core/app/public/apps/garmin/FuelPlan-Garmin-Transfer-0.1.0-test.apk) installeer je uitsluitend op je telefoon. Volg voor Solo de [afzonderlijke stappen](standalone/README.md).
+
+1. Sluit je Garmin met een datakabel aan op een computer. [Kopieer het juiste PRG-bestand naar `GARMIN/APPS`](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/) en koppel veilig los. Gebruik geen bestand voor een ander model, ook niet voor een S- of Music-variant.
+2. Open **Lopen** of **Fietsen** op je Garmin. Voeg via de [instellingen van je sportprofiel](https://www8.garmin.com/manuals/webhelp/GUID-0221611A-992D-495E-8DED-1DD448F7A066/NL-NL/GUID-638CD68D-11B0-4D9C-B8B7-E28D15EC4566.html) één gegevensscherm met **Connect IQ → FuelPlan** toe. Geef het veld liefst het hele scherm.
+3. Schakel in hetzelfde profiel onder **Waarschuwingen → Connect IQ → FuelPlan** de [schermmeldingen](https://developer.garmin.com/connect-iq/articles/user-experience-guidelines/Data_Fields.html) in. De testbuild vraagt de [Garmin-machtiging voor Data Field Alert](https://developer.garmin.com/connect-iq/core-topics/manifest-and-permissions). Garmin schakelt de waarschuwingen standaard uit. Herhaal deze twee instellingen per sport. Menunamen kunnen per model of taal verschillen.
+4. Open in de activiteitsinstellingen **Connect IQ → FuelPlan**. Bij **Plancode** kies je **Lopen** of **Fietsen**. Vul eerst `1` in met het Garmin-toetsenbord. Controleer de twee regels, kies **Bewaren** en keer terug met **BACK**. Beide sporten staan bij een nieuwe installatie uit. Met `0` zet je een sport weer uit.
+5. Start een gewone activiteit in dezelfde sport, zonder telefoontimer. Blader naar een andere sportpagina. Controleer na één actieve minuut of **TEST** verschijnt en of je een trilling voelt. Na twee minuten toont het veld **Einde**. Stop en verwijder de proefactiviteit. Vervang de testcode door je echte plancode.
+
+## Je plan op het horloge zetten
+
+Stel vooraf in FuelPlan de duur, eetmeldingen en eventuele drinkmomenten in. Ga naar **Horloges → Garmin**. Kies je sport. Het veld en Solo hebben elk hun eigen instellingen.
+
+- **Op de pols**. Open **Plancode → Lopen** of **Fietsen** zoals bij de proef. Voer de cijfers uit FuelPlan in. Controleer sport, duur, intervallen en porties. Blader naar **Bewaren** en bevestig met **START**. **BACK** verwerpt het voorstel. Bij **Code ongeldig** blijft de eerder bewaarde code staan. Controleer altijd de code op het horloge.
+- **Met de optionele [Android-overdracht](android/)**. Koppel je horloge eerst met Garmin Connect. Open op je Garmin de instellingen van het veld en houd het op de voorgrond. Kies op Android **Gegevensveld**, controleer het toestel en kies **Verstuur naar dit horloge**. Kies op het horloge **Van telefoon**, controleer het voorstel en kies zelf **Bewaren** binnen tien minuten. Staat de optie er niet? Open de instellingen opnieuw of voer de code met de hand in. Controleer de tijd op beide toestellen. Voor het gegevensveld vereist deze route [Connect IQ 5.0 of hoger](https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html). Garmin Connect moet de geïnstalleerde app op het gekoppelde toestel herkennen. Een melding op Android bewijst geen ontvangst of opslag op het horloge.
+- **Bij wijzigingen**. Neem een veranderd plan opnieuw over vóór je vertrekt. De bewaarde code blijft gelden voor volgende activiteiten van die sport. Een lopende of gepauzeerde sessie houdt haar oorspronkelijke plan. Het menu weigert opslaan tijdens een actieve opname.
+
+De Android-overdracht gebruikt de [officiële berichteninterface](https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html#registerForPhoneAppMessages-instance_function). Het bericht bevat alleen een versieteken, verzendtijd, sport en plancode. Een nieuwere geldige aanvraag vervangt de vorige. Als er tijdens de controle een nieuw voorstel aankomt, moet je dat afzonderlijk bekijken. De ontvanger weigert herhaalde, oudere en verlopen berichten, een klok die meer dan een minuut voorloopt, ongeldige codes, stille plannen en testcodes. Er gaat geen gezondheidsprofiel mee.
+
+## Trainen en terugkijken
+
+Druk op **START**, kies je gewone sportactiviteit en start de tijd. Het veld volgt het [actieve sportprofiel](https://developer.garmin.com/connect-iq/api-docs/Toybox/Activity.html#getProfileInfo-instance_function) en de [Garmin-timer](https://developer.garmin.com/connect-iq/api-docs/Toybox/Activity/Info.html#timerTime-var). Andere sporten en wissels van sport binnen één opname zijn geen ondersteunde route.
+
+* **Op het scherm** zie je de aftelklok, je actieve minuten en de geplande duur. Markeringen boven de lijn tonen eetmomenten, die eronder dorstchecks. In een klein schermvak kan Garmin de tekst inkorten. Een hoeveelheid met een vraagteken is je eigen gekozen hoeveelheid bij dorst.
+* **Een gecombineerd moment** geeft één seintje. De aanwijzing blijft op het veld staan tijdens de geplande actieve minuut. Het eerste schermsignaal mag alleen in de eerste tien actieve seconden van die minuut trillen. Ontbreekt betrouwbare informatie over de actieve opname, dan krijg je geen trilling. Een vertraagde, vervallen schermmelding toont geen voedingsadvies.
+* **STOP** en Auto Pause onderbreken de meldingen. Hervatten gebruikt dezelfde tijd. Een nieuwe ronde begint het voedingsplan niet opnieuw. **Klaar** betekent dat de laatste melding voorbij is. **Einde** betekent dat de geplande duur is bereikt. **Uit** betekent dat het veld geen actieve meldingen heeft. **Code?** wijst op een ongeldige instelling.
+* **Bewaar** of verwijder je activiteit zelf op de Garmin. De opname stopt niet door het einde van het voedingsplan. Voor herstel na herladen bewaart het veld lokaal de starttijd, sport, plancode, laatst gemelde minuut en het aantal getoonde schermmeldingen van de laatste activiteit. Bij een opslagfout blijft de controle in het geheugen actief, maar kan een herladen veld de laatste melding vergeten.
+* Importeer na afloop het originele FIT-bestand van de **opgenomen activiteit** in **Historiek**. Het gegevensveld schrijft met [FitContributor](https://developer.garmin.com/connect-iq/api-docs/Toybox/FitContributor.html) twee extra sessievelden, `fuelplan_code` (0, UINT32) en `fuelplan_alerts` (1, UINT16). De teller meet getoonde schermmeldingen. De gewone weergave van het veld telt niet mee. Bij een export zonder deze velden ontbreken die gegevens. Er is geen automatische accountkoppeling met FuelPlan. Een activiteit kan wel gezondheidsgegevens van je horloge bevatten.
+
+Controleer in Historiek zowel de duur als de getoonde waarden vóór je bevestigt. De Garmin-simulator schrijft voor een losse testbuild een lege app-ID. FuelPlan herkent dan uitsluitend een compleet, gemarkeerd testformaat van één bron en toont een waarschuwing over de onbekende herkomst. Een onbekende niet-lege ID of onvolledige velden leveren enkel de gewone activiteit op. Bij koppeling aan een telefoontraining blijven de inname en actieve tijd van de Garmin apart. De hoeveelheden worden niet opgeteld.
+
+Voorbeeld voor twee uur met eten om de 60 minuten en 150 ml bij dorst om de 20 minuten is `12022239`. De laatste twee cijfers controleren op invoerfouten. Op minuut 60 komen beide acties samen. Op minuut 120 krijg je geen innamevoorstel.
 
 ## Eén terugkerende Garmin-waarschuwing
 
@@ -30,7 +69,7 @@ Deze Garmin-functie herhaalt het signaal zolang je activiteit loopt en kent je g
 
 Deze route gebruikt de [ingebouwde trainingsspeler](https://developer.garmin.com/fit/articles/file-types/workout.html). Controleer eerst of je toestel gestructureerde trainingen voor jouw sport en overdracht via USB ondersteunt. Het Connect IQ-veld is hier overbodig.
 
-1. Stel op Home de duur en de eet- en drinkmomenten in. Ga naar **Horloges → Garmin → Zonder telefoon trainen**. Kies Lopen of Fietsen. De sportkeuze bepaalt het Garmin-profiel voor dit tijdschema.
+1. Stel op Home de duur en de eet- en drinkmomenten in. Ga naar **Horloges → Garmin → Zonder telefoon trainen**. Kies Lopen of Fietsen en **Andere opties**. De sportkeuze bepaalt het Garmin-profiel voor dit tijdschema.
 2. Probeer eerst **Eerst een test van 2 minuten**. Download het testbestand, kopieer het via een computer naar `GARMIN/NewFiles` en koppel je Garmin veilig los. Open **FuelPlan TEST** bij de trainingen in het gekozen sportprofiel. Controleer de stapwisseling na één minuut en gooi de testactiviteit weg.
 3. Download de echte training en kopieer die op dezelfde manier. Controleer **FuelPlan 120m** voor een plan van twee uur. Kijk de stapnamen na als je al een training met dezelfde duur had.
 4. Op een [Forerunner 255](https://www8.garmin.com/manuals/webhelp/GUID-676967A0-1B23-4384-9BC9-76F3D643F1C8/NL-NL/GUID-71017882-35BA-457C-9F94-E4BE2C882E48.html) kies je **START → sport → UP → Training → Workouts → FuelPlan → START → Start workout**. Druk op **START** om de tijd te laten lopen. Pauzeer op de Garmin. Laat de telefoontimer en andere herinneringen uit. Stapnamen, trilling en maximale duur verschillen per toestel. Als je een andere gestructureerde training volgt, kan je de FuelPlan-workout niet tegelijk starten.
@@ -42,55 +81,21 @@ De export ondersteunt 1 tot 1.440 hele minuten. Boven [50 stappen](https://suppo
 
 Ontbreekt je workout? Controleer de datakabel en de [vrije workoutplaatsen](https://support.garmin.com/en-US/?faq=aEyhNQKOCFAytMFnCvdAM7). [MTP-toestellen](https://support.garmin.com/en-US/?faq=Ht3ZP52Kju075uKvqTqu99) verschijnen op een Mac soms niet als schijf. Probeer dan Windows.
 
-## Connect IQ voor ontwikkelaars en testers
-
-Dit [gegevensveld](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/DataField.html) is broncode voor de Forerunner 255, 265 en 965. Er is geen winkelversie. Compilatie, simulator en de drie fysieke toestellen moeten nog gecontroleerd worden. Het veld werkt naast een normale activiteit, ook zonder internet.
-
-### Kies het scherm
-
-Geef FuelPlan een eigen gegevensscherm met één groot veld. De klok telt af naar het volgende seintje. De rechte tijdlijn loopt van links naar rechts. De markeringen boven de lijn tonen wanneer je eet en die eronder wanneer je je dorst checkt. Onder de lijn zie je de actieve minuten en de geplande duur.
-
-Staan twee markeringen recht boven elkaar? Dan krijg je één gecombineerd seintje. Je ziet **30 g** en daaronder je drinkportie **bij dorst**. Een vraagteken bij een hoeveelheid geeft aan dat je die alleen overweegt bij dorst.
-
-Gebruik je tegelijk tempo of hartslag? Zet FuelPlan dan in een [kleiner schermvak](https://developer.garmin.com/connect-iq/articles/user-experience-guidelines/Data_Fields.html). Het veld volgt de lichte of donkere Garmin-achtergrond. Waar de ronde rand ruimte wegneemt, schuift de info naar binnen. In het kleinste vak kan het tweede deel van een gecombineerde melding afgekort worden tot een dorstcheck. Schakel de schermmeldingen in voor het volledige voorstel.
-
-### Eenmalig instellen
-
-1. Voeg na installatie **FuelPlan** toe als veld op een [gegevensscherm van je sportprofiel](https://www8.garmin.com/manuals/webhelp/GUID-0221611A-992D-495E-8DED-1DD448F7A066/NL-NL/GUID-638CD68D-11B0-4D9C-B8B7-E28D15EC4566.html). Schakel onder **Waarschuwingen → Connect IQ → FuelPlan** de [schermmeldingen](https://developer.garmin.com/connect-iq/articles/user-experience-guidelines/Data_Fields.html) in. Garmin schakelt ze standaard uit. Herhaal voor elke sport die je gebruikt. De menunamen verschillen per model en taal.
-2. Voer bij **Plancode lopen** of **Plancode fietsen** eerst `1` in. Start een gewone activiteit en wissel naar een ander scherm. Na één actieve minuut moet **TEST** verschijnen. Controleer ook de [trilling](https://developer.garmin.com/connect-iq/api-docs/Toybox/Attention.html#vibrate-instance_function). Na twee minuten verschijnt **Einde**. Stop de test en verwijder ze.
-3. Open in FuelPlan **Horloges → Garmin → Zonder telefoon trainen**. Kies je sport. Neem de plancode bij **Connect IQ** over in de overeenkomstige veldinstelling. Vul `0` in om die sport uit te zetten. Bij een upgrade blijft de eerdere code voor lopen behouden. Fietsen staat standaard uit. Andere sportprofielen geven geen advies. De gekozen code bepaalt de totale geplande duur, ook als je een andere workout volgt.
-
-### Vanaf de volgende training
-
-Druk op **START** op je Garmin, kies je gewone sportactiviteit en start de tijd. Het veld gebruikt het [actieve sportprofiel](https://developer.garmin.com/connect-iq/api-docs/Toybox/Activity.html#getProfileInfo-instance_function) en de [actieve tijd in milliseconden](https://developer.garmin.com/connect-iq/api-docs/Toybox/Activity/Info.html#timerTime-var). De automatische start opent geen app op de telefoon. Je hoeft het veld niet zichtbaar te houden als de Garmin-waarschuwingen voor FuelPlan zijn ingeschakeld.
-
-* De Garmin-knop **STOP** en Auto Pause onderbreken de meldingen. Hervatten gebruikt dezelfde tijd. Een nieuwe ronde begint het plan niet opnieuw.
-* Tijdens een geplande minuut blijft het voorstel op het veld staan. Het schermbericht gaat alleen af als het nog actueel is. Eten en drinken die samenvallen geven één signaal. Bij een onderbreking vóór de eerste weergave kan hetzelfde moment in de resterende actieve minuut verschijnen.
-* **Klaar** betekent dat de laatste melding voorbij is. **Einde** is de geplande eindtijd. **Code?** wijst op een ongeldige invoer. **Uit** betekent dat voor deze sport geen actief plan is ingesteld. De Garmin-registratie loopt door tot je ze zelf beëindigt.
-* Bewaar of verwijder de activiteit om ze af te sluiten. Het veld volgt de [start-, pauze-, hervat-, stop- en resetgebeurtenissen](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/DataField.html#onTimerStart-instance_function) van de Garmin. Start je later een nieuwe activiteit in hetzelfde profiel, dan begint hetzelfde plan opnieuw.
-* Om dubbel trillen na herladen te voorkomen bewaart het veld lokaal de starttijd van de laatste activiteit met een getoonde melding en de minuut van die melding. Dat vereist een beschikbare starttijd en werkende lokale opslag. Controleer bij problemen het gegevensveld zelf.
-
-Testvoorbeeld voor 120 minuten met eten om de 60 minuten en 150 ml bij dorst om de 20 minuten is `12022239`. De twee laatste cijfers controleren op invoerfouten. De code bevat enkel duur, intervallen en portie. Er is geen accountkoppeling. Een [Garmin-veldwaarschuwing](https://developer.garmin.com/connect-iq/articles/core-topics/Native_Controls.html) accepteert geen invoer. Registreer je werkelijke inname apart.
-
 ## Bouwen en testen
 
-1. Installeer de [Connect IQ SDK en de Monkey C-extensie](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/). Installeer via SDK Manager de profielen `fr255`, `fr265` en `fr965`. Maak een eigen ontwikkelaarssleutel buiten de repo. Voeg de SDK-map `bin` toe aan PATH en stel GARMIN_KEY in op het pad van de DER-sleutel.
-2. Voer de controles vanuit deze map uit. `check` werkt zonder Garmin SDK en valideert de XML, verwijzingen en [doelmodellen](https://developer.garmin.com/connect-iq/compatible-devices/). Met Node.js 20 of hoger controleert deze stap ook een model van de timer en de weergave op basis van de Monkey C-bron. De controles gebruiken geschatte letterafmetingen voor ronde schermen van 260, 416 en 454 pixels. Controleer de echte lettertypes, kleuren, trillingen en schermranden op de Garmin-toestellen. De overige stappen bouwen de software en draaien de tests voor elk profiel.
+Installeer de [Connect IQ SDK en de toestelprofielen](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/) `fr255`, `fr265` en `fr965`. Maak een eigen ontwikkelaarssleutel buiten de repo. Voeg de SDK-map `bin` toe aan PATH en stel GARMIN_KEY in op het pad van de DER-sleutel. Voer onderstaande opdrachten uit in `watches/garmin`.
 
 ```sh
 python3 verify.py check
 python3 verify.py build
 connectiq
-# In een tweede terminal zodra de simulator draait
+# In een tweede terminal met dezelfde SDK en sleutel
 python3 verify.py test
 monkeydo bin/FuelPlan-fr255.prg fr255
 ```
 
-3. Test in de simulator de App Settings Editor, een vol scherm en kleine vakken met beide achtergrondkleuren. Controleer met code `12022239` de aftelklok op 19:59, een enkele dorstcheck op minuut 20 en beide acties op minuut 60. Op het grote scherm verwacht je vijf markeringen onder de lijn en één erboven. Na 60 actieve minuten staat de aanwijzer in het midden. Controleer ook een pauze vlak voor en na een signaal, de eindtijd en een volgende training. Vergelijk met de webtests in `core/app/tests/unit/garminWorkout.test.ts` en `core/app/tests/e2e/garmin-workout.spec.ts`.
-4. Voor een handmatige installatie kopieer je de juiste PRG naar `GARMIN/APPS`. Bij sideloading kunnen mobiele instellingen ontbreken. Maak dan een persoonlijke build met een standaardcode voor elke sport. Deze opdracht zet alleen de looptest aan en laat de bronbestanden ongemoeid.
-
-```sh
-python3 verify.py build --device fr265 --run-code 1 --bike-code 0
-```
-
-Gebruik `bin/FuelPlan-fr265-personal.prg` uitsluitend op het gekozen model. Vervang na de proef de testcode door de echte plancode en bouw opnieuw. Controleer de actieve instellingen na een update. Bestaande instellingen kunnen nieuwe standaardwaarden overschrijven. Deel geen ontwikkelaarssleutels of persoonlijke builds.
+- `check` controleert de configuratie en draait met Node.js 20 of hoger de tijd- en schermmodellen. Die geven geen uitsluitsel over Garmin-lettertypen, toestelknoppen, communicatie of hardware.
+- `build` maakt in `bin/` een apart bestand per profiel. Gebruik alleen de bestanden zonder `-test` voor installatie. Wie expliciete standaardcodes nodig heeft voor een eigen lokale build kan `python3 verify.py build --device fr265 --run-code 1 --bike-code 0` gebruiken. Reeds bewaarde instellingen kunnen die defaults overschrijven. Deel geen persoonlijke builds of sleutels.
+- `test` bouwt de native tests met de officiële SDK en vereist een draaiende simulator. De tests bestrijken onder meer pauze, hervatten, reset, profielkeuze, vertraagde meldingen, instellingen, bevestigen en afwijzen, vervallen voorstellen en dubbele berichten. De tests voor telefoonberichten gebruiken lokale testinvoer en bewijzen geen overdracht via Bluetooth.
+- Controleer bij een simulatorproef met het gegevensveld ook de schakelaar **Data Fields → Enable Alert**. Als deze uitgeschakeld is, kan het veld nog steeds een aftelklok tekenen terwijl er geen schermmelding verschijnt. Kies **Simulation → Activity Select → Running**, stel testcode 1 in en start de activiteitstimer. Controleer de melding op minuut één en test pauze en hervatting.
+- Test op een echte Garmin de installatie, de invoer en [schermmelding](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/DataFieldAlert.html), de trilling op een andere sportpagina, pauze vóór en na een signaal, herstart, handmatige en Android-overdracht en een originele FIT in de dashboardimport. Vergelijk met de webtests in `core/app/tests/unit/garminWorkout.test.ts` en `core/app/tests/e2e/garmin-workout.spec.ts`. Gebruik voor geautomatiseerde tests uitsluitend fictieve invoer.
