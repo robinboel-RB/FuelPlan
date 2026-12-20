@@ -16,12 +16,12 @@ import static org.junit.Assert.*;
 public class CorosTransferTest {
     private static final PhonePlan PLAN = new PhonePlan(180,35,30,20,150,true);
 
-    private static JSONObject type(String t) throws Exception { return new JSONObject().put("type",t); }
+    private static JSONObject type(String t) throws org.json.JSONException { return new JSONObject().put("type",t); }
 
     private static class Fixture implements CorosGateway.Transport {
         int calls;
         JSONObject created;
-        boolean loseReply, malformed;
+        boolean loseReply, malformed, missingField;
         String tool = "createScheduledWorkout";
 
         @Override public CorosGateway.Response post(String url,String content,boolean form,String token,String session)
@@ -48,6 +48,7 @@ public class CorosTransferTest {
                                 .put("items",new JSONObject().put("$ref","#/$defs/Section")));
                         JSONObject schema = type("object").put("$defs",new JSONObject().put("Section",type("object").put("properties",step)))
                             .put("properties",new JSONObject().put("course",type("object").put("properties",fields)).put("date",type("string")));
+                        if (missingField) schema.put("required",new JSONArray().put("extra"));
                         result.put("tools",new JSONArray().put(new JSONObject().put("name",tool).put("inputSchema",schema)));
                         break;
                     case "tools/call":
@@ -103,6 +104,10 @@ public class CorosTransferTest {
         assertThrows(CorosGateway.Unsupported.class,() -> g.send("synthetic",PLAN,now,() -> true));
         assertEquals(0,f.calls);
         f.malformed = false;
+        f.missingField = true;
+        assertThrows(CorosGateway.Unsupported.class,() -> g.send("synthetic",PLAN,now,() -> true));
+        assertEquals(0,f.calls);
+        f.missingField = false;
         f.loseReply = true;
         assertThrows(CorosGateway.UnknownResult.class,() -> g.send("synthetic",PLAN,now,() -> true));
         assertEquals(1,f.calls);

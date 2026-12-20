@@ -99,6 +99,14 @@ public class NativeHomeTest {
                 assertNull(find(page,"Naar kalender"));
                 assertNull(shadowOf(transfer.get()).getNextStartedActivity());
             }
+            CorosVault vault = new CorosVault(app);
+            assertTrue(vault.check(true));
+            try (ActivityController<CorosActivity> transfer = Robolectric.buildActivity(CorosActivity.class,link).setup()) {
+                View page = transfer.get().findViewById(android.R.id.content);
+                assertNotNull(find(page,"Ik heb COROS gecontroleerd"));
+                assertNull(find(page,"Naar kalender"));
+            }
+            assertTrue(vault.check(false));
             prefs.edit().putInt("age",17).apply();
             try (ActivityController<CorosActivity> transfer = Robolectric.buildActivity(CorosActivity.class,link).setup()) {
                 assertNull(find(transfer.get().findViewById(android.R.id.content),"COROS koppelen"));

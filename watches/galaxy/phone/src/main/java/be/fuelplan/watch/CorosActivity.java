@@ -83,7 +83,7 @@ public final class CorosActivity extends Activity {
             text(main,schedule.blocks(),17,ACCENT);
             text(main,"Bij elke blokwissel krijg je een trainingssignaal. Onthoud zelf wat je neemt. Geen tempodoel of voedingsbericht op het horloge.",15,MUTED);
             if (!connected) {
-                text(main,"Kies je accountregio. Je meldt je één keer aan via het beveiligde COROS-inlogvenster. Sluit het daarna. FuelPlan bewaart de toegang versleuteld op deze telefoon. Koppelen verstuurt nog geen plan.",15,INK);
+                text(main,"Kies je accountregio. Je meldt je via het beveiligde COROS-inlogvenster aan. Sluit het daarna. Bij verlopen toegang meld je je opnieuw aan. FuelPlan bewaart de toegang versleuteld op deze telefoon. Koppelen verstuurt nog geen plan.",15,INK);
                 button(main,"Regio kiezen",false,v -> dialog(this).setTitle("COROS-regio")
                     .setItems(CorosGateway.REGIONS,(d,i) -> { region = i; show(""); }).show());
                 button(main,"COROS koppelen",true,v -> run("Meld je aan bij COROS en sluit daarna het venster.",this::link));
@@ -95,7 +95,7 @@ public final class CorosActivity extends Activity {
             kicker(cues,"JOUW MOMENTEN",ACCENT);
             text(cues,schedule.times(),16,INK);
         }
-        text(body,"Synchroniseer de kalender in COROS of kies Send to Device in de bibliotheek. Controleer de blokken op je horloge. Zet Nutrition Alert en de telefoontimer uit. Start de training op je horloge.",15,MUTED);
+        text(body,"Synchroniseer de kalender in COROS of kies Send to Device in de bibliotheek. Controleer de blokken op je horloge. Zet Auto Advance aan. Zet Nutrition Alert en de telefoontimer uit. Start de training op je horloge.",15,MUTED);
         if (connected) button(body,"COROS loskoppelen",false,v -> dialog(this)
             .setMessage("Verwijder de toegang op deze telefoon. Trainingen in COROS blijven bewaard.")
             .setPositiveButton("Loskoppelen",(d,w) -> run("Loskoppelen…",() -> { vault.forget(); return "Lokaal losgekoppeld."; }))

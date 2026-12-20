@@ -136,7 +136,9 @@ final class CorosGateway {
             (plan.drinks() > 0 ? "Om de " + plan.drink + " min " +
                 (plan.ml > 0 ? plan.ml + " ml bij dorst. " : "je dorst controleren. ") : "");
         return new JSONObject().put("sportType",plan.cycling ? 2 : 1)
-            .put("courseName",schedule.title() + " · " + plan.total() + " seintjes")
+            .put("courseName",schedule.title() +
+                (plan.count() > 0 ? " · eten om de " + plan.interval + " min" : "") +
+                (plan.drinks() > 0 ? " · drinken om de " + plan.drink + " min" : ""))
             .put("courseDescription",text + "Alleen vóór de finish. Haal niets in. Laat Nutrition Alert uit.")
             .put("sections",sections);
     }
@@ -166,6 +168,15 @@ final class CorosGateway {
         throw new IOException();
     }
 
+    private static boolean requiredKnown(JSONObject schema,String... names) throws Exception {
+        if (!schema.has("required")) return true;
+        JSONArray required = schema.getJSONArray("required");
+        java.util.List<String> allowed = java.util.Arrays.asList(names);
+        for (int i = 0; i < required.length(); i++)
+            if (!allowed.contains(required.getString(i))) return false;
+        return true;
+    }
+
     private static boolean accepts(JSONObject schema, boolean calendar, int count) {
         try {
             JSONObject props = schema.getJSONObject("properties");
@@ -179,6 +190,9 @@ final class CorosGateway {
                 if (!ref.equals("#/$defs/Section") && !ref.equals("#/properties/course/$defs/Section")) return false;
                 step = (schema.has("$defs") ? schema : course).getJSONObject("$defs").getJSONObject("Section");
             }
+            if (!(calendar ? requiredKnown(schema,"course","date") : requiredKnown(schema,"course")) ||
+                    !requiredKnown(course,"sportType","courseName","courseDescription","sections") ||
+                    !requiredKnown(step,"sectionType","targetType","targetValue")) return false;
             JSONObject types = step.getJSONObject("properties");
             for (String key : new String[]{"sectionType","targetType","targetValue"})
                 if (!"integer".equals(types.getJSONObject(key).getString("type"))) return false;
