@@ -36,7 +36,8 @@ def check():
         kind = "UINT32" if i == 0 else "UINT16"
         require(f'createField("fuelplan_{name}", {i}, Fit.DATA_TYPE_{kind}' in source,
                 f"FIT field {i} must match the dashboard importer")
-    require("Fit.MESG_TYPE_SESSION" in source, "Expected session summaries")
+    require("Fit.MESG_TYPE_SESSION" in source and ':units=>"FP1S"' in source,
+            "Expected tagged Solo session summaries")
     jungle = (ROOT / "monkey.jungle").read_text()
     require("base.sourcePath = source;../shared" in jungle and "simulator" not in jungle,
             "The activity generator must never enter production builds")

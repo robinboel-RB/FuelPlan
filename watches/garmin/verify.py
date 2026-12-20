@@ -23,10 +23,15 @@ def validate_sources():
     manifest = ET.parse(ROOT / "manifest.xml")
     app = manifest.find("iq:application", NS)
     require(app is not None and app.get("type") == "datafield", "Expected Connect IQ data field")
+    require(app.get("id") == "2269f79434754509ae2a666dc52dc4c8",
+            "Data field ID must match the sender and importer")
     products = [node.get("id") for node in app.findall("iq:products/iq:product", NS)]
     require(tuple(products) == MODELS, "Unexpected device matrix")
     permissions = [node.get("id") for node in app.findall("iq:permissions/*", NS)]
-    require(permissions == ["FitContributor", "Communications"], "Review new permissions")
+    # Like the SDK's SimpleDataField sample, the field needs DataFieldAlert
+    # to make the opt-in switch and full-screen notifications available.
+    require(permissions == ["DataFieldAlert", "FitContributor", "Communications"],
+            "Expected alert, summary and phone permissions")
     resources = ET.parse(ROOT / "resources/resources.xml")
     strings = {item.get("id") for item in resources.findall("string") if item.text}
     require(app.get("name") == "@Strings.AppName" and "AppName" in strings, "Missing app name")
@@ -54,7 +59,10 @@ def validate_sources():
             "Missing on-watch settings")
     require('createField("fuelplan_code", 0, FitContributor.DATA_TYPE_UINT32' in source and
             'createField("fuelplan_alerts", 1, FitContributor.DATA_TYPE_UINT16' in source and
+            ':units => "FP1F"' in source and ':units => "keer"' in source and
             'FitContributor.MESG_TYPE_SESSION' in source, "FIT session contract changed")
+    require("extends WatchUi.DataFieldAlert" in source and "showAlert(new PlanAlert(" in source,
+            "Missing full-screen notification")
     require(f"class {app.attrib['entry']} extends Application.AppBase" in source, "Unknown entry point")
     require("class FuelPlanField extends WatchUi.DataField " in source and
             "getObscurityFlags()" in source and "getBackgroundColor()" in source,
